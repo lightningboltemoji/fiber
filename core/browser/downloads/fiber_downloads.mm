@@ -145,6 +145,23 @@ bool NeedsReview(const download::DownloadItem& item) {
   return IsActive(item) && (item.IsDangerous() || item.IsInsecure());
 }
 
+// When `item`, listed, comes off the list with nothing changing it: once it's
+// too old, or its ephemeral warning has shown long enough. Nil if it stays.
+std::optional<base::Time> ListedUntil(download::DownloadItem* item) {
+  std::optional<base::Time> until;
+  if (!IsActive(*item)) {
+    until = item->GetStartTime() + kRecentAge;
+  }
+  DownloadItemModel model(item);
+  std::optional<base::Time> shown = model.GetEphemeralWarningUiShownTime();
+  if (model.IsEphemeralWarning() && shown) {
+    base::Time hidden =
+        *shown + DownloadItemModel::kEphemeralWarningLifetimeOnBubble;
+    until = until ? std::min(*until, hidden) : hidden;
+  }
+  return until;
+}
+
 }  // namespace
 
 FiberDownloads::FiberDownloads(BrowserWindowInterface* browser,
@@ -256,6 +273,7 @@ void FiberDownloads::OnShown() {
       DownloadCoreServiceFactory::GetForBrowserContext(browser_->GetProfile());
   ChromeDownloadManagerDelegate* delegate =
       service ? service->GetDownloadManagerDelegate() : nullptr;
+  bool warning_clock_started = false;
   for (download::DownloadItem* item : ListedDownloads()) {
     DownloadItemModel model(item);
     // As Chrome's download bubble does once it shows one: the warning goes
@@ -263,10 +281,15 @@ void FiberDownloads::OnShown() {
     if (model.IsEphemeralWarning() &&
         !model.GetEphemeralWarningUiShownTime().has_value()) {
       model.SetEphemeralWarningUiShownTime(base::Time::Now());
+      warning_clock_started = true;
       if (delegate) {
         delegate->ScheduleCancelForEphemeralWarning(item->GetGuid());
       }
     }
+  }
+  // Setting the shown time notifies no one, so arm the timer for it here.
+  if (warning_clock_started) {
+    ScheduleUpdate();
   }
 }
 
@@ -357,10 +380,22 @@ void FiberDownloads::ScheduleUpdate() {
 void FiberDownloads::Update() {
   update_scheduled_ = false;
   NSMutableArray<FiberDownloadState*>* states = [NSMutableArray array];
+  std::optional<base::Time> next_age_out;
   for (download::DownloadItem* item : ListedDownloads()) {
     [states addObject:DownloadStateFor(item)];
+    if (std::optional<base::Time> until = ListedUntil(item)) {
+      next_age_out = next_age_out ? std::min(*next_age_out, *until) : *until;
+    }
   }
   [ui_ setDownloads:states];
+  // Through ScheduleUpdate, whose delay lands the update just past the
+  // moment: a warning still shows at exactly its lifetime.
+  if (next_age_out) {
+    age_out_timer_.Start(FROM_HERE, *next_age_out, this,
+                         &FiberDownloads::ScheduleUpdate);
+  } else {
+    age_out_timer_.Stop();
+  }
 }
 
 }  // namespace fiber

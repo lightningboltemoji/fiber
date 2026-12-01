@@ -7,6 +7,7 @@
 
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/timer/wall_clock_timer.h"
 #include "chrome/browser/download/download_commands.h"
 #include "components/download/content/public/all_download_item_notifier.h"
 
@@ -68,6 +69,9 @@ class FiberDownloads : public download::AllDownloadItemNotifier::Observer {
   id<FiberDownloads> __weak ui_;
   FiberDownloadsActionsBridge* __strong actions_;
   bool update_scheduled_ = false;
+  // Until the next listed download ages off the list, which no download
+  // event reports. Wall clock, so it keeps counting while the Mac sleeps.
+  base::WallClockTimer age_out_timer_;
   // Made in the constructor's body, once the rest is: it calls back as it's
   // made.
   std::optional<download::AllDownloadItemNotifier> notifier_;
