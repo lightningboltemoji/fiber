@@ -63,11 +63,22 @@ for patch in ${patches[@]+"${patches[@]}"}; do
   [[ -n "$file" ]] || fail "$(basename "$patch") isn't a diff of one file"
   files+=("$file")
 done
-# Hashed in two calls, not two per file: this runs before every build.
-wants=() nows=()
+# Hashed in two calls, not two per file: this runs before every build. A file
+# that isn't in the tree gets an empty hash, so git doesn't stop on it: a patch
+# made against a newer release can name a file the checkout doesn't have yet.
+wants=() nows=() present=() hashes=()
 if (( ${#patches[@]} )); then
   wants=($(git hash-object --no-filters -- "${patches[@]}"))
-  nows=($(git -C "$SRC" hash-object -- "${files[@]}"))
+  for file in "${files[@]}"; do
+    if [[ -e "$SRC/$file" ]]; then present+=("$file"); fi
+  done
+  if (( ${#present[@]} )); then
+    hashes=($(git -C "$SRC" hash-object -- "${present[@]}"))
+  fi
+  j=0
+  for file in "${files[@]}"; do
+    if [[ -e "$SRC/$file" ]]; then nows+=("${hashes[j++]}"); else nows+=(""); fi
+  done
 fi
 
 patched=" "
@@ -82,6 +93,8 @@ for i in ${patches[@]+"${!patches[@]}"}; do
       echo "$want $now $file" >> "$next_stamp"
       continue ;;
     --revert)
+      # Not in this checkout, so there's nothing to revert.
+      [[ -n "$now" ]] || continue
       # Without a record (a checkout from before them), trust that an applied
       # patch is all there is.
       if [[ "$now" == "$last_contents" ]] || { [[ -z "$last_contents" ]] &&
