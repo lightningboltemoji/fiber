@@ -1,15 +1,15 @@
 diff --git a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm
-index 0da54369fc..d6c8779c0e 100644
+index efab23b347..9d314ebb79 100644
 --- a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm
 +++ b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm
 @@ -32,6 +32,7 @@
- #include "content/public/browser/render_widget_host.h"
  #include "content/public/browser/render_widget_host_view.h"
+ #include "content/public/browser/user_browser_context.h"
  #include "content/public/browser/web_contents.h"
 +#import "fiber/browser/swipe/fiber_history_swiper.h"
  #include "mojo/public/cpp/bindings/remote.h"
  #include "services/service_manager/public/cpp/interface_provider.h"
- #include "ui/base/window_open_disposition.h"
+ #include "ui/base/mojom/window_open_disposition.mojom.h"
 @@ -50,7 +51,8 @@
    int32_t _widgetRoutingId;
  

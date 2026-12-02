@@ -1,5 +1,5 @@
 diff --git a/chrome/chrome_paks.gni b/chrome/chrome_paks.gni
-index 918f760012..461d1a67ca 100644
+index 631fbe8903..ff59735cc3 100644
 --- a/chrome/chrome_paks.gni
 +++ b/chrome/chrome_paks.gni
 @@ -142,9 +142,9 @@ template("chrome_extra_paks") {
@@ -45,7 +45,7 @@ index 918f760012..461d1a67ca 100644
          "$root_gen_dir/chrome/actor_overlay_resources.pak",
          "$root_gen_dir/chrome/app_service_internals_resources.pak",
          "$root_gen_dir/chrome/autofill_ml_internals_resources.pak",
-@@ -260,33 +256,20 @@ template("chrome_extra_paks") {
+@@ -261,33 +257,20 @@ template("chrome_extra_paks") {
          "$root_gen_dir/chrome/key_value_pair_viewer_shared_resources.pak",
          "$root_gen_dir/chrome/lens_shared_resources.pak",
          "$root_gen_dir/chrome/lens_untrusted_resources.pak",
@@ -79,7 +79,7 @@ index 918f760012..461d1a67ca 100644
          "$root_gen_dir/chrome/whats_new_resources.pak",
          "$root_gen_dir/components/headless/command_handler/headless_command_resources.pak",
          "$root_gen_dir/content/browser/tracing/tracing_resources.pak",
-@@ -507,16 +490,10 @@ template("chrome_extra_paks") {
+@@ -508,16 +491,10 @@ template("chrome_extra_paks") {
        }
      }
      if (!is_android && !is_chromeos) {
@@ -100,7 +100,7 @@ index 918f760012..461d1a67ca 100644
      }
  
      if (is_win || is_mac || is_linux || is_chromeos || is_android) {
-@@ -542,8 +519,10 @@ template("chrome_extra_paks") {
+@@ -543,8 +520,10 @@ template("chrome_extra_paks") {
  
      if (enable_extensions_core) {
        sources += [
@@ -113,7 +113,7 @@ index 918f760012..461d1a67ca 100644
          "$root_gen_dir/chrome/extensions_resources.pak",
          "$root_gen_dir/extensions/extensions_renderer_generated_resources.pak",
          "$root_gen_dir/extensions/extensions_renderer_resources.pak",
-@@ -556,8 +535,6 @@ template("chrome_extra_paks") {
+@@ -557,8 +536,6 @@ template("chrome_extra_paks") {
          "//extensions:extensions_resources",
        ]
        if (enable_webui_ntp) {
@@ -122,7 +122,7 @@ index 918f760012..461d1a67ca 100644
          deps +=
              [ "//chrome/browser/resources/new_tab_page_extension:resources" ]
        }
-@@ -607,7 +584,8 @@ template("chrome_extra_paks") {
+@@ -608,7 +585,8 @@ template("chrome_extra_paks") {
          "$root_gen_dir/chrome/browser_switch_resources.pak",
          "$root_gen_dir/chrome/on_device_translation_internals_resources.pak",
          "$root_gen_dir/chrome/signin_history_sync_optin_resources.pak",
@@ -132,7 +132,7 @@ index 918f760012..461d1a67ca 100644
        ]
        deps += [
          "//chrome/browser/resources/app_home:resources",
-@@ -624,14 +602,12 @@ template("chrome_extra_paks") {
+@@ -625,14 +603,12 @@ template("chrome_extra_paks") {
      }
  
      if (enable_dice_support) {

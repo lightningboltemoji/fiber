@@ -174,6 +174,13 @@ gfx::Range FiberFindBar::GetSelectedRange() const {
   return gfx::Range(range.location, NSMaxRange(range));
 }
 
+// Fiber's find bar has no match case option: its finds ignore case.
+bool FiberFindBar::IsMatchCase() const {
+  return false;
+}
+
+void FiberFindBar::SetMatchCase(bool match_case) {}
+
 void FiberFindBar::UpdateUIForFindResult(
     const find_in_page::FindNotificationDetails& result,
     const std::u16string& find_text) {

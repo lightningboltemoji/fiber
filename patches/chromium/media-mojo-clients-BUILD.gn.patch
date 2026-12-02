@@ -1,5 +1,5 @@
 diff --git a/media/mojo/clients/BUILD.gn b/media/mojo/clients/BUILD.gn
-index 0319969a98..9ac060c316 100644
+index b0ccf8e6ad..a27cbf3905 100644
 --- a/media/mojo/clients/BUILD.gn
 +++ b/media/mojo/clients/BUILD.gn
 @@ -30,6 +30,9 @@ source_set("clients") {

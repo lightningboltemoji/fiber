@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/tabs/tab_strip_model.cc b/chrome/browser/ui/tabs/tab_strip_model.cc
-index 4a85ea7e9e..97689438e7 100644
+index 071f220548..fcbedcb49e 100644
 --- a/chrome/browser/ui/tabs/tab_strip_model.cc
 +++ b/chrome/browser/ui/tabs/tab_strip_model.cc
-@@ -129,6 +129,10 @@
+@@ -124,6 +124,10 @@
  #include "ui/base/page_transition_types.h"
  #include "ui/gfx/range/range.h"
  
@@ -13,7 +13,7 @@ index 4a85ea7e9e..97689438e7 100644
  using base::UserMetricsAction;
  using content::WebContents;
  
-@@ -5969,6 +5973,14 @@ std::optional<int> TabStripModel::DetermineNewSelectedIndex(
+@@ -6262,6 +6266,14 @@ std::optional<int> TabStripModel::DetermineNewSelectedIndex(
        return !IsTabCollapsed(index) && is_valid_for_focus(index);
      };
  
@@ -28,7 +28,7 @@ index 4a85ea7e9e..97689438e7 100644
      // First preference is a tab the block opened.
      int new_selected_index =
          GetIndexOfNextWebContentsOpenedBy(block_tabs, is_eligible);
-@@ -5994,6 +6006,14 @@ std::optional<int> TabStripModel::DetermineNewSelectedIndex(
+@@ -6287,6 +6299,14 @@ std::optional<int> TabStripModel::DetermineNewSelectedIndex(
        }
      }
  

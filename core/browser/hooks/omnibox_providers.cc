@@ -14,8 +14,7 @@ int OmniboxProviderTypes(int chrome_providers) {
                        AutocompleteProvider::Type::kDocument |
                        AutocompleteProvider::Type::kCrossDeviceTab |
                        AutocompleteProvider::Type::kEnterpriseSearchAggregator |
-                       AutocompleteProvider::Type::kOnDeviceHead |
-                       AutocompleteProvider::Type::kHistoryEmbeddings);
+                       AutocompleteProvider::Type::kOnDeviceHead);
   return chrome_providers & ~kLeftOut;
 }
 

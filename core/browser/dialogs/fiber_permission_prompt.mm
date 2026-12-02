@@ -115,7 +115,6 @@ FiberPromptTopic TopicForRequest(RequestType type) {
     case RequestType::kWindowManagement:
       return FiberPromptTopicWindows;
     case RequestType::kStorageAccess:
-    case RequestType::kTopLevelStorageAccess:
       return FiberPromptTopicStorageAccess;
     case RequestType::kKeyboardLock:
       return FiberPromptTopicKeyboardLock;

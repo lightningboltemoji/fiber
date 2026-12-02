@@ -1,8 +1,8 @@
 diff --git a/third_party/devtools-frontend/src/front_end/entrypoints/main/MainImpl.ts b/third_party/devtools-frontend/src/front_end/entrypoints/main/MainImpl.ts
-index 05ab898d..e4bbaa78 100644
+index 4bd69e5a..b2e2a725 100644
 --- a/third_party/devtools-frontend/src/front_end/entrypoints/main/MainImpl.ts
 +++ b/third_party/devtools-frontend/src/front_end/entrypoints/main/MainImpl.ts
-@@ -789,26 +789,6 @@ export class MainMenuItem implements UI.Toolbar.Provider {
+@@ -785,26 +785,6 @@ export class MainMenuItem implements UI.Toolbar.Provider {
            ${i18nString(UIStrings.dockSide)}
          </span>
          <devtools-toolbar @mousedown=${(event: Event) => event.consume()}>

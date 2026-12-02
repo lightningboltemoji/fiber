@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc b/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
-index a03bb1d355..42ad67a49f 100644
+index 1887208972..1cfa9d80fe 100644
 --- a/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
 +++ b/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
-@@ -1206,9 +1206,9 @@ void ChromeBrowserMainExtraPartsProfiles::
+@@ -1209,9 +1209,9 @@ void ChromeBrowserMainExtraPartsProfiles::
  #endif
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
    AimEligibilityExtensionBridgeFactory::GetInstance();
@@ -15,7 +15,7 @@ index a03bb1d355..42ad67a49f 100644
    if (base::FeatureList::IsEnabled(
            contextual_tasks::kContextualTasksRearchitecture)) {
      contextual_tasks::ContextualTasksExtensionBridgeFactory::GetInstance();
-@@ -1292,7 +1292,11 @@ void ChromeBrowserMainExtraPartsProfiles::
+@@ -1295,7 +1295,11 @@ void ChromeBrowserMainExtraPartsProfiles::
    PersonalContextFirstRunServiceFactory::GetInstance();
    PersonalContextServiceFactory::GetInstance();
  #if !BUILDFLAG(IS_ANDROID)

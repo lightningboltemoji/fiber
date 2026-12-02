@@ -1,18 +1,18 @@
 diff --git a/content/renderer/render_frame_impl.cc b/content/renderer/render_frame_impl.cc
-index 4d740159bb..e6b1ef14e4 100644
+index ca04d96bd8..6ae960c065 100644
 --- a/content/renderer/render_frame_impl.cc
 +++ b/content/renderer/render_frame_impl.cc
-@@ -1303,6 +1303,9 @@ WindowOpenDisposition NavigationPolicyToDisposition(
-       return WindowOpenDisposition::kNewPictureInPicture;
+@@ -1301,6 +1301,9 @@ ui::mojom::WindowOpenDisposition NavigationPolicyToDisposition(
+       return ui::mojom::WindowOpenDisposition::kNewPictureInPicture;
      case blink::kWebNavigationPolicySplitView:
-       return WindowOpenDisposition::kNewSplitView;
+       return ui::mojom::WindowOpenDisposition::kNewSplitView;
 +    // Fiber: a peek over the current tab.
 +    case blink::kWebNavigationPolicyPeek:
-+      return WindowOpenDisposition::kNewPeek;
++      return ui::mojom::WindowOpenDisposition::kNewPeek;
    }
    NOTREACHED() << "Unexpected WebNavigationPolicy";
  }
-@@ -6178,7 +6181,9 @@ void RenderFrameImpl::OpenURL(std::unique_ptr<blink::WebNavigationInfo> info) {
+@@ -6173,7 +6176,9 @@ void RenderFrameImpl::OpenURL(std::unique_ptr<blink::WebNavigationInfo> info) {
         policy == blink::kWebNavigationPolicyNewWindow ||
         policy == blink::kWebNavigationPolicyNewPopup ||
         policy == blink::kWebNavigationPolicyPictureInPicture ||

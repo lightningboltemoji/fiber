@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index ec0cde4e5e..5e6db3cf8c 100644
+index 3a62cdaf36..e077ad2afa 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
-@@ -545,9 +545,8 @@ void PopulateChromeFrameBinders(
+@@ -558,9 +558,8 @@ void PopulateChromeFrameBinders(
        &badging::BadgeManager::BindFrameReceiverIfAllowed);
    map->Add<blink::mojom::PersistentRendererPrefsService>(
        &PersistentRendererPrefsManager::BindFrameReceiver);

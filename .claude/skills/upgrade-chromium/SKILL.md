@@ -39,7 +39,10 @@ Preview the rebase without changing the checkout (this fetches `NEW`):
 - For a milestone, run `make size` while `out/Release` is still built at `OLD`.
   The run after the upgrade then reports what moved since. Each run replaces
   `out/Release/size/` and prints only the 20 largest moves, so copy its `.tsv`
-  files and `link.map` to the scratch directory for step 7.
+  files and `link.map` to the scratch directory for step 7. The relink fails
+  when `out/Release` was built by CI (the link names the runner's paths) or
+  against an Xcode SDK since replaced. The map is written before the failure;
+  copy it, with the `.tsv` files the last successful run left.
 
 ## 3. Sync
 
@@ -119,7 +122,10 @@ for a milestone.
 To see `//fiber`'s errors first, in minutes, compile just its sources, as
 `../../fiber/<path>.cc^` (or `.mm^`) targets to `autoninja -C out/Release`,
 after `scripts/apply_patches.sh` and the bindings step `build_chromium.sh` runs
-first. Never run a second build in an out directory while one is running there.
+first. zsh doesn't split an unquoted variable into words, so pass the list of
+targets from bash. Never run a second build in an out directory while one is
+running there. After an Xcode update, the build first needs its Metal
+toolchain again (`xcodebuild -downloadComponent MetalToolchain`).
 Errors in `//fiber` come from changes to Chromium's API. Fix them the way
 Chrome's own callers changed in the same release (`git -C chromium/src grep`).
 A new pure virtual method in an interface Fiber implements (`BrowserWindow`,

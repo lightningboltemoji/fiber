@@ -15,8 +15,10 @@ namespace {
 class FiberDownloadUIDelegate : public DownloadUIController::Delegate {
  public:
   explicit FiberDownloadUIDelegate(Profile* profile) {
-    // Incognito always asks where to save, whatever the setting.
-    if (profile->IsOffTheRecord()) {
+    // Incognito always asks where to save, whatever the setting. Enterprise
+    // Isolated Mode keeps the regular profile's.
+    if (profile->IsOffTheRecord() &&
+        !profile->IsEnterpriseIsolatedModeProfile()) {
       profile->GetPrefs()->SetBoolean(prefs::kPromptForDownload, true);
     }
   }

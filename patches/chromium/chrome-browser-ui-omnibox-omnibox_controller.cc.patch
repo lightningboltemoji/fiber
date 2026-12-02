@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/omnibox/omnibox_controller.cc b/chrome/browser/ui/omnibox/omnibox_controller.cc
-index 90deff2898..b8da6ebddf 100644
+index 0be0c2b3c8..9e66c7d24e 100644
 --- a/chrome/browser/ui/omnibox/omnibox_controller.cc
 +++ b/chrome/browser/ui/omnibox/omnibox_controller.cc
-@@ -30,6 +30,7 @@
+@@ -31,6 +31,7 @@
  #include "components/omnibox/browser/page_classification_functions.h"
  #include "components/omnibox/browser/prewarm_trigger.h"
  #include "components/search_engines/template_url_starter_pack_data.h"
@@ -10,7 +10,7 @@ index 90deff2898..b8da6ebddf 100644
  #include "ui/gfx/geometry/rect.h"
  
  OmniboxController::OmniboxController(
-@@ -40,7 +41,9 @@ OmniboxController::OmniboxController(
+@@ -41,7 +42,9 @@ OmniboxController::OmniboxController(
            /*omnibox_controller=*/this)),
        popup_state_manager_(std::make_unique<OmniboxPopupStateManager>()) {
    AutocompleteControllerConfig autocomplete_controller_config{

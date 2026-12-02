@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/startup/startup_tab_provider.cc b/chrome/browser/ui/startup/startup_tab_provider.cc
-index 5aba180705..d635323acc 100644
+index 4e71f75cea..5226142c37 100644
 --- a/chrome/browser/ui/startup/startup_tab_provider.cc
 +++ b/chrome/browser/ui/startup/startup_tab_provider.cc
-@@ -125,10 +125,15 @@ StartupTabs StartupTabProviderImpl::GetResetTriggerTabs(
+@@ -127,10 +127,15 @@ StartupTabs StartupTabProviderImpl::GetResetTriggerTabs(
  StartupTabs StartupTabProviderImpl::GetPinnedTabs(
      const base::CommandLine& command_line,
      Profile* profile) const {

@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/profiles/first_run_flow_controller.cc b/chrome/browser/ui/views/profiles/first_run_flow_controller.cc
-index 4fa3120e55..461fb4c1cc 100644
+index 38ec802ffb..8695cc1de5 100644
 --- a/chrome/browser/ui/views/profiles/first_run_flow_controller.cc
 +++ b/chrome/browser/ui/views/profiles/first_run_flow_controller.cc
-@@ -987,32 +987,7 @@ void FirstRunFlowController::StartBrowsing() {
+@@ -990,32 +990,7 @@ void FirstRunFlowController::StartBrowsing() {
  }
  
  void FirstRunFlowController::Init() {

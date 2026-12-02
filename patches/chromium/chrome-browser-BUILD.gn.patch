@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index f0f529901a..05b481de8f 100644
+index 668ab11f76..c83cf42708 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -4056,6 +4056,9 @@ source_set("browser") {
+@@ -4050,6 +4050,9 @@ source_set("browser") {
        "Carbon.framework",
        "Quartz.framework",
      ]

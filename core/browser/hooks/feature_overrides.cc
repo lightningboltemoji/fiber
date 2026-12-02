@@ -12,9 +12,11 @@
 #include "components/feature_engagement/public/feature_constants.h"
 #include "components/lens/lens_features.h"
 #include "components/omnibox/browser/aim_eligibility_service_features.h"
+#include "components/omnibox/common/omnibox_features.h"
 #include "components/optimization_guide/core/delivery/prediction_model_component_configs.h"
 #include "components/security_interstitials/core/features.h"
 #include "content/public/common/content_features.h"
+#include "device/fido/public/features.h"
 #include "extensions/common/extension_features.h"
 #include "third_party/blink/public/common/features_generated.h"
 #include "ui/accessibility/accessibility_features.h"
@@ -35,6 +37,9 @@ void AddFeatureOverrides(
       &kSearchNavigationPrefetch,
       // Fetches a compression dictionary from the search engine.
       &kAutocompleteDictionaryPreload,
+      // Sends the user's location with searches, once the search engine has
+      // the location permission, and gets a fix for it while they type.
+      &omnibox::kPlatformAgnosticXGeo,
       // Google's AI Mode, and the request asking Google whether the user can
       // have it (at startup, and when accounts or cookies change).
       &omnibox::kAimEnabled,
@@ -64,6 +69,8 @@ void AddFeatureOverrides(
       // which asks the address's provider (Google, for Gmail) before showing
       // it.
       &features::kEmailVerificationProtocol,
+      // WebAuthn's ambient sign-in, whose credential picker is a views bubble.
+      &device::kWebAuthnAmbientSignin,
       // Chrome's infobar about restoring on startup, which Fiber does by
       // default and always after a crash, and which Fiber has no UI for.
       &features::kSessionRestoreInfobar,

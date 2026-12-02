@@ -89,8 +89,11 @@ def main():
     profile = os.path.join(HERE, 'profile') if args.keep_profile else tempfile.mkdtemp(prefix='fiber-profile-')
     binary = os.path.join(SRC, 'out', args.out, 'Fiber.app', 'Contents', 'MacOS', 'Fiber')
     url = f'http://127.0.0.1:{port}/{args.page}'
+    # A window opened from a shell can stay behind others, and a covered
+    # window's page is hidden: its media elements don't play and WebRTC sends nothing.
     cmd = [binary, f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check',
            '--use-mock-keychain', '--autoplay-policy=no-user-gesture-required',
+           '--disable-backgrounding-occluded-windows',
            '--enable-logging=stderr', *args.flags, url]
     log = open(args.log, 'w')
     proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)

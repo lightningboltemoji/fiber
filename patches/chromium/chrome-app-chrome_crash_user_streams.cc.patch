@@ -1,0 +1,30 @@
+diff --git a/chrome/app/chrome_crash_user_streams.cc b/chrome/app/chrome_crash_user_streams.cc
+index 4dd364b33e..6a9667e062 100644
+--- a/chrome/app/chrome_crash_user_streams.cc
++++ b/chrome/app/chrome_crash_user_streams.cc
+@@ -19,16 +19,21 @@
+ 
+ ChromeCrashUserStreams::ChromeCrashUserStreams()
+     : system_profile_stream_(metrics::kSystemProfileUserStreamType,
+-                             metrics::kSystemProfileUserStreamCapacityBytes) {}
++                             metrics::kSystemProfileUserStreamCapacityBytes) {
++  // Fiber: constructed on the thread that starts the browser's crash reporter
++  // (fiber::StartCrashReporter()). The main thread writes the streams.
++  DETACH_FROM_SEQUENCE(sequence_checker_);
++}
+ 
+ ChromeCrashUserStreams::~ChromeCrashUserStreams() {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+ }
+ 
+ std::vector<base::ReadOnlySharedMemoryRegion>
+-ChromeCrashUserStreams::GetSharedMemoryRegions() const {
+-  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+-
++ChromeCrashUserStreams::GetSharedMemoryRegions() const
++    // Fiber: called on that thread, which the main thread joins before its
++    // first Write(). Write() changes the mapped memory, not the region.
++    NO_THREAD_SAFETY_ANALYSIS {
+   std::vector<base::ReadOnlySharedMemoryRegion> regions;
+   base::ReadOnlySharedMemoryRegion region =
+       system_profile_stream_.DuplicateRegion();

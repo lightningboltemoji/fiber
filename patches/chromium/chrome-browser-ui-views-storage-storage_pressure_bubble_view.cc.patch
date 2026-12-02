@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/storage/storage_pressure_bubble_view.cc b/chrome/browser/ui/views/storage/storage_pressure_bubble_view.cc
-index 116b292f45..1a8e021761 100644
+index d5a5fa8724..80f8f0f57f 100644
 --- a/chrome/browser/ui/views/storage/storage_pressure_bubble_view.cc
 +++ b/chrome/browser/ui/views/storage/storage_pressure_bubble_view.cc
 @@ -5,6 +5,7 @@

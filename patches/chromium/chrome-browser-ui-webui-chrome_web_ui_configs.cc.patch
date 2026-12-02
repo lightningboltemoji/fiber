@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/webui/chrome_web_ui_configs.cc b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
-index 105d9e9726..26862e4007 100644
+index 4503ab6e34..0caf070d11 100644
 --- a/chrome/browser/ui/webui/chrome_web_ui_configs.cc
 +++ b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
 @@ -66,6 +66,7 @@
@@ -57,7 +57,7 @@ index 105d9e9726..26862e4007 100644
    map.AddWebUIConfig(std::make_unique<BookmarksUIConfig>());
    map.AddWebUIConfig(std::make_unique<ColorPipelineInternalsUIConfig>());
    map.AddWebUIConfig(std::make_unique<CommentsSidePanelUIConfig>());
-@@ -380,7 +377,6 @@ void RegisterChromeWebUIConfigs() {
+@@ -381,7 +378,6 @@ void RegisterChromeWebUIConfigs() {
    map.AddWebUIConfig(std::make_unique<DrivePickerHostUIConfig>());
    map.AddWebUIConfig(std::make_unique<FeedbackUIConfig>());
    map.AddWebUIConfig(std::make_unique<HistorySidePanelUIConfig>());
@@ -65,7 +65,7 @@ index 105d9e9726..26862e4007 100644
    map.AddWebUIConfig(std::make_unique<InfobarInternalsUIConfig>());
    map.AddWebUIConfig(std::make_unique<InspectUIConfig>());
  #if BUILDFLAG(ENABLE_SESSION_SERVICE)
-@@ -393,37 +389,35 @@ void RegisterChromeWebUIConfigs() {
+@@ -394,36 +390,34 @@ void RegisterChromeWebUIConfigs() {
    map.AddWebUIConfig(
        std::make_unique<
            multistep_filter_internals::MultistepFilterInternalsUIConfig>());
@@ -94,7 +94,6 @@ index 105d9e9726..26862e4007 100644
    map.AddWebUIConfig(std::make_unique<settings::SettingsUIConfig>());
 -  map.AddWebUIConfig(std::make_unique<ShoppingInsightsSidePanelUIConfig>());
    map.AddWebUIConfig(std::make_unique<SupportToolUIConfig>());
-   map.AddWebUIConfig(std::make_unique<SyncConfirmationUIConfig>());
    map.AddWebUIConfig(std::make_unique<SystemInfoUIConfig>());
    map.AddWebUIConfig(std::make_unique<tabs::TabGroupHomeUIConfig>());
 -  map.AddWebUIConfig(std::make_unique<TabSearchUIConfig>());

@@ -1,5 +1,5 @@
 diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
-index 06bfcf5a90..cf6aee8e42 100644
+index e7bfa73b4d..bb1f6827bb 100644
 --- a/chrome/BUILD.gn
 +++ b/chrome/BUILD.gn
 @@ -53,6 +53,9 @@ if (is_android) {
@@ -22,7 +22,7 @@ index 06bfcf5a90..cf6aee8e42 100644
      info_plist = "app/app-Info.plist"
      args = [
        "--breakpad=0",
-@@ -686,14 +690,17 @@ if (is_win) {
+@@ -688,14 +692,17 @@ if (is_win) {
      }
    }
  
@@ -42,7 +42,7 @@ index 06bfcf5a90..cf6aee8e42 100644
    }
  
    bundle_data("chrome_resources") {
-@@ -976,8 +983,10 @@ if (is_win) {
+@@ -978,8 +985,10 @@ if (is_win) {
      info_plist_target = ":chrome_helper_app_alerts_plist"
      deps = [
        ":chrome_app_icon",
@@ -54,7 +54,7 @@ index 06bfcf5a90..cf6aee8e42 100644
      ]
    }
  
-@@ -988,8 +997,10 @@ if (is_win) {
+@@ -990,8 +999,10 @@ if (is_win) {
      is_aperitif_helper = true
      deps = [
        ":chrome_app_icon",
@@ -66,7 +66,7 @@ index 06bfcf5a90..cf6aee8e42 100644
      ]
    }
  
-@@ -1180,20 +1191,23 @@ if (is_win) {
+@@ -1182,20 +1193,23 @@ if (is_win) {
      }
    }
  
@@ -103,7 +103,7 @@ index 06bfcf5a90..cf6aee8e42 100644
    }
  
    if (bundle_widevine_cdm) {
-@@ -1405,7 +1419,6 @@ if (is_win) {
+@@ -1408,7 +1422,6 @@ if (is_win) {
        ":chrome_framework_helpers",
        ":chrome_framework_resources",
        ":optimization_guide_library",
@@ -111,7 +111,7 @@ index 06bfcf5a90..cf6aee8e42 100644
        ":widevine_cdm_library",
        "//chrome/browser/resources/media/mei_preload:component_bundle",
        "//chrome/browser/web_applications/isolated_web_apps/key_distribution/preload:component_bundle",
-@@ -1419,7 +1432,13 @@ if (is_win) {
+@@ -1421,7 +1434,13 @@ if (is_win) {
        bundle_deps += [ ":angle_binaries" ]
      }
  

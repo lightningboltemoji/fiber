@@ -74,6 +74,9 @@ run it on a throwaway profile:
 - Started from a shell, it borrows the terminal's macOS permissions (Local
   Network, camera…). To get its own, as from the Dock, start it with
   `open -n -a <app> --args …`.
+- Its window can open behind others, and macOS won't bring it forward for a
+  background process. A covered window's pages are hidden: pass
+  `--disable-backgrounding-occluded-windows` when a check needs them visible.
 - Find its window by `kCGWindowOwnerPID`, since the installed Fiber has the
   same name, and kill only that PID. Take its largest window: Chrome also owns
   a hidden 500×500 one and several 39pt-high ones.

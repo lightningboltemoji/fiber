@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/tab_modal_confirm_dialog_views.cc b/chrome/browser/ui/views/tab_modal_confirm_dialog_views.cc
-index 0b99b6d6a7..bd93dacc3a 100644
+index 4839fff743..847dc3b76d 100644
 --- a/chrome/browser/ui/views/tab_modal_confirm_dialog_views.cc
 +++ b/chrome/browser/ui/views/tab_modal_confirm_dialog_views.cc
 @@ -13,6 +13,8 @@
@@ -10,8 +10,8 @@ index 0b99b6d6a7..bd93dacc3a 100644
 +#include "fiber/browser/hooks/page_dialogs.h"
  #include "ui/base/mojom/dialog_button.mojom.h"
  #include "ui/base/mojom/ui_base_types.mojom-shared.h"
- #include "ui/base/window_open_disposition.h"
-@@ -26,6 +28,13 @@
+ #include "ui/base/window_open_disposition_utils.h"
+@@ -25,6 +27,13 @@
  TabModalConfirmDialog* TabModalConfirmDialog::Create(
      std::unique_ptr<TabModalConfirmDialogDelegate> delegate,
      content::WebContents* web_contents) {

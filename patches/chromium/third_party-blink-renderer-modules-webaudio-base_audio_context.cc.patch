@@ -1,5 +1,5 @@
 diff --git a/third_party/blink/renderer/modules/webaudio/base_audio_context.cc b/third_party/blink/renderer/modules/webaudio/base_audio_context.cc
-index 7897de4154..63169f7e8b 100644
+index a54f7344c5..329f15110c 100644
 --- a/third_party/blink/renderer/modules/webaudio/base_audio_context.cc
 +++ b/third_party/blink/renderer/modules/webaudio/base_audio_context.cc
 @@ -429,8 +429,12 @@ ScriptPromise<AudioBuffer> BaseAudioContext::decodeAudioData(

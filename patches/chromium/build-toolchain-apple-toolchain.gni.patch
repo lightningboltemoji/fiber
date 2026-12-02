@@ -1,8 +1,8 @@
 diff --git a/build/toolchain/apple/toolchain.gni b/build/toolchain/apple/toolchain.gni
-index a7c0d76f46..b8625aec37 100644
+index c6f9a52f20..131d259170 100644
 --- a/build/toolchain/apple/toolchain.gni
 +++ b/build/toolchain/apple/toolchain.gni
-@@ -781,7 +781,9 @@ template("single_apple_toolchain") {
+@@ -768,7 +768,9 @@ template("single_apple_toolchain") {
      # Swift is only used on iOS, not macOS. We want to minimize the number
      # of Xcode-based tools used by the macOS toolchain, so we intentionally
      # disallow future uses of Swift on macOS. https://crbug.com/965663.
@@ -13,7 +13,7 @@ index a7c0d76f46..b8625aec37 100644
        tool("swift") {
          _tool = rebase_path("//build/toolchain/apple/swiftc.py", root_build_dir)
  
-@@ -865,7 +867,9 @@ template("single_apple_toolchain") {
+@@ -852,7 +854,9 @@ template("single_apple_toolchain") {
            _env_vars += " XCODE_VERSION=${toolchain_args.xcode_build}"
          }
  

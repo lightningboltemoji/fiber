@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/sessions/session_service_base.cc b/chrome/browser/sessions/session_service_base.cc
-index ee887add6a..2c5f63c76e 100644
+index 59f610ada3..202d61a531 100644
 --- a/chrome/browser/sessions/session_service_base.cc
 +++ b/chrome/browser/sessions/session_service_base.cc
 @@ -63,6 +63,7 @@
@@ -10,7 +10,7 @@ index ee887add6a..2c5f63c76e 100644
  #endif
  
  #if BUILDFLAG(IS_CHROMEOS)
-@@ -675,6 +676,14 @@ void SessionServiceBase::BuildCommandsForTab(
+@@ -676,6 +677,14 @@ void SessionServiceBase::BuildCommandsForTab(
          sessions::CreatePinnedStateCommand(session_id, true));
    }
  

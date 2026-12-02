@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/autocomplete/BUILD.gn b/chrome/browser/autocomplete/BUILD.gn
-index c01ba2c923..ee92404cb9 100644
+index 82744f193d..d00e625bad 100644
 --- a/chrome/browser/autocomplete/BUILD.gn
 +++ b/chrome/browser/autocomplete/BUILD.gn
-@@ -117,6 +117,9 @@ source_set("impl") {
+@@ -114,6 +114,9 @@ source_set("impl") {
      "//components/lens",
      "//components/translate/core/browser",
      "//components/unified_consent",

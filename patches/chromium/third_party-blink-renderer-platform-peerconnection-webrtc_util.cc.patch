@@ -1,5 +1,5 @@
 diff --git a/third_party/blink/renderer/platform/peerconnection/webrtc_util.cc b/third_party/blink/renderer/platform/peerconnection/webrtc_util.cc
-index d96940b08f..4e522aa9d7 100644
+index 84263bcc03..5c6ab07f93 100644
 --- a/third_party/blink/renderer/platform/peerconnection/webrtc_util.cc
 +++ b/third_party/blink/renderer/platform/peerconnection/webrtc_util.cc
 @@ -129,13 +129,19 @@ IsH264ConstrainedBaselineProfileAvailableForAcceleratedEncoder() {

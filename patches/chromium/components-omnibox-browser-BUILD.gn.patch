@@ -1,10 +1,10 @@
 diff --git a/components/omnibox/browser/BUILD.gn b/components/omnibox/browser/BUILD.gn
-index f7aaba4a98..b2e4f89cb6 100644
+index e47e1694fd..db579dcd58 100644
 --- a/components/omnibox/browser/BUILD.gn
 +++ b/components/omnibox/browser/BUILD.gn
-@@ -438,6 +438,9 @@ static_library("browser") {
-     "//components/variations/service",
+@@ -443,6 +443,9 @@ static_library("browser") {
      "//components/vector_icons",
+     "//components/web_distiller/core",
      "//extensions/buildflags",
 +
 +    # Fiber: fiber://, for builtin_provider.cc.

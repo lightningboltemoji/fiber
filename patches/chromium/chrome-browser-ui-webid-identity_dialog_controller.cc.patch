@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/webid/identity_dialog_controller.cc b/chrome/browser/ui/webid/identity_dialog_controller.cc
-index 6226da09fe..48f05a5426 100644
+index 476c4668f5..c1afa0ba6b 100644
 --- a/chrome/browser/ui/webid/identity_dialog_controller.cc
 +++ b/chrome/browser/ui/webid/identity_dialog_controller.cc
-@@ -39,6 +39,7 @@
+@@ -49,6 +49,7 @@
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"  // nogncheck
  #include "chrome/browser/ui/views/webid/fedcm_account_selection_view_desktop.h"  // nogncheck
  #include "components/tabs/public/tab_interface.h"  // nogncheck
@@ -10,7 +10,7 @@ index 6226da09fe..48f05a5426 100644
  #endif
  
  using content::webid::FederatedLoginResult;
-@@ -659,6 +660,13 @@ bool IdentityDialogController::TrySetAccountView() {
+@@ -816,6 +817,13 @@ bool IdentityDialogController::TrySetAccountView() {
                    BrowserWindowInterface::Type::TYPE_DEVTOOLS) {
      return false;
    }

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_focus_helper.cc b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_focus_helper.cc
-index 2039dea36a..a6115d6a77 100644
+index b031e0ef33..fbfb1a91cb 100644
 --- a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_focus_helper.cc
 +++ b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_focus_helper.cc
 @@ -5,6 +5,7 @@
@@ -10,7 +10,7 @@ index 2039dea36a..a6115d6a77 100644
  #include "chrome/browser/ui/browser_element_identifiers.h"
  #include "chrome/browser/ui/location_bar/location_bar.h"
  #include "chrome/browser/ui/location_bar/location_bar_override_data.h"
-@@ -16,6 +17,7 @@
+@@ -15,6 +16,7 @@
  #include "components/web_modal/web_contents_modal_dialog_manager.h"
  #include "content/public/browser/render_widget_host_view.h"
  #include "content/public/browser/web_contents.h"
@@ -18,7 +18,7 @@ index 2039dea36a..a6115d6a77 100644
  #include "ui/views/focus/focus_manager.h"
  #include "ui/views/view_class_properties.h"
  #include "ui/views/widget/widget.h"
-@@ -45,6 +47,12 @@ bool ChromeWebContentsViewFocusHelper::Focus() {
+@@ -44,6 +46,12 @@ bool ChromeWebContentsViewFocusHelper::Focus() {
    tabs::TabInterface* tab =
        tabs::TabInterface::MaybeGetFromContents(&GetWebContents());
    SadTabHelper* sad_tab_helper = tab ? SadTabHelper::From(tab) : nullptr;

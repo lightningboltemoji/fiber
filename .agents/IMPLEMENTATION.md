@@ -167,7 +167,8 @@ Where Fiber has no replacement yet:
   hub, leaving the Share menu (`hooks/profile_pref_defaults.cc`); Payment
   Request, digital credentials, and Cast with the Presentation API
   (`hooks/feature_overrides.cc`, with most of their code cut by patches), and
-  the email verification protocol (also off there);
+  the email verification protocol and WebAuthn's ambient sign-in (also off
+  there);
   Gemini in Chrome (Glic) and its component extension, off in
   `hooks/feature_overrides.cc`, with its pages cut; contextual tasks' side
   panel and the Lens results that go to it, off there too.
@@ -177,7 +178,8 @@ Where Fiber has no replacement yet:
 - **Missing:** extensions' keyboard shortcuts, site access requests,
   disabled-extension alert and side panels.
 - **Still calling home:** the component updater, push messaging, autofill
-  crowdsourcing and Google account checks.
+  crowdsourcing and Google account checks, and the on-device models built-in
+  AI downloads when a page first uses one of its APIs.
 
 ## Keyboard shortcuts
 

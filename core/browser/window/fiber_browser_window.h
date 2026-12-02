@@ -20,6 +20,7 @@
 #include "content/public/browser/web_contents_observer.h"
 #include "fiber/browser/split/tab_split.h"
 #include "ui/base/accelerators/accelerator.h"
+#include "ui/base/window_open_disposition.h"
 #include "ui/color/color_provider_source.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/native_ui_types.h"
