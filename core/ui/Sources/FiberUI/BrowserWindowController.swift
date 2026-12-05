@@ -1323,9 +1323,10 @@ final class BrowserWindowController: NSObject, FiberWindow {
   // MARK: Split
 
   /// Whether the split's other page shows beside the active one, which it
-  /// doesn't while a page is fullscreen.
+  /// doesn't while a page is fullscreen. Without a split, the other pane holds
+  /// a peek's page.
   private var isSplitShown: Bool {
-    otherPane.contents != nil && !isPageFullScreen
+    split != nil && otherPane.contents != nil && !isPageFullScreen
   }
 
   /// The active tab's page fills the page area, or shares it with the split's
