@@ -2609,7 +2609,12 @@ struct TabOverlayView: View {
   /// The black pooled under the glass (see DimmingPool).
   private static let poolSpread: CGFloat = 80
   private static let poolRadius: CGFloat = 80
-  private static let poolDimming = Dimming(light: 0.6, dark: 0.75)
+  private static let poolDimming = Dimming(light: 0.36, dark: 0.45)
+  /// The page blurred under the glass (see BlurPool), not as far out as the
+  /// black.
+  private static let blurPoolSpread: CGFloat = 32
+  private static let blurPoolRadius: CGFloat = 32
+  private static let blurRadius: CGFloat = 24
 
   let model: TabOverlayModel
 
@@ -2619,6 +2624,9 @@ struct TabOverlayView: View {
     let rim = PaletteView.rimWidth
     let pins = model.pinsOrigin
     ZStack(alignment: .topLeading) {
+      BlurPool(
+        shapes: model.poolShapes, spread: Self.blurPoolSpread,
+        radius: Self.blurPoolRadius, blurRadius: Self.blurRadius)
       DimmingPool(
         shapes: model.poolShapes, spread: Self.poolSpread,
         radius: Self.poolRadius,

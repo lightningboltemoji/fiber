@@ -167,17 +167,31 @@ struct DimmingPool: View {
   var body: some View {
     // Only as large as the blur reaches, which it costs to draw, and in an
     // overlay, so that reaching past the container doesn't resize it.
-    let margin = spread + 3 * radius
-    let bounds = shapes.reduce(CGRect.null) { $0.union($1.frame) }
-      .insetBy(dx: -margin, dy: -margin)
+    let bounds = Self.bounds(of: shapes, spread: spread, radius: radius)
     Color.clear.overlay(alignment: .topLeading) {
       if !bounds.isNull {
-        pool(in: bounds)
+        Self.silhouette(of: shapes, spread: spread, radius: radius, in: bounds)
+          .opacity(opacity)
+          .offset(x: bounds.minX, y: bounds.minY)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
       }
     }
   }
 
-  private func pool(in bounds: CGRect) -> some View {
+  /// The shapes' frames, out as far as the blur reaches.
+  static func bounds(of shapes: [Shape], spread: CGFloat, radius: CGFloat)
+    -> CGRect
+  {
+    let margin = spread + 3 * radius
+    return shapes.reduce(CGRect.null) { $0.union($1.frame) }
+      .insetBy(dx: -margin, dy: -margin)
+  }
+
+  /// The shapes in black, grown, merged and blurred, laid out in `bounds`.
+  static func silhouette(
+    of shapes: [Shape], spread: CGFloat, radius: CGFloat, in bounds: CGRect
+  ) -> some View {
     ZStack(alignment: .topLeading) {
       ForEach(shapes) { shape in
         RoundedRectangle(
@@ -197,9 +211,98 @@ struct DimmingPool: View {
     // Where shapes overlap, they're black once.
     .compositingGroup()
     .blur(radius: radius)
-    .opacity(opacity)
-    .offset(x: bounds.minX, y: bounds.minY)
-    .allowsHitTesting(false)
-    .accessibilityHidden(true)
+  }
+}
+
+/// What's behind glass, blurred by `blurRadius`, shown in a pool like
+/// DimmingPool's: fully under the glass, fading out past it.
+struct BlurPool: View {
+  let shapes: [DimmingPool.Shape]
+  let spread: CGFloat
+  let radius: CGFloat
+  let blurRadius: CGFloat
+
+  var body: some View {
+    // Sized and placed as DimmingPool's.
+    let bounds = DimmingPool.bounds(of: shapes, spread: spread, radius: radius)
+    Color.clear.overlay(alignment: .topLeading) {
+      if !bounds.isNull {
+        BackdropBlur(radius: blurRadius)
+          .frame(width: bounds.width, height: bounds.height)
+          .mask {
+            DimmingPool.silhouette(
+              of: shapes, spread: spread, radius: radius, in: bounds)
+          }
+          .offset(x: bounds.minX, y: bounds.minY)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
+    }
+  }
+}
+
+private struct BackdropBlur: NSViewRepresentable {
+  let radius: CGFloat
+
+  func makeNSView(context: Context) -> BackdropBlurView {
+    BackdropBlurView()
+  }
+
+  func updateNSView(_ view: BackdropBlurView, context: Context) {
+    view.radius = radius
+  }
+}
+
+/// Blurs what's behind it in the window, with no material's tint. No public
+/// API does that, so it's Core Animation's backdrop layer and blur filter,
+/// which NSVisualEffectView is built on. Without them, it draws nothing.
+private final class BackdropBlurView: NSView {
+  private let backdrop =
+    (NSClassFromString("CABackdropLayer") as? CALayer.Type)?.init()
+
+  var radius: CGFloat = 0 {
+    didSet {
+      if radius != oldValue {
+        backdrop?.filters = Self.blur(radius: radius).map { [$0] }
+      }
+    }
+  }
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    wantsLayer = true
+    if let backdrop {
+      layer?.addSublayer(backdrop)
+    }
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) is not supported")
+  }
+
+  override func setFrameSize(_ newSize: NSSize) {
+    super.setFrameSize(newSize)
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    backdrop?.frame = bounds
+    CATransaction.commit()
+  }
+
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    nil
+  }
+
+  private static func blur(radius: CGFloat) -> NSObject? {
+    let make = NSSelectorFromString("filterWithType:")
+    guard radius > 0, let type = NSClassFromString("CAFilter") as AnyObject?,
+      type.responds(to: make),
+      let filter = type.perform(make, with: "gaussianBlur")?
+        .takeUnretainedValue() as? NSObject
+    else {
+      return nil
+    }
+    filter.setValue(radius, forKey: "inputRadius")
+    return filter
   }
 }

@@ -122,6 +122,9 @@ Tart VM. Keystrokes are safe there, unlike on the host.
   `tar -cf - Fiber.app | tart exec -i <vm> tar -xf -` copies the app, and
   `tart exec <vm> cat shot.png > shot.png` brings a capture back.
 - **Launching:** with `open -n -a`, or clicks don't bring the app forward.
+- **The harness's `--demo-sites`** shows no pages in a VM: WebKit's snapshots
+  of them come back blank there. Render the pages on the host and show them
+  through a temporary hook in `DemoSites.image(for:)`.
 - **Keys and clicks:** a small tool posting `CGEvent`s, built on the host with
   `-target arm64-apple-macos26.0`. The guest agent has Accessibility but not
   Automation, so `osascript` hangs on a prompt nobody sees.
