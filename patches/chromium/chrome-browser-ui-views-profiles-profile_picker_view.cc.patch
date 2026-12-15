@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/profiles/profile_picker_view.cc b/chrome/browser/ui/views/profiles/profile_picker_view.cc
-index 114e8ddad0..acad1cdf51 100644
+index ab59a4fc89..b4edeb64b5 100644
 --- a/chrome/browser/ui/views/profiles/profile_picker_view.cc
 +++ b/chrome/browser/ui/views/profiles/profile_picker_view.cc
-@@ -159,135 +159,8 @@ void ClearLockedProfilesFirstBrowserKeepAlive() {
+@@ -181,144 +181,8 @@ void DetachModalDialogDelegateIfHostedBy(content::WebContents* web_contents,
  
  }  // namespace
  
@@ -73,6 +73,15 @@ index 114e8ddad0..acad1cdf51 100644
 -void ProfilePicker::CancelSignInFlow() {
 -  if (g_profile_picker_view) {
 -    g_profile_picker_view->flow_controller_.get()->CancelSigninFlow();
+-  }
+-}
+-
+-// static
+-void ProfilePicker::ConfirmProfileSwitchToLockedProfile(
+-    const base::FilePath& profile_path) {
+-  if (g_profile_picker_view && g_profile_picker_view->flow_controller_) {
+-    g_profile_picker_view->flow_controller_
+-        ->ConfirmProfileSwitchToLockedProfile(profile_path);
 -  }
 -}
 -

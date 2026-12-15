@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/omnibox/omnibox_controller.cc b/chrome/browser/ui/omnibox/omnibox_controller.cc
-index 0be0c2b3c8..9e66c7d24e 100644
+index a02d73163d..2e02aa0731 100644
 --- a/chrome/browser/ui/omnibox/omnibox_controller.cc
 +++ b/chrome/browser/ui/omnibox/omnibox_controller.cc
 @@ -31,6 +31,7 @@

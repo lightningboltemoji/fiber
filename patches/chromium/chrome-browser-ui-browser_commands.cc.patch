@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
-index 99a8ccd83b..27860ef121 100644
+index 9d29638d02..dbe4bade7a 100644
 --- a/chrome/browser/ui/browser_commands.cc
 +++ b/chrome/browser/ui/browser_commands.cc
-@@ -209,6 +209,8 @@
+@@ -212,6 +212,8 @@
  #include "content/public/common/url_constants.h"
  #include "content/public/common/url_utils.h"
  #include "extensions/buildflags/buildflags.h"
@@ -11,7 +11,7 @@ index 99a8ccd83b..27860ef121 100644
  #include "pdf/buildflags.h"
  #include "printing/buildflags/buildflags.h"
  #include "rlz/buildflags/buildflags.h"
-@@ -1253,9 +1255,22 @@ base::WeakPtr<content::NavigationHandle> OpenCurrentURL(
+@@ -1307,9 +1309,22 @@ base::WeakPtr<content::NavigationHandle> OpenCurrentURL(
      return nullptr;
    }
  
@@ -34,7 +34,7 @@ index 99a8ccd83b..27860ef121 100644
    // Use ADD_INHERIT_OPENER so that all pages opened by the omnibox at least
    // inherit the opener. In some cases the tabstrip will determine the group
    // should be inherited, in which case the group is inherited instead of the
-@@ -1492,6 +1507,13 @@ void CloseTab(BrowserWindowInterface* browser) {
+@@ -1548,6 +1563,13 @@ void CloseTab(BrowserWindowInterface* browser) {
  #endif
  
    ToastController* toast_controller = ToastController::From(browser);

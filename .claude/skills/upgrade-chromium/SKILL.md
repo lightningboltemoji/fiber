@@ -121,11 +121,13 @@ for a milestone.
 
 To see `//fiber`'s errors first, in minutes, compile just its sources, as
 `../../fiber/<path>.cc^` (or `.mm^`) targets to `autoninja -C out/Release`,
-after `scripts/apply_patches.sh` and the bindings step `build_chromium.sh` runs
-first. zsh doesn't split an unquoted variable into words, so pass the list of
-targets from bash. Never run a second build in an out directory while one is
-running there. After an Xcode update, the build first needs its Metal
-toolchain again (`xcodebuild -downloadComponent MetalToolchain`).
+after `scripts/apply_patches.sh` and the bindings step `build_chromium.sh`
+runs first. zsh doesn't split an unquoted variable into words, so pass the
+list of targets from bash. Never run a second build in an out directory while
+one is running there. Fixes made while it runs need another `make build`
+after: one that changes a signature can fail the first's link, as an undefined
+symbol. After an Xcode update, the build first needs its Metal toolchain again
+(`xcodebuild -downloadComponent MetalToolchain`).
 Errors in `//fiber` come from changes to Chromium's API. Fix them the way
 Chrome's own callers changed in the same release (`git -C chromium/src grep`).
 A new pure virtual method in an interface Fiber implements (`BrowserWindow`,
@@ -236,18 +238,21 @@ the docs don't describe yet, add it to `IMPLEMENTATION.md`.
   Chrome's thread-bound code reaching what Fiber moved off the main thread
   (`hooks/crash_reporter.h`).
 - Run the media tests (`tests/media/README.md`).
-- Ask the user to try the parts you can't drive: tabs, the tab overlay and
-  pins, the omnibar, the command palette, the find bar, a JavaScript dialog, a
-  permission prompt, installing an extension and opening its popup, docked
-  DevTools, Incognito, the profile switcher, Chrome's pages (`fiber://settings`,
-  history, downloads, extensions), and anything step 6 turned up.
 
 ## 8. Commit
 
-When the user asks, make one commit, `chromium NEW`, with `CHROMIUM_VERSION`,
-`patches/` and `core/` in it. In the message, record the decisions from steps
-4 and 6 that the diff doesn't make plain: what was newly cut or turned off,
-and what was kept because you weren't sure.
+When step 7's checks pass, commit without waiting to be asked: one commit,
+`chromium NEW`, with `CHROMIUM_VERSION`, `patches/`, `core/` and whatever
+else the upgrade changed (docs, this skill, tests). In the message, record the
+decisions from steps 4 and 6 that the diff doesn't make plain: what was newly
+cut or turned off, and what was kept because you weren't sure. Don't push.
+
+Then ask the user to try the parts you can't drive: tabs, the tab overlay and
+pins, the omnibar, the command palette, the find bar, a JavaScript dialog, a
+permission prompt, installing an extension and opening its popup, docked
+DevTools, Incognito, the profile switcher, Chrome's pages (`fiber://settings`,
+history, downloads, extensions), and anything step 6 turned up. What they find
+goes in commits of its own.
 
 The app's version picks up `NEW` on its own (`core/branding/version.gni`).
 Bumping `core/branding/VERSION` and tagging a release are the user's decisions.

@@ -1,8 +1,8 @@
 diff --git a/components/omnibox/browser/BUILD.gn b/components/omnibox/browser/BUILD.gn
-index e47e1694fd..db579dcd58 100644
+index 978ae44418..5cb6c822a7 100644
 --- a/components/omnibox/browser/BUILD.gn
 +++ b/components/omnibox/browser/BUILD.gn
-@@ -443,6 +443,9 @@ static_library("browser") {
+@@ -444,6 +444,9 @@ static_library("browser") {
      "//components/vector_icons",
      "//components/web_distiller/core",
      "//extensions/buildflags",

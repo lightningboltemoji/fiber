@@ -2,6 +2,8 @@
 
 #import <AppKit/AppKit.h>
 
+#include <algorithm>
+
 #import "FiberBridge/FiberQuitConfirmation.h"
 #include "base/functional/bind.h"
 #include "base/memory/weak_ptr.h"
@@ -63,8 +65,16 @@ void WaitForDownloadsBeforeQuitting(const std::vector<Profile*>& profiles) {
   BrowserWindowInterface* browser =
       GetLastActiveBrowserWindowInterfaceWithAnyProfile();
   if (!browser) {
+    auto profile = std::ranges::find_if(profiles, [](Profile* profile) {
+      return GetBrowserWindowCreationStatusForProfile(*profile) ==
+             BrowserWindowInterface::CreationStatus::kOk;
+    });
+    if (profile == profiles.end()) {
+      CancelConfirmQuit();
+      return;
+    }
     browser = CreateBrowserWindow(
-        BrowserWindowCreateParams(*profiles.front(), /*from_user_gesture=*/true));
+        BrowserWindowCreateParams(**profile, /*from_user_gesture=*/true));
     browser->GetWindow()->Show();
   }
   *wait = DownloadsWait::Start(

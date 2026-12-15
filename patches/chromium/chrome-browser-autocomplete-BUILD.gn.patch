@@ -1,14 +1,14 @@
 diff --git a/chrome/browser/autocomplete/BUILD.gn b/chrome/browser/autocomplete/BUILD.gn
-index 82744f193d..d00e625bad 100644
+index bb6d9db614..f213cc2de2 100644
 --- a/chrome/browser/autocomplete/BUILD.gn
 +++ b/chrome/browser/autocomplete/BUILD.gn
-@@ -114,6 +114,9 @@ source_set("impl") {
+@@ -112,6 +112,9 @@ source_set("impl") {
      "//components/lens",
      "//components/translate/core/browser",
      "//components/unified_consent",
 +
 +    # Fiber: for fiber:, in chrome_autocomplete_scheme_classifier.cc.
 +    "//components/url_formatter",
-     "//components/variations/service",
      "//content/public/browser",
    ]
+ 

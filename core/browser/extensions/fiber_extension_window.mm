@@ -215,6 +215,8 @@ class ExtensionWindowLocationBar : public LocationBar {
   }
   ChipController* GetChipController() override { return nullptr; }
   void AnnounceAlert(const std::u16string& announcement) override {}
+  bool CanAnnounceAlert() const override { return false; }
+  bool ShouldFallbackToWindowContentsAnchor() const override { return false; }
   void OnChanged() override {}
   void UpdateWithoutTabRestore() override {}
   ui::TrackedElement* GetAnchorOrNull() override { return nullptr; }
@@ -629,10 +631,6 @@ void FiberExtensionWindow::ShowHatsDialog(
     const SurveyBitsData& product_specific_bits_data,
     const SurveyStringData& product_specific_string_data) {
   std::move(failure_callback).Run();
-}
-
-ExclusiveAccessContext* FiberExtensionWindow::GetExclusiveAccessContext() {
-  return this;
 }
 
 std::string FiberExtensionWindow::GetWorkspace() const {

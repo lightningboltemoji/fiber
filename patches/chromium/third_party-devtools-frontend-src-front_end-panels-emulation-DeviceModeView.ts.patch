@@ -1,8 +1,8 @@
 diff --git a/third_party/devtools-frontend/src/front_end/panels/emulation/DeviceModeView.ts b/third_party/devtools-frontend/src/front_end/panels/emulation/DeviceModeView.ts
-index cc9d61c6..6d986a6f 100644
+index ff89ab70..bfb7dbf9 100644
 --- a/third_party/devtools-frontend/src/front_end/panels/emulation/DeviceModeView.ts
 +++ b/third_party/devtools-frontend/src/front_end/panels/emulation/DeviceModeView.ts
-@@ -290,7 +290,10 @@ export class DeviceModeView extends UI.Widget.VBox {
+@@ -310,7 +310,10 @@ export class DeviceModeView extends UI.Widget.VBox {
      super(element, {useShadowDom: true});
      this.#view = view;
  

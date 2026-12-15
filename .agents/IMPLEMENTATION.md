@@ -171,10 +171,13 @@ Where Fiber has no replacement yet:
   there);
   Gemini in Chrome (Glic) and its component extension, off in
   `hooks/feature_overrides.cc`, with its pages cut; contextual tasks' side
-  panel and the Lens results that go to it, off there too.
+  panel and the Lens results that go to it, sharing saved passwords with
+  Gemini and Search's agent, Google Wallet's offers, and extensions'
+  `chrome.sidebar`, off there too.
 - **Unanswered, or not shown:** offers to save an address, card or IBAN, or to
   ask for Touch ID before filling a card (`hooks/autofill_prompts.h`); the hung
-  page dialog, Safety Tips and the low storage notice.
+  page dialog, Safety Tips and the low storage notice; infobars, Chrome's own
+  or an extension's.
 - **Missing:** extensions' keyboard shortcuts, site access requests,
   disabled-extension alert and side panels.
 - **Still calling home:** the component updater, push messaging, autofill

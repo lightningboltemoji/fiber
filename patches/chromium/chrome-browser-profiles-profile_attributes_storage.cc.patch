@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/profiles/profile_attributes_storage.cc b/chrome/browser/profiles/profile_attributes_storage.cc
-index e0faf368d4..96fc76f7ed 100644
+index c5f3692950..4a165449b1 100644
 --- a/chrome/browser/profiles/profile_attributes_storage.cc
 +++ b/chrome/browser/profiles/profile_attributes_storage.cc
-@@ -988,7 +988,8 @@ void ProfileAttributesStorage::DisableProfileMetricsForTesting() {
+@@ -1027,7 +1027,8 @@ void ProfileAttributesStorage::DisableProfileMetricsForTesting() {
  void ProfileAttributesStorage::DownloadHighResAvatarIfNeeded(
      size_t icon_index,
      const base::FilePath& profile_path) {

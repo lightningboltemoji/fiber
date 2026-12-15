@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/cocoa/history_menu_bridge.mm b/chrome/browser/ui/cocoa/history_menu_bridge.mm
-index 5e4555fc42..71db7c4dd2 100644
+index a75a7b9de1..dd127d1ae5 100644
 --- a/chrome/browser/ui/cocoa/history_menu_bridge.mm
 +++ b/chrome/browser/ui/cocoa/history_menu_bridge.mm
 @@ -54,6 +54,9 @@
@@ -9,10 +9,10 @@ index 5e4555fc42..71db7c4dd2 100644
 +// Fiber: History › Previous Sessions.
 +#include "fiber/browser/sessions/previous_sessions_menu.h"
 +
- namespace {
+ // TODO(crbug.com/527980275): Remove killswitch after M162.
+ BASE_FEATURE(kHistoryMenuOptimizations, base::FEATURE_ENABLED_BY_DEFAULT);
  
- // Number of days to consider when getting the number of visited items.
-@@ -774,6 +777,9 @@ bool HistoryMenuBridge::ShouldMenuItemBeVisible(NSMenuItem* item) {
+@@ -954,6 +957,9 @@ bool HistoryMenuBridge::ShouldMenuItemBeVisible(NSMenuItem* item) {
      case kVisitedTitle:
      case kShowFullSeparator:
      case IDC_SHOW_HISTORY:

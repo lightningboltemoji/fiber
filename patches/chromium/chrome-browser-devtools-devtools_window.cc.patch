@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/devtools/devtools_window.cc b/chrome/browser/devtools/devtools_window.cc
-index 998985a64a..afc4eb2cf4 100644
+index e4b424d2f8..0a5b7b6431 100644
 --- a/chrome/browser/devtools/devtools_window.cc
 +++ b/chrome/browser/devtools/devtools_window.cc
-@@ -105,6 +105,7 @@
+@@ -103,6 +103,7 @@
  #include "content/public/common/content_features.h"
  #include "content/public/common/url_constants.h"
  #include "extensions/common/constants.h"
@@ -10,7 +10,7 @@ index 998985a64a..afc4eb2cf4 100644
  #include "net/cert/x509_certificate.h"
  #include "services/metrics/public/cpp/ukm_builders.h"
  #include "services/metrics/public/cpp/ukm_recorder.h"
-@@ -1157,6 +1158,8 @@ void DevToolsWindow::Show(const DevToolsToggleAction& action) {
+@@ -1155,6 +1156,8 @@ void DevToolsWindow::Show(const DevToolsToggleAction& action) {
              DevtoolsUIController::From(inspected_browser)) {
        devtools_ui_controller->UpdateDevtools(inspected_web_contents);
      }
@@ -19,7 +19,7 @@ index 998985a64a..afc4eb2cf4 100644
      main_web_contents_->SetInitialFocus();
      inspected_window->Show();
      // On Aura, focusing once is not enough. Do it again.
-@@ -1488,7 +1491,10 @@ DevToolsWindow* DevToolsWindow::Create(
+@@ -1520,7 +1523,10 @@ DevToolsWindow* DevToolsWindow::Create(
  #endif  // BUILDFLAG(IS_MAC)
      DevtoolsUIController* devtools_ui_controller =
          browser ? DevtoolsUIController::From(browser) : nullptr;

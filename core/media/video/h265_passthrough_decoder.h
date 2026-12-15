@@ -14,10 +14,14 @@ namespace fiber {
 // start, and Apple's HEVC with alpha, whose alpha is an auxiliary layer.
 class H265PassthroughDecoder : public PassthroughDecoder {
  public:
+  // `decode_alpha`: whether the container says the stream has alpha. Without
+  // it frames come out opaque, though an alpha layer still goes to
+  // VideoToolbox, which can't decode the base layer alone.
   H265PassthroughDecoder(std::unique_ptr<media::MediaLog> media_log,
                          VideoToolboxDecodeCB decode_cb,
                          VideoToolboxOutputCB output_cb,
-                         const media::VideoColorSpace& container_color_space);
+                         const media::VideoColorSpace& container_color_space,
+                         bool decode_alpha);
   ~H265PassthroughDecoder() override;
 
  private:
@@ -68,6 +72,8 @@ class H265PassthroughDecoder : public PassthroughDecoder {
   // frames from before it, which VideoToolbox doesn't have where decoding
   // started there and fails on, so they're skipped.
   bool skip_rasl_ = true;
+
+  const bool decode_alpha_;
 
   // The auxiliary alpha layer the latest VPS describes (0 for none), and the
   // VPSs that describe one.

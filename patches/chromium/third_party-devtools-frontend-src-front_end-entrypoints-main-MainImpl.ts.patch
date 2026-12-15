@@ -1,31 +1,25 @@
 diff --git a/third_party/devtools-frontend/src/front_end/entrypoints/main/MainImpl.ts b/third_party/devtools-frontend/src/front_end/entrypoints/main/MainImpl.ts
-index 4bd69e5a..b2e2a725 100644
+index 8994a9d3..61aca1aa 100644
 --- a/third_party/devtools-frontend/src/front_end/entrypoints/main/MainImpl.ts
 +++ b/third_party/devtools-frontend/src/front_end/entrypoints/main/MainImpl.ts
-@@ -785,26 +785,6 @@ export class MainMenuItem implements UI.Toolbar.Provider {
-           ${i18nString(UIStrings.dockSide)}
-         </span>
-         <devtools-toolbar @mousedown=${(event: Event) => event.consume()}>
--          <devtools-button class="toolbar-button"
--                           jslog=${VisualLogging.toggle().track({click: true}).context('current-dock-state-undock')}
--                           title=${i18nString(UIStrings.undockIntoSeparateWindow)}
--                           aria-label=${i18nString(UIStrings.undockIntoSeparateWindow)}
--                           .iconName=${'dock-window'}
--                           .toggled=${dockController.dockSide() === UI.DockController.DockState.UNDOCKED}
--                           .toggledIconName=${'dock-window'}
--                           .toggleType=${Buttons.Button.ToggleType.PRIMARY}
--                           .variant=${Buttons.Button.Variant.ICON_TOGGLE}
--                           @click=${setDockSide.bind(null, UI.DockController.DockState.UNDOCKED)}></devtools-button>
--          <devtools-button class="toolbar-button"
--                           jslog=${VisualLogging.toggle().track({click: true}).context('current-dock-state-left')}
--                           title=${i18nString(UIStrings.dockToLeft)}
--                           aria-label=${i18nString(UIStrings.dockToLeft)}
--                           .iconName=${'dock-left'}
--                           .toggled=${dockController.dockSide() === UI.DockController.DockState.LEFT}
--                           .toggledIconName=${'dock-left'}
--                           .toggleType=${Buttons.Button.ToggleType.PRIMARY}
--                           .variant=${Buttons.Button.Variant.ICON_TOGGLE}
--                           @click=${setDockSide.bind(null, UI.DockController.DockState.LEFT)}></devtools-button>
-           <devtools-button class="toolbar-button"
-                            jslog=${VisualLogging.toggle().track({click: true}).context('current-dock-state-bottom')}
-                            title=${i18nString(UIStrings.dockToBottom)}
+@@ -817,19 +817,8 @@ export const DEFAULT_VIEW: View = (input, _output, target) => {
+     event.consume(true);
+   };
+ 
++  // Fiber: only the sides DockController offers (see its `states`).
+   const dockOptions = [
+-    {
+-      side: UI.DockController.DockState.UNDOCKED,
+-      context: 'current-dock-state-undock',
+-      title: i18nString(UIStrings.undockIntoSeparateWindow),
+-      iconName: 'dock-window',
+-    },
+-    {
+-      side: UI.DockController.DockState.LEFT,
+-      context: 'current-dock-state-left',
+-      title: i18nString(UIStrings.dockToLeft),
+-      iconName: 'dock-left',
+-    },
+     {
+       side: UI.DockController.DockState.BOTTOM,
+       context: 'current-dock-state-bottom',

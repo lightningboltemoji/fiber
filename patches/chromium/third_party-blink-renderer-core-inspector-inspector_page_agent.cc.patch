@@ -1,5 +1,5 @@
 diff --git a/third_party/blink/renderer/core/inspector/inspector_page_agent.cc b/third_party/blink/renderer/core/inspector/inspector_page_agent.cc
-index 970eb0cdf9..1329a09cb3 100644
+index 3c905d3257..94915d1fdc 100644
 --- a/third_party/blink/renderer/core/inspector/inspector_page_agent.cc
 +++ b/third_party/blink/renderer/core/inspector/inspector_page_agent.cc
 @@ -160,6 +160,9 @@ String NavigationPolicyToProtocol(NavigationPolicy policy) {

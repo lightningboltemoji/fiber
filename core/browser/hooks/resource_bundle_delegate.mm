@@ -64,7 +64,8 @@ constexpr int kAvatarSize = 96;
 std::optional<size_t> AvatarIndex(int resource_id) {
   static const base::NoDestructor<base::flat_map<int, size_t>> indices([] {
     std::vector<std::pair<int, size_t>> indices;
-    for (size_t i = 0; i < profiles::GetDefaultAvatarIconCount(); ++i) {
+    for (size_t i = profiles::GetModernAvatarIconStartIndex();
+         i < profiles::GetDefaultAvatarIconCount(); ++i) {
       indices.emplace_back(profiles::GetDefaultAvatarIconResourceIDAtIndex(i),
                            i);
     }

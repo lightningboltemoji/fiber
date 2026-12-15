@@ -9,6 +9,7 @@
 #include "base/functional/callback.h"
 #include "base/memory/scoped_refptr.h"
 #include "media/base/video_codecs.h"
+#include "media/base/video_decoder_config.h"
 #include "media/gpu/mac/video_toolbox_decompression_metadata.h"
 
 namespace media {
@@ -39,7 +40,8 @@ std::unique_ptr<media::AcceleratedVideoDecoder> CreateVideoToolboxDecoder(
     std::unique_ptr<media::MediaLog> media_log,
     VideoToolboxDecodeCB decode_cb,
     VideoToolboxOutputCB output_cb,
-    const media::VideoColorSpace& container_color_space);
+    const media::VideoColorSpace& container_color_space,
+    media::VideoDecoderConfig::AlphaMode alpha_mode);
 
 }  // namespace fiber
 

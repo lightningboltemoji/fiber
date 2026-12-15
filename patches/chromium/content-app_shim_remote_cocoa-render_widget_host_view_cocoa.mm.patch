@@ -1,8 +1,8 @@
 diff --git a/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm b/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
-index 30860e09d2..fa1b121bca 100644
+index 593a58f174..3c55d27e84 100644
 --- a/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
 +++ b/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
-@@ -1102,12 +1102,11 @@ static NSWindow* __weak _deferredResignKeyWindow;
+@@ -1130,12 +1130,11 @@ static NSWindow* __weak _deferredResignKeyWindow;
      }
    }
  
@@ -20,7 +20,7 @@ index 30860e09d2..fa1b121bca 100644
    // Traverse the superview hierarchy as the hitTest will return the frontmost
    // view, such as an NSTextView, while nonWebContentView may be specified by
    // its parent view.
-@@ -3273,7 +3272,9 @@ extern NSString* NSTextInputReplacementRangeAttributeName;
+@@ -3376,7 +3375,9 @@ extern NSString* NSTextInputReplacementRangeAttributeName;
  // native_app_window_cocoa.mm). This requires the render host view to be
  // draggable by default.
  - (BOOL)mouseDownCanMoveWindow {

@@ -1,0 +1,25 @@
+diff --git a/chrome/browser/ui/browser_window/internal/browser_window_features.cc b/chrome/browser/ui/browser_window/internal/browser_window_features.cc
+index b6230cf12d..fbb1215799 100644
+--- a/chrome/browser/ui/browser_window/internal/browser_window_features.cc
++++ b/chrome/browser/ui/browser_window/internal/browser_window_features.cc
+@@ -212,6 +212,7 @@
+ #include "content/public/common/content_constants.h"
+ #include "extensions/buildflags/buildflags.h"
+ #include "extensions/common/extension_features.h"
++#include "fiber/browser/hooks/browser_window_factory.h"
+ #include "ui/views/interaction/element_highlighter_views.h"
+ 
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+@@ -823,6 +824,12 @@ void BrowserWindowFeatures::InitPostWindowConstruction(
+             browser->GetTabStripModel(), webui_browser_window->widget(),
+             webui_browser_window);
+   }
++#if BUILDFLAG(IS_MAC)
++  // Fiber: its windows' context.
++  if (!exclusive_access_context_) {
++    exclusive_access_context_ = fiber::CreateExclusiveAccessContext(browser);
++  }
++#endif
+ 
+   exclusive_access_manager_ = std::make_unique<ExclusiveAccessManager>(
+       browser, exclusive_access_context_.get(),

@@ -1,8 +1,8 @@
 diff --git a/content/shell/BUILD.gn b/content/shell/BUILD.gn
-index 1afecb8edd..bcf344c7e5 100644
+index 534a47c426..7fd42c14ad 100644
 --- a/content/shell/BUILD.gn
 +++ b/content/shell/BUILD.gn
-@@ -933,8 +933,12 @@ if (is_mac) {
+@@ -928,8 +928,12 @@ if (is_mac) {
      bundle_deps = [
        ":content_shell_framework_helpers",
        ":content_shell_framework_resources",
@@ -16,7 +16,7 @@ index 1afecb8edd..bcf344c7e5 100644
      bundle_deps += [ ":content_shell_vulkan_binaries" ]
  
      if (!is_component_build) {
-@@ -1069,14 +1073,17 @@ if (is_mac) {
+@@ -1064,14 +1068,17 @@ if (is_mac) {
      }
    }
  

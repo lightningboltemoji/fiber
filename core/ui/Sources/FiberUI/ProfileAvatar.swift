@@ -9,8 +9,8 @@ import FiberBridge
 }
 
 /// Fiber's profile avatars, a symbol on a colored disc, by Chrome's numbering
-/// for its own (profile_avatar_icon_util.h): 26 is the placeholder, 27 to 55
-/// are what a profile can pick, and Chrome's old 0 to 25 draw as those.
+/// for its own (profile_avatar_icon_util.h): 26 is the placeholder, and 27 to
+/// 55 are what a profile can pick.
 struct ProfileAvatar {
   static let placeholderIndex = 26
   /// What a new profile can have, in the order it's offered.
@@ -70,8 +70,6 @@ struct ProfileAvatar {
       switch index {
       case first..<(first + Self.pickable.count):
         Self.pickable[index - first]
-      case 0..<Self.placeholderIndex:
-        Self.pickable[index % Self.pickable.count]
       default:
         Self.placeholder
       }

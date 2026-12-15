@@ -30,7 +30,8 @@ RETRIES = 8
 
 # Paths that never build into Fiber (other platforms, tests, translations,
 # docs, tooling, third-party code it doesn't patch), and ones whose changes are
-# only bookkeeping (version bumps, PGO profiles, string screenshots).
+# only bookkeeping (version bumps, PGO profiles, orderfiles, string
+# screenshots).
 OUT_OF_SCOPE = re.compile(r"""
     (^|/)(android|ios|chromeos|ash|fuchsia|win|linux|lacros|ozone|wayland|x11)/
   | _(android|ios|chromeos|ash|fuchsia|win|linux)\.
@@ -39,7 +40,7 @@ OUT_OF_SCOPE = re.compile(r"""
   | _(unit|browser|interactive_ui|api|perf)?tests?\.
   | _test_(util|utils|helper|support)\.
   | \.test\.
-  | \.(xtb|md)$|\.pgo\.txt$|\.png\.sha1$
+  | \.(xtb|md)$|\.pgo\.txt$|\.orderfile\.txt$|\.png\.sha1$
   | (^|/)(OWNERS|DIR_METADATA|DEPS)$|^chrome/VERSION$|^internal$
   | ^third_party/(?!blink/|ffmpeg|devtools-frontend)
 """, re.X)

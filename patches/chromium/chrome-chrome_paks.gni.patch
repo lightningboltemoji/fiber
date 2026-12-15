@@ -1,8 +1,8 @@
 diff --git a/chrome/chrome_paks.gni b/chrome/chrome_paks.gni
-index 631fbe8903..ff59735cc3 100644
+index d3e76c19e5..0ca1614aac 100644
 --- a/chrome/chrome_paks.gni
 +++ b/chrome/chrome_paks.gni
-@@ -142,9 +142,9 @@ template("chrome_extra_paks") {
+@@ -148,9 +148,9 @@ template("chrome_extra_paks") {
        "$root_gen_dir/chrome/browser_resources.pak",
        "$root_gen_dir/chrome/chrome_unscaled_resources.pak",
        "$root_gen_dir/chrome/common_resources.pak",
@@ -15,7 +15,7 @@ index 631fbe8903..ff59735cc3 100644
        "$root_gen_dir/chrome/saved_tab_groups_unsupported_resources.pak",
        "$root_gen_dir/components/autofill/core/browser/geo/autofill_address_rewriter_resources.pak",
        "$root_gen_dir/components/autofill/core/browser/geo/autofill_alternative_state_name_map_resources.pak",
-@@ -170,14 +170,9 @@ template("chrome_extra_paks") {
+@@ -176,14 +176,9 @@ template("chrome_extra_paks") {
      ]
  
      if (enable_webui_ntp) {
@@ -33,7 +33,7 @@ index 631fbe8903..ff59735cc3 100644
      }
  
      # side_panel/shared is not NTP-specific; see chrome/browser/resources.
-@@ -234,9 +229,10 @@ template("chrome_extra_paks") {
+@@ -240,9 +235,10 @@ template("chrome_extra_paks") {
  
      if (!is_android) {
        # New paks should be added here by default.
@@ -45,7 +45,7 @@ index 631fbe8903..ff59735cc3 100644
          "$root_gen_dir/chrome/actor_overlay_resources.pak",
          "$root_gen_dir/chrome/app_service_internals_resources.pak",
          "$root_gen_dir/chrome/autofill_ml_internals_resources.pak",
-@@ -261,33 +257,20 @@ template("chrome_extra_paks") {
+@@ -265,33 +261,20 @@ template("chrome_extra_paks") {
          "$root_gen_dir/chrome/key_value_pair_viewer_shared_resources.pak",
          "$root_gen_dir/chrome/lens_shared_resources.pak",
          "$root_gen_dir/chrome/lens_untrusted_resources.pak",
@@ -79,7 +79,7 @@ index 631fbe8903..ff59735cc3 100644
          "$root_gen_dir/chrome/whats_new_resources.pak",
          "$root_gen_dir/components/headless/command_handler/headless_command_resources.pak",
          "$root_gen_dir/content/browser/tracing/tracing_resources.pak",
-@@ -508,16 +491,10 @@ template("chrome_extra_paks") {
+@@ -512,16 +495,10 @@ template("chrome_extra_paks") {
        }
      }
      if (!is_android && !is_chromeos) {
@@ -100,7 +100,7 @@ index 631fbe8903..ff59735cc3 100644
      }
  
      if (is_win || is_mac || is_linux || is_chromeos || is_android) {
-@@ -543,8 +520,10 @@ template("chrome_extra_paks") {
+@@ -547,8 +524,10 @@ template("chrome_extra_paks") {
  
      if (enable_extensions_core) {
        sources += [
@@ -113,7 +113,7 @@ index 631fbe8903..ff59735cc3 100644
          "$root_gen_dir/chrome/extensions_resources.pak",
          "$root_gen_dir/extensions/extensions_renderer_generated_resources.pak",
          "$root_gen_dir/extensions/extensions_renderer_resources.pak",
-@@ -557,8 +536,6 @@ template("chrome_extra_paks") {
+@@ -561,8 +540,6 @@ template("chrome_extra_paks") {
          "//extensions:extensions_resources",
        ]
        if (enable_webui_ntp) {
@@ -122,9 +122,9 @@ index 631fbe8903..ff59735cc3 100644
          deps +=
              [ "//chrome/browser/resources/new_tab_page_extension:resources" ]
        }
-@@ -608,7 +585,8 @@ template("chrome_extra_paks") {
+@@ -621,7 +598,8 @@ template("chrome_extra_paks") {
+         "$root_gen_dir/chrome/app_settings_resources.pak",
          "$root_gen_dir/chrome/browser_switch_resources.pak",
-         "$root_gen_dir/chrome/on_device_translation_internals_resources.pak",
          "$root_gen_dir/chrome/signin_history_sync_optin_resources.pak",
 -        "$root_gen_dir/chrome/updater_resources.pak",
 +
@@ -132,7 +132,7 @@ index 631fbe8903..ff59735cc3 100644
        ]
        deps += [
          "//chrome/browser/resources/app_home:resources",
-@@ -625,14 +603,12 @@ template("chrome_extra_paks") {
+@@ -638,14 +616,12 @@ template("chrome_extra_paks") {
      }
  
      if (enable_dice_support) {

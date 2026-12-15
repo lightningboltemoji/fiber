@@ -1,8 +1,8 @@
 diff --git a/content/renderer/render_frame_impl.cc b/content/renderer/render_frame_impl.cc
-index ca04d96bd8..6ae960c065 100644
+index 05d01edc80..7954697ad3 100644
 --- a/content/renderer/render_frame_impl.cc
 +++ b/content/renderer/render_frame_impl.cc
-@@ -1301,6 +1301,9 @@ ui::mojom::WindowOpenDisposition NavigationPolicyToDisposition(
+@@ -1180,6 +1180,9 @@ ui::mojom::WindowOpenDisposition NavigationPolicyToDisposition(
        return ui::mojom::WindowOpenDisposition::kNewPictureInPicture;
      case blink::kWebNavigationPolicySplitView:
        return ui::mojom::WindowOpenDisposition::kNewSplitView;
@@ -12,7 +12,7 @@ index ca04d96bd8..6ae960c065 100644
    }
    NOTREACHED() << "Unexpected WebNavigationPolicy";
  }
-@@ -6173,7 +6176,9 @@ void RenderFrameImpl::OpenURL(std::unique_ptr<blink::WebNavigationInfo> info) {
+@@ -5738,7 +5741,9 @@ void RenderFrameImpl::OpenURL(std::unique_ptr<blink::WebNavigationInfo> info) {
         policy == blink::kWebNavigationPolicyNewWindow ||
         policy == blink::kWebNavigationPolicyNewPopup ||
         policy == blink::kWebNavigationPolicyPictureInPicture ||

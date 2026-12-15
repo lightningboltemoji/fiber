@@ -1,16 +1,16 @@
 diff --git a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
-index 357aa6286a..162eb1924c 100644
+index afd469eb01..5d72782e74 100644
 --- a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
 +++ b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
-@@ -26,6 +26,7 @@
- #include "content/public/browser/render_widget_host_view.h"
+@@ -27,6 +27,7 @@
+ #include "content/public/browser/user_browser_context.h"
  #include "content/public/browser/web_contents.h"
  #include "content/public/common/drop_data.h"
 +#include "fiber/browser/hooks/context_menu_factory.h"
  #include "third_party/blink/public/common/context_menu_data/edit_flags.h"
  #include "ui/base/base_window.h"
  #include "ui/base/clipboard/clipboard.h"
-@@ -195,12 +196,15 @@ std::unique_ptr<RenderViewContextMenuBase>
+@@ -196,12 +197,15 @@ std::unique_ptr<RenderViewContextMenuBase>
  ChromeWebContentsViewDelegateViewsMac::BuildMenu(
      content::RenderFrameHost& render_frame_host,
      const content::ContextMenuParams& params) {

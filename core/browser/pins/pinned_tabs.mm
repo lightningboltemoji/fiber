@@ -377,7 +377,11 @@ void PinnedTabs::OnTabChangedAt(tabs::TabInterface* tab,
   }
 }
 
-void PinnedTabs::OnTabPinnedStateChanged(tabs::TabInterface* tab, int index) {
+void PinnedTabs::OnTabPinnedStateChanged(tabs::TabHandle handle) {
+  tabs::TabInterface* tab = handle.Get();
+  if (!tab) {
+    return;
+  }
   content::WebContents* contents = tab->GetContents();
   const std::string pin_id = PinIDForTab(contents);
   if (tab->IsPinned()) {

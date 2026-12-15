@@ -1,8 +1,8 @@
 diff --git a/third_party/blink/renderer/platform/peerconnection/rtc_video_decoder_adapter.cc b/third_party/blink/renderer/platform/peerconnection/rtc_video_decoder_adapter.cc
-index 10b58c854d..d7d7f9a422 100644
+index 687c22d0e9..bb7ad5138b 100644
 --- a/third_party/blink/renderer/platform/peerconnection/rtc_video_decoder_adapter.cc
 +++ b/third_party/blink/renderer/platform/peerconnection/rtc_video_decoder_adapter.cc
-@@ -121,7 +121,8 @@ bool HasSoftwareFallback(media::VideoCodec video_codec) {
+@@ -120,7 +120,8 @@ bool HasSoftwareFallback(media::VideoCodec video_codec) {
    }
  // Software fallback for the H.264 codec is disabled on Android ARM 32‑bit
  // devices for both encoding and decoding.

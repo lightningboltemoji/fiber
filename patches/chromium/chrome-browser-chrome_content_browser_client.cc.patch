@@ -1,11 +1,11 @@
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 66fc9124dd..d4628bd688 100644
+index 3e90c02af7..b89b870a41 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -5256,11 +5256,9 @@ void ChromeContentBrowserClient::BrowserURLHandlerCreated(
-   // Handler to rewrite chrome://newtab on Android.
+@@ -5370,11 +5370,9 @@ void ChromeContentBrowserClient::BrowserURLHandlerCreated(
+   // Handler to rewrite chrome://newtab and chrome-native:// URLs on Android.
    handler->AddHandlerPair(&chrome::android::HandleAndroidNativePageURL,
-                           BrowserURLHandler::null_handler());
+                           &chrome::android::HandleAndroidNativePageURLReverse);
 -#else   // BUILDFLAG(IS_ANDROID)
 -  // Handler to rewrite chrome://newtab for InstantExtended.
 -  handler->AddHandlerPair(&search::HandleNewTabURLRewrite,
@@ -16,7 +16,7 @@ index 66fc9124dd..d4628bd688 100644
  
    // chrome: & friends.
    handler->AddHandlerPair(&ChromeContentBrowserClient::HandleWebUI,
-@@ -8883,7 +8881,9 @@ ChromeContentBrowserClient::CreateDigitalIdentityProvider() {
+@@ -9053,7 +9051,9 @@ ChromeContentBrowserClient::CreateDigitalIdentityProvider() {
  #if BUILDFLAG(IS_ANDROID)
    return std::make_unique<DigitalIdentityProviderAndroid>();
  #else

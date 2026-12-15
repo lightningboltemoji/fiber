@@ -371,7 +371,8 @@ void OpenImportedProfile(const ChromeProfile& source,
   ProfileManager* manager = g_browser_process->profile_manager();
   ProfileAttributesStorage& storage = manager->GetProfileAttributesStorage();
   const size_t avatar_index =
-      profiles::IsModernAvatarIconIndex(source.avatar_index)
+      source.avatar_index >= profiles::GetModernAvatarIconStartIndex() &&
+              profiles::IsDefaultAvatarIconIndex(source.avatar_index)
           ? source.avatar_index
           : storage.ChooseAvatarIconIndexForNewProfile();
   ProfileAttributesInitParams params;

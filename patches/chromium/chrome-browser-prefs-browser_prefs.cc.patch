@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
-index 4d70dcc519..5f60643e33 100644
+index 9a3e612b52..88bcaf9351 100644
 --- a/chrome/browser/prefs/browser_prefs.cc
 +++ b/chrome/browser/prefs/browser_prefs.cc
-@@ -232,6 +232,8 @@
+@@ -231,6 +231,8 @@
  #include "content/public/browser/render_process_host.h"
  #include "content/public/common/buildflags.h"
  #include "extensions/buildflags/buildflags.h"
@@ -11,7 +11,7 @@ index 4d70dcc519..5f60643e33 100644
  #include "net/http/http_server_properties_manager.h"
  #include "pdf/buildflags.h"
  #include "printing/buildflags/buildflags.h"
-@@ -2103,6 +2105,9 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
+@@ -2143,6 +2145,9 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
        policy::policy_prefs::kLocalNetworkAccessPermissionsPolicyDefaultEnabled,
        false);
  
@@ -21,7 +21,7 @@ index 4d70dcc519..5f60643e33 100644
    // This is intentionally last.
    RegisterLocalStatePrefsForMigration(registry);
  }
-@@ -2375,7 +2380,10 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
+@@ -2419,7 +2424,10 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
    media_router::RegisterProfilePrefs(registry);
    MicrosoftFilesPageHandler::RegisterProfilePrefs(registry);
    OutlookCalendarPageHandler::RegisterProfilePrefs(registry);
@@ -32,7 +32,7 @@ index 4d70dcc519..5f60643e33 100644
    promos_utils::RegisterProfilePrefs(registry);
    RegisterReadAnythingProfilePrefs(registry);
    settings::SettingsUI::RegisterProfilePrefs(registry);
-@@ -2650,6 +2658,10 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
+@@ -2693,6 +2701,10 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
  #endif  // BUILDFLAG(IS_ANDROID)
  
    registry->RegisterBooleanPref(prefs::kStaticStorageQuotaEnabled, false);

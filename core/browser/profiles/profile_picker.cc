@@ -87,6 +87,10 @@ void ProfilePicker::PickProfile(
 void ProfilePicker::CancelSignInFlow() {}
 
 // static
+void ProfilePicker::ConfirmProfileSwitchToLockedProfile(
+    const base::FilePath& profile_path) {}
+
+// static
 base::FilePath ProfilePicker::GetPickerProfilePath() {
   return ProfileManager::GetSystemProfilePath();
 }

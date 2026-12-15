@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/banners/app_banner_manager_desktop.cc b/chrome/browser/banners/app_banner_manager_desktop.cc
-index 50b624ab39..f2e5cb4dc9 100644
+index b8ea5125c5..eae718c2d6 100644
 --- a/chrome/browser/banners/app_banner_manager_desktop.cc
 +++ b/chrome/browser/banners/app_banner_manager_desktop.cc
 @@ -35,6 +35,7 @@

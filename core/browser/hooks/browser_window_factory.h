@@ -8,6 +8,7 @@
 
 class BrowserWindow;
 class BrowserWindowInterface;
+class ExclusiveAccessContext;
 
 namespace content {
 class WebContents;
@@ -19,6 +20,12 @@ namespace fiber {
 // patches/chromium/chrome-browser-ui-views-frame-browser_window_factory.cc.patch).
 // Null for browser types Fiber doesn't handle, which get Chrome's own window.
 std::unique_ptr<BrowserWindow, BrowserWindowDeleter> CreateBrowserWindow(
+    BrowserWindowInterface* browser);
+
+// Called from BrowserWindowFeatures::InitPostWindowConstruction() (see
+// patches/chromium/chrome-browser-ui-browser_window-internal-browser_window_features.cc.patch).
+// Null unless `browser`'s window is Fiber's.
+std::unique_ptr<ExclusiveAccessContext> CreateExclusiveAccessContext(
     BrowserWindowInterface* browser);
 
 // For Chrome's factories whose views UI needs a views window to attach to:

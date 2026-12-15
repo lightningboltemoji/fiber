@@ -1,5 +1,5 @@
 diff --git a/media/ffmpeg/ffmpeg_common.cc b/media/ffmpeg/ffmpeg_common.cc
-index e4c443001d..cfb64c02c6 100644
+index e178a079ab..5e29a0bdba 100644
 --- a/media/ffmpeg/ffmpeg_common.cc
 +++ b/media/ffmpeg/ffmpeg_common.cc
 @@ -13,6 +13,7 @@
@@ -10,7 +10,7 @@ index e4c443001d..cfb64c02c6 100644
  #include "media/base/audio_decoder_config.h"
  #include "media/base/audio_timestamp_helper.h"
  #include "media/base/decoder_buffer.h"
-@@ -409,6 +410,11 @@ bool AVCodecContextToAudioDecoderConfig(const AVCodecContext* codec_context,
+@@ -430,6 +431,11 @@ bool AVCodecContextToAudioDecoderConfig(const AVCodecContext* codec_context,
        sample_format = kSampleFormatMpegHAudio;
        break;
  #endif
@@ -22,7 +22,7 @@ index e4c443001d..cfb64c02c6 100644
  
      default:
        break;
-@@ -437,6 +443,14 @@ bool AVCodecContextToAudioDecoderConfig(const AVCodecContext* codec_context,
+@@ -458,6 +464,14 @@ bool AVCodecContextToAudioDecoderConfig(const AVCodecContext* codec_context,
          .copy_from_nonoverlapping(AVCodecContextExtraDataToSpan(codec_context));
    }
  
@@ -37,7 +37,7 @@ index e4c443001d..cfb64c02c6 100644
    // FFmpeg exports AAC edit list padding in
    // AVCodecParameters::initial_padding, which propagates to
    // codec_context->delay. AAC does not have a pipeline decoder delay, and
-@@ -477,13 +491,31 @@ bool AVCodecContextToAudioDecoderConfig(const AVCodecContext* codec_context,
+@@ -498,6 +512,22 @@ bool AVCodecContextToAudioDecoderConfig(const AVCodecContext* codec_context,
        if (aac_parser.Parse(extra_data, &media_log))
          config->set_profile(aac_parser.GetProfile());
      }
@@ -59,15 +59,4 @@ index e4c443001d..cfb64c02c6 100644
 +    }
    }
  #endif
- 
-   // Verify that AudioConfig.bytes_per_channel was calculated correctly for
-   // codecs that have |sample_fmt| set by FFmpeg.
--  DCHECK_EQ(av_get_bytes_per_sample(codec_context->sample_fmt),
--            config->bytes_per_channel());
-+  // Fiber: and only for them, which AAC isn't in Fiber (see above).
-+  DCHECK(codec_context->sample_fmt == AV_SAMPLE_FMT_NONE ||
-+         av_get_bytes_per_sample(codec_context->sample_fmt) ==
-+             config->bytes_per_channel());
-   return true;
- }
  

@@ -94,6 +94,16 @@ ChipController* FiberLocationBar::GetChipController() {
 
 void FiberLocationBar::AnnounceAlert(const std::u16string& announcement) {}
 
+bool FiberLocationBar::CanAnnounceAlert() const {
+  return false;
+}
+
+// With no chips to anchor to, a permission bubble shows nowhere rather than
+// over the page.
+bool FiberLocationBar::ShouldFallbackToWindowContentsAnchor() const {
+  return false;
+}
+
 void FiberLocationBar::OnChanged() {
   // The omnibox's state changed, e.g. into keyword mode. (Not while it's
   // being torn down.)

@@ -1,8 +1,8 @@
 diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
-index e7bfa73b4d..bb1f6827bb 100644
+index 6149578b26..99ef3e0b43 100644
 --- a/chrome/BUILD.gn
 +++ b/chrome/BUILD.gn
-@@ -53,6 +53,9 @@ if (is_android) {
+@@ -54,6 +54,9 @@ if (is_android) {
    import("//chrome/updater/branding.gni")
    import("//chrome/version.gni")
    import("//content/public/app/mac_helpers.gni")
@@ -12,7 +12,7 @@ index e7bfa73b4d..bb1f6827bb 100644
    import("//media/cdm/library_cdm/cdm_paths.gni")
    import("//services/on_device_model/on_device_model.gni")
    import("//third_party/icu/config.gni")
-@@ -518,7 +521,8 @@ if (is_win) {
+@@ -533,7 +536,8 @@ if (is_win) {
      }
    }
  
@@ -22,7 +22,7 @@ index e7bfa73b4d..bb1f6827bb 100644
      info_plist = "app/app-Info.plist"
      args = [
        "--breakpad=0",
-@@ -688,14 +692,17 @@ if (is_win) {
+@@ -705,14 +709,17 @@ if (is_win) {
      }
    }
  
@@ -42,7 +42,7 @@ index e7bfa73b4d..bb1f6827bb 100644
    }
  
    bundle_data("chrome_resources") {
-@@ -978,8 +985,10 @@ if (is_win) {
+@@ -959,8 +966,10 @@ if (is_win) {
      info_plist_target = ":chrome_helper_app_alerts_plist"
      deps = [
        ":chrome_app_icon",
@@ -54,19 +54,7 @@ index e7bfa73b4d..bb1f6827bb 100644
      ]
    }
  
-@@ -990,8 +999,10 @@ if (is_win) {
-     is_aperitif_helper = true
-     deps = [
-       ":chrome_app_icon",
--      ":chrome_asset_catalog",
-       ":chrome_helper_app_alerts_resources",
-+
-+      # Fiber: the icon without the app's document badge.
-+      "//fiber/branding:alert_helper_asset_catalog",
-     ]
-   }
- 
-@@ -1182,20 +1193,23 @@ if (is_win) {
+@@ -1131,20 +1140,23 @@ if (is_win) {
      }
    }
  
@@ -103,7 +91,7 @@ index e7bfa73b4d..bb1f6827bb 100644
    }
  
    if (bundle_widevine_cdm) {
-@@ -1408,7 +1422,6 @@ if (is_win) {
+@@ -1357,7 +1369,6 @@ if (is_win) {
        ":chrome_framework_helpers",
        ":chrome_framework_resources",
        ":optimization_guide_library",
@@ -111,7 +99,7 @@ index e7bfa73b4d..bb1f6827bb 100644
        ":widevine_cdm_library",
        "//chrome/browser/resources/media/mei_preload:component_bundle",
        "//chrome/browser/web_applications/isolated_web_apps/key_distribution/preload:component_bundle",
-@@ -1421,7 +1434,13 @@ if (is_win) {
+@@ -1370,7 +1381,13 @@ if (is_win) {
        bundle_deps += [ ":angle_binaries" ]
      }
  

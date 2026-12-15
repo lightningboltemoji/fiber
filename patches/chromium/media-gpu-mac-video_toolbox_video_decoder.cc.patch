@@ -1,5 +1,5 @@
 diff --git a/media/gpu/mac/video_toolbox_video_decoder.cc b/media/gpu/mac/video_toolbox_video_decoder.cc
-index afb7cf6b34..171466246a 100644
+index e09a968faa..f161a2fd40 100644
 --- a/media/gpu/mac/video_toolbox_video_decoder.cc
 +++ b/media/gpu/mac/video_toolbox_video_decoder.cc
 @@ -17,6 +17,7 @@
@@ -46,11 +46,11 @@ index afb7cf6b34..171466246a 100644
 +      accelerator_ = fiber::CreateVideoToolboxDecoder(
 +          VideoCodecProfileToVideoCodec(config.profile()), media_log_->Clone(),
 +          std::move(accelerator_decode_cb), std::move(accelerator_output_cb),
-+          config.color_space_info());
++          config.color_space_info(), config.alpha_mode());
        break;
  
      case VideoCodec::kVP9:
-@@ -201,16 +197,6 @@ void VideoToolboxVideoDecoder::Initialize(const VideoDecoderConfig& config,
+@@ -201,17 +197,6 @@ void VideoToolboxVideoDecoder::Initialize(const VideoDecoderConfig& config,
            config.profile(), config.color_space_info());
        break;
  
@@ -58,7 +58,8 @@ index afb7cf6b34..171466246a 100644
 -    case VideoCodec::kHEVC:
 -      accelerator_ = std::make_unique<H265Decoder>(
 -          std::make_unique<VideoToolboxH265Accelerator>(
--              media_log_->Clone(), std::move(accelerator_decode_cb),
+-              media_log_->Clone(), config.alpha_mode(),
+-              std::move(accelerator_decode_cb),
 -              std::move(accelerator_output_cb)),
 -          config.profile(), config.color_space_info());
 -      break;
@@ -67,7 +68,7 @@ index afb7cf6b34..171466246a 100644
      default:
        task_runner_->PostTask(
            FROM_HERE, base::BindOnce(std::move(init_cb),
-@@ -479,10 +465,14 @@ VideoToolboxVideoDecoder::GetSupportedVideoDecoderConfigs(
+@@ -480,10 +465,14 @@ VideoToolboxVideoDecoder::GetSupportedVideoDecoderConfigs(
    // TODO(crbug.com/40227557): Exclude resolutions that are not accelerated.
    // TODO(crbug.com/40227557): Check if higher resolutions are supported.
    if (!gpu_workarounds.disable_accelerated_h264_decode && SupportsH264()) {

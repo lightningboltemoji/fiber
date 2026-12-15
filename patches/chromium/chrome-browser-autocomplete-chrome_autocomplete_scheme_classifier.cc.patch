@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.cc b/chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.cc
-index 12f64e72bc..7d8c9b1c87 100644
+index e79615af46..e8f19f287e 100644
 --- a/chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.cc
 +++ b/chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.cc
 @@ -14,6 +14,7 @@
@@ -10,7 +10,7 @@ index 12f64e72bc..7d8c9b1c87 100644
  #include "content/public/common/url_constants.h"
  #include "url/url_util.h"
  
-@@ -70,6 +71,10 @@ ChromeAutocompleteSchemeClassifier::GetInputTypeForScheme(
+@@ -83,6 +84,10 @@ ChromeAutocompleteSchemeClassifier::GetInputTypeForScheme(
         base::EqualsCaseInsensitiveASCII(scheme, url::kDataScheme))) {
      return metrics::OmniboxInputType::URL;
    }

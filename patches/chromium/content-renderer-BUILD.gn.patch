@@ -1,8 +1,8 @@
 diff --git a/content/renderer/BUILD.gn b/content/renderer/BUILD.gn
-index cf78814644..9380ed3bfc 100644
+index 59cebec9f9..4e411705b5 100644
 --- a/content/renderer/BUILD.gn
 +++ b/content/renderer/BUILD.gn
-@@ -353,6 +353,11 @@ target(link_target_type, "renderer") {
+@@ -347,6 +347,11 @@ target(link_target_type, "renderer") {
      deps += [ "//components/services/font/public/cpp" ]
    }
  

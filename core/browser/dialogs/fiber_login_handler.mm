@@ -90,7 +90,11 @@ class FiberLoginHandler : public LoginHandler {
                      std::move(auth_required_callback)) {}
 
   // LoginHandler can't call CloseDialog() as it goes: this is gone by then.
-  ~FiberLoginHandler() override { ui_.reset(); }
+  // Closing the prompt mustn't reach this partly destroyed.
+  ~FiberLoginHandler() override {
+    PrepareForDestruction();
+    ui_.reset();
+  }
 
  protected:
   // LoginHandler:

@@ -21,6 +21,8 @@ audio/gen.sh    # the audio files, and Apple's decode of each
 fresh profile, and prints each test as it finishes, then a summary. It exits
 1 if a test failed. `?only=<regex>` after the page runs some of it:
 `./runner.py 'video/video.html?only=^mse_'`. Fiber's log goes to `fiber.log`.
+A page gets 120 seconds (`--timeout`), which `video/video.html` outruns
+while a build has the CPUs.
 
 Started from a shell, Fiber borrows the terminal's Local Network permission, and
 without it `video/webrtc.html`'s peers can't resolve each other's `.local`

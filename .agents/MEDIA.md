@@ -61,8 +61,14 @@ WebCodecs and WebRTC deliver them), in Annex B:
    starts at.
 
 HEVC with alpha (the auxiliary layer Apple's encoder writes) is passed through
-with the base layer; HDR metadata from SEI (mastering display, content light
-level, T.35) and the color space reach the frame as before.
+with the base layer, since VideoToolbox can't decode the base layer without
+it. Frames keep the alpha only where the container says the video has alpha,
+which WebCodecs never does, as in Chromium; elsewhere they come out opaque.
+(Chromium drops the layer there instead, and VideoToolbox then decodes
+nothing.) A frame whose layers' sizes or formats differ is an error, since
+VideoToolbox would write the alpha past the base layer's surface. HDR metadata
+from SEI (mastering display, content light level, T.35) and the color space
+reach the frame as before.
 
 **What VideoToolbox takes.** Chromium sends the H.264 its hardware path
 can't decode (interlaced, High 10, 4:2:2 and 4:4:4, and on Apple silicon
@@ -156,10 +162,10 @@ Apple's own decodes (`tests/media/`, which says how to run it):
 - WebCodecs `VideoDecoder`, AVCC and Annex B: H.264 (B-pyramid, 5 B-frames,
   Baseline, open GOP, intra refresh, 1080p crop, interlaced, High 10, 4:2:2,
   4:4:4, 32×32, VideoToolbox's encoder) and HEVC (closed and open GOP with
-  RASL, Main 10, PQ, HLG, alpha, VideoToolbox's encoder); starting at the
-  second keyframe; flush and go on; resolution changes in-band and by
-  reconfiguring; parameter sets after a frame's slices. Every frame's luma
-  matches ffmpeg's, or where they differ VideoToolbox's own, in order.
+  RASL, Main 10, PQ, HLG, alpha's base layer, VideoToolbox's encoder);
+  starting at the second keyframe; flush and go on; resolution changes in-band
+  and by reconfiguring; parameter sets after a frame's slices. Every frame's
+  luma matches ffmpeg's, or where they differ VideoToolbox's own, in order.
 - `<video>`: progressive MP4; MSE whole, seeking, appended out of order (closed
   GOPs), resolution changes; HLS in MPEG-2 TS and fMP4; HEVC with alpha over
   a background.

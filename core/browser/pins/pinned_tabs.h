@@ -84,7 +84,7 @@ class PinnedTabs : public PinStore::Observer, public TabStripModelObserver {
       const TabStripSelectionChange& selection) override;
   void OnTabChangedAt(tabs::TabInterface* tab,
                       TabChangeType change_type) override;
-  void OnTabPinnedStateChanged(tabs::TabInterface* tab, int index) override;
+  void OnTabPinnedStateChanged(tabs::TabHandle handle) override;
 
  private:
   TabStripModel* model() const;

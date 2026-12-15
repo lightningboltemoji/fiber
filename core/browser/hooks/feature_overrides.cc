@@ -8,13 +8,16 @@
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/common/chrome_features.h"
 #include "components/autofill/core/common/autofill_features.h"
+#include "components/autofill/core/common/autofill_payments_features.h"
 #include "components/contextual_tasks/public/features.h"
 #include "components/feature_engagement/public/feature_constants.h"
-#include "components/lens/lens_features.h"
 #include "components/omnibox/browser/aim_eligibility_service_features.h"
 #include "components/omnibox/common/omnibox_features.h"
 #include "components/optimization_guide/core/delivery/prediction_model_component_configs.h"
+#include "components/password_manager/core/browser/features/password_features.h"
+#include "components/password_manager/core/common/remote_actor/remote_actor_features.h"
 #include "components/security_interstitials/core/features.h"
+#include "components/signin/public/base/signin_switches.h"
 #include "content/public/common/content_features.h"
 #include "device/fido/public/features.h"
 #include "extensions/common/extension_features.h"
@@ -48,11 +51,14 @@ void AddFeatureOverrides(
       &features::kGlic,
       // Glic's component extension, which google.com's pages can message.
       &extensions_features::kApiGlicPrivate,
+      // Sharing saved passwords with Gemini and Search's agent, which uploads
+      // them to Google and asks in a views dialog.
+      &password_manager::features::kRemoteActorCredentialSharing,
+      &password_manager::features::kRemoteActorCredentialSharingSearch,
       // Contextual tasks' side panel, and the Lens results that go to it: its
       // throttle takes AI Mode pages out of the tab, for a panel Fiber doesn't
       // have.
       &contextual_tasks::kContextualTasksSidePanel,
-      &lens::features::kLensSidePanelUnification,
       // HTTPS-First's views dialog before loading a site over HTTP; its
       // warning page shows in the tab instead.
       &security_interstitials::features::kHttpsFirstDialogUi,
@@ -78,6 +84,11 @@ void AddFeatureOverrides(
       // For them, every new tab asks macOS whether Touch ID is available: a
       // few milliseconds on the main thread, the first as Fiber starts.
       &autofill::features::kAutofillAiWalletPrivatePasses,
+      // Google Wallet's offers, from a Google account, and their views bubble.
+      &autofill::features::kAutofillEnableWalletDirectOffers,
+      &autofill::features::kAutofillEnableWalletDirectOffersNotificationBubble,
+      // A model from Google that classifies password forms, downloaded unasked.
+      &password_manager::features::kPasswordFormClientsideClassifier,
       // Chrome's promos for its split view's toolbar button, which Fiber's
       // split doesn't have.
       &feature_engagement::kIPHSideBySidePinnableFeature,
@@ -92,6 +103,12 @@ void AddFeatureOverrides(
       // Pinning an extension as it installs, which Fiber's install prompt
       // offers as a choice.
       &features::kExtensionsPinnedByDefault,
+      // chrome.sidebar, for extensions' panels beside the page, which Fiber
+      // doesn't have.
+      &extensions_features::kApiSidebar,
+      // Chrome's views dialog for editing a profile, which the Profiles
+      // menu's Edit… would open in place of its settings page.
+      &switches::kReplaceManageProfileWithDialog,
       // Reading mode's chip, which the omnibar doesn't have.
       &features::kReadAnythingOmniboxChip,
       // Downloads permission prediction models Fiber's prompts don't use.

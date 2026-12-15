@@ -1,10 +1,60 @@
 #include "fiber/browser/hooks/browser_window_factory.h"
 
+#include "base/memory/raw_ref.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/exclusive_access/exclusive_access_context.h"
 #include "fiber/browser/extensions/fiber_extension_window.h"
 #include "fiber/browser/window/fiber_browser_window.h"
 
 namespace fiber {
+
+namespace {
+
+// Fiber's windows implement the context themselves; Chrome owns this one, and
+// tears it down before the window.
+class WindowExclusiveAccessContext : public ExclusiveAccessContext {
+ public:
+  explicit WindowExclusiveAccessContext(ExclusiveAccessContext& window)
+      : window_(window) {}
+
+  Profile* GetProfile() override { return window_->GetProfile(); }
+  bool IsFullscreen() const override { return window_->IsFullscreen(); }
+  void UpdateUIForTabFullscreen() override {
+    window_->UpdateUIForTabFullscreen();
+  }
+  void EnterFullscreen(const url::Origin& origin,
+                       ExclusiveAccessBubbleType bubble_type,
+                       FullscreenTabParams fullscreen_tab_params) override {
+    window_->EnterFullscreen(origin, bubble_type, fullscreen_tab_params);
+  }
+  void ExitFullscreen() override { window_->ExitFullscreen(); }
+  void UpdateExclusiveAccessBubble(
+      const ExclusiveAccessBubbleParams& params,
+      ExclusiveAccessBubbleHideCallback first_hide_callback) override {
+    window_->UpdateExclusiveAccessBubble(params,
+                                         std::move(first_hide_callback));
+  }
+  bool IsExclusiveAccessBubbleDisplayed() const override {
+    return window_->IsExclusiveAccessBubbleDisplayed();
+  }
+  void OnExclusiveAccessUserInput() override {
+    window_->OnExclusiveAccessUserInput();
+  }
+  content::WebContents* GetWebContentsForExclusiveAccess() override {
+    return window_->GetWebContentsForExclusiveAccess();
+  }
+  bool CanUserEnterFullscreen() const override {
+    return window_->CanUserEnterFullscreen();
+  }
+  bool CanUserExitFullscreen() const override {
+    return window_->CanUserExitFullscreen();
+  }
+
+ private:
+  const raw_ref<ExclusiveAccessContext> window_;
+};
+
+}  // namespace
 
 std::unique_ptr<BrowserWindow, BrowserWindowDeleter> CreateBrowserWindow(
     BrowserWindowInterface* browser) {
@@ -28,6 +78,18 @@ std::unique_ptr<BrowserWindow, BrowserWindowDeleter> CreateBrowserWindow(
       // DevTools, web app and picture-in-picture windows keep Chrome's UI.
       return nullptr;
   }
+}
+
+std::unique_ptr<ExclusiveAccessContext> CreateExclusiveAccessContext(
+    BrowserWindowInterface* browser) {
+  ExclusiveAccessContext* window = FiberBrowserWindow::FromBrowser(browser);
+  if (!window) {
+    window = FiberExtensionWindow::FromBrowser(browser);
+  }
+  if (!window) {
+    return nullptr;
+  }
+  return std::make_unique<WindowExclusiveAccessContext>(*window);
 }
 
 bool IsInFiberWindow(content::WebContents* web_contents) {

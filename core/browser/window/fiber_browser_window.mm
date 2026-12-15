@@ -1535,10 +1535,6 @@ void FiberBrowserWindow::ShowHatsDialog(
   std::move(failure_callback).Run();
 }
 
-ExclusiveAccessContext* FiberBrowserWindow::GetExclusiveAccessContext() {
-  return this;
-}
-
 std::string FiberBrowserWindow::GetWorkspace() const {
   return std::string();
 }

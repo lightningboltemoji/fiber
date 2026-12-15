@@ -1,5 +1,5 @@
 diff --git a/components/url_formatter/url_fixer.cc b/components/url_formatter/url_fixer.cc
-index f707431519..5390347f41 100644
+index c3e9422938..d03b20e608 100644
 --- a/components/url_formatter/url_fixer.cc
 +++ b/components/url_formatter/url_fixer.cc
 @@ -20,6 +20,7 @@
@@ -40,8 +40,8 @@ index f707431519..5390347f41 100644
      url.append(url::kStandardSchemeSeparator);
  
      // We need to check whether the |username| is valid because it is our
-@@ -742,7 +747,10 @@ bool IsEquivalentScheme(const std::string& scheme1,
-                         const std::string& scheme2) {
+@@ -742,7 +747,10 @@ bool IsEquivalentScheme(std::string_view scheme1,
+                         std::string_view scheme2) {
    return scheme1 == scheme2 ||
           (scheme1 == url::kAboutScheme && scheme2 == kChromeUIScheme) ||
 -         (scheme1 == kChromeUIScheme && scheme2 == url::kAboutScheme);

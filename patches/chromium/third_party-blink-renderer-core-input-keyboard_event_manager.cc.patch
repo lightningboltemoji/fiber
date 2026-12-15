@@ -1,8 +1,8 @@
 diff --git a/third_party/blink/renderer/core/input/keyboard_event_manager.cc b/third_party/blink/renderer/core/input/keyboard_event_manager.cc
-index d7d595f50b..679a6d4b6f 100644
+index f81137f173..24fad5c1e8 100644
 --- a/third_party/blink/renderer/core/input/keyboard_event_manager.cc
 +++ b/third_party/blink/renderer/core/input/keyboard_event_manager.cc
-@@ -46,6 +46,10 @@
+@@ -48,6 +48,10 @@
  #import <Carbon/Carbon.h>
  #endif
  
@@ -13,7 +13,7 @@ index d7d595f50b..679a6d4b6f 100644
  namespace blink {
  
  namespace {
-@@ -358,6 +362,11 @@ WebInputEventResult KeyboardEventManager::KeyEvent(
+@@ -386,6 +390,11 @@ WebInputEventResult KeyboardEventManager::KeyEvent(
          node->UpdateHadKeyboardEvent(*event);
        }
  
@@ -25,7 +25,7 @@ index d7d595f50b..679a6d4b6f 100644
        if (dispatch_result = node->DispatchEvent(*event);
            dispatch_result != DispatchEventResult::kNotCanceled) {
          break;
-@@ -373,6 +382,12 @@ WebInputEventResult KeyboardEventManager::KeyEvent(
+@@ -401,6 +410,12 @@ WebInputEventResult KeyboardEventManager::KeyEvent(
  
        // kRawKeyDown doesn't trigger `keypress`es, so we end the logic here.
        if (initial_key_event.GetType() != WebInputEvent::Type::kKeyDown) {

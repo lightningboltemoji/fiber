@@ -1,5 +1,5 @@
 diff --git a/media/filters/audio_file_reader.cc b/media/filters/audio_file_reader.cc
-index 417eca7552..cbf4e36e31 100644
+index 629b7dc221..d4be599e31 100644
 --- a/media/filters/audio_file_reader.cc
 +++ b/media/filters/audio_file_reader.cc
 @@ -45,8 +45,9 @@ static const int kAACRemainderFrameCount = 519;
@@ -14,7 +14,7 @@ index 417eca7552..cbf4e36e31 100644
  
  AudioFileReader::~AudioFileReader() {
    Close();
-@@ -90,6 +91,11 @@ bool AudioFileReader::OpenDecoder() {
+@@ -89,6 +90,11 @@ bool AudioFileReader::OpenDecoder() {
          nullptr, OpusAudioDecoder::ExecutionMode::kSynchronous);
    }
  

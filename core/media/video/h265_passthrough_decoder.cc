@@ -21,6 +21,23 @@ bool IsSlice(int nal_unit_type) {
           nal_unit_type <= media::H265NALU::CRA_NUT);
 }
 
+// Whether slice segments using `a` and `b` lay out the same picture.
+// VideoToolbox decodes the alpha layer into the base layer's surface, so a
+// frame whose layers differ would write past it (https://crbug.com/585327095).
+bool SameLayout(const media::H265SPS& a, const media::H265SPS& b) {
+  return a.sps_video_parameter_set_id == b.sps_video_parameter_set_id &&
+         a.pic_width_in_luma_samples == b.pic_width_in_luma_samples &&
+         a.pic_height_in_luma_samples == b.pic_height_in_luma_samples &&
+         a.log2_min_luma_coding_block_size_minus3 ==
+             b.log2_min_luma_coding_block_size_minus3 &&
+         a.log2_diff_max_min_luma_coding_block_size ==
+             b.log2_diff_max_min_luma_coding_block_size &&
+         a.ctb_log2_size_y == b.ctb_log2_size_y &&
+         a.chroma_format_idc == b.chroma_format_idc &&
+         a.separate_colour_plane_flag == b.separate_colour_plane_flag &&
+         a.bit_depth_y == b.bit_depth_y && a.bit_depth_c == b.bit_depth_c;
+}
+
 }  // namespace
 
 H265PassthroughDecoder::Picture::Picture() = default;
@@ -30,11 +47,13 @@ H265PassthroughDecoder::H265PassthroughDecoder(
     std::unique_ptr<media::MediaLog> media_log,
     VideoToolboxDecodeCB decode_cb,
     VideoToolboxOutputCB output_cb,
-    const media::VideoColorSpace& container_color_space)
+    const media::VideoColorSpace& container_color_space,
+    bool decode_alpha)
     : PassthroughDecoder(std::move(media_log),
                          std::move(decode_cb),
                          std::move(output_cb),
-                         container_color_space) {}
+                         container_color_space),
+      decode_alpha_(decode_alpha) {}
 
 H265PassthroughDecoder::~H265PassthroughDecoder() = default;
 
@@ -125,7 +144,7 @@ H265PassthroughDecoder::ParseResult H265PassthroughDecoder::ParseNalus(
         }
         vps_tracker().Process(id, nalu.data);
         aux_alpha_layer_id_ = parser_.GetVPS(id)->aux_alpha_layer_id;
-        if (aux_alpha_layer_id_) {
+        if (aux_alpha_layer_id_ && decode_alpha_) {
           alpha_vps_ids_.insert(id);
         } else {
           alpha_vps_ids_.erase(id);
@@ -225,9 +244,15 @@ H265PassthroughDecoder::ParseResult H265PassthroughDecoder::ParseNalus(
         if (slice_result != media::H265Parser::kOk) {
           return Unusable();
         }
+        const media::H265SPS& sps =
+            *parser_.GetSPS(parser_.GetPPS(pps_id)->pps_seq_parameter_set_id);
         if (picture && !picture->sps && !nalu.nuh_layer_id) {
-          picture->sps =
-              *parser_.GetSPS(parser_.GetPPS(pps_id)->pps_seq_parameter_set_id);
+          picture->sps = sps;
+        }
+        if (!picture || !picture->sps || !SameLayout(sps, *picture->sps)) {
+          MEDIA_LOG(ERROR, media_log())
+              << "Slice SPS does not match frame SPS";
+          return ParseResult::kError;
         }
         frame.nalus.push_back(nalu.data);
         break;
