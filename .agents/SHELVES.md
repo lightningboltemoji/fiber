@@ -38,7 +38,7 @@ like bookmarks that open as tabs. How it fits with the rest of the tabs is in
 - **The bar holds still** while the user acts on it: after a switch or a drop,
   the list grows and shrinks above it and scrolls past what fits, rather than
   pushing the bar down; closing a row holds the panel's top instead, as
-  before (`PanelHold` in `TabOverlay.swift`). The overlay lays out afresh as
+  before (`Hold` in `tabs/layout.rs`). The overlay lays out afresh as
   it opens.
 - **A list that scrolls** says how many rows are past its bottom edge, at the
   footer's left ("13 more").

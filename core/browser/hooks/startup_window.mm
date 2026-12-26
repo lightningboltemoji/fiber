@@ -5,7 +5,6 @@
 
 #include <algorithm>
 
-#import "FiberBridge/FiberBridge.h"
 #include "base/command_line.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
@@ -13,6 +12,7 @@
 #include "chrome/common/chrome_switches.h"
 #include "components/embedder_support/switches.h"
 #include "content/public/common/content_switches.h"
+#import "fiber/browser/window/fiber_window_mac.h"
 
 namespace fiber {
 
@@ -29,7 +29,7 @@ constexpr CGFloat kDefaultMaxWidth = 1200;
 
 // Until AppKit has finished launching, and whether a browser has taken it over
 // by then.
-id<FiberWindow> g_startup_window;
+FiberWindow* g_startup_window;
 bool g_taken = false;
 
 // Whether Chrome is starting the way it usually does: with a browser window
@@ -78,16 +78,16 @@ NSRect StartupFrame() {
 }
 
 void FinishStartupWindow() {
-  id<FiberWindow> window = g_startup_window;
+  FiberWindow* window = g_startup_window;
   g_startup_window = nil;
   if (!window) {
     return;
   }
   if (g_taken) {
     [window showPage];
-    RememberStartupWindowFrame(window.window.frame);
+    RememberStartupWindowFrame(window.frame);
   } else {
-    [window.window close];
+    [window close];
   }
 }
 
@@ -97,8 +97,10 @@ void ShowStartupWindow() {
   if (!ShouldShow(*base::CommandLine::ForCurrentProcess())) {
     return;
   }
-  g_startup_window = [FiberWindowFactory startupWindowWithFrame:StartupFrame()];
-  NSWindow* window = g_startup_window.window;
+  FiberWindow* window = [FiberWindow windowWithFrame:StartupFrame()
+                                           incognito:NO];
+  g_startup_window = window;
+  [window holdPage];
   [window makeKeyAndOrderFront:nil];
   // Drawn and on screen now: the main loop, which would otherwise do it,
   // doesn't run until the browser has started.
@@ -125,7 +127,7 @@ void RememberStartupWindowFrame(NSRect frame) {
                                           forKey:kFrameKey];
 }
 
-id<FiberWindow> TakeStartupWindow() {
+FiberWindow* TakeStartupWindow() {
   if (g_taken) {
     return nil;
   }

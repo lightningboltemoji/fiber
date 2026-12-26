@@ -12,9 +12,9 @@
 #include "base/scoped_observation.h"
 #include "components/sessions/core/tab_restore_service.h"
 #include "components/sessions/core/tab_restore_service_observer.h"
+#include "fiber/browser/palette/tab_index.h"
 #include "fiber/browser/sessions/previous_sessions.h"
 
-@protocol FiberTabIndex;
 class BrowserWindowInterface;
 class Profile;
 
@@ -27,7 +27,7 @@ namespace fiber {
 class FiberBrowserWindow;
 class PageText;
 
-// Fills a profile's FiberTabIndex, which the command palettes of its windows
+// Fills a profile's TabIndex, which the command palettes of its windows
 // search: the tabs of all its Fiber windows, their pages' text, the windows
 // the user closed (Chrome's recently closed), and its previous sessions. Made
 // with the profile's first window, and deleted with its last.
@@ -42,7 +42,7 @@ class TabIndexSource : public sessions::TabRestoreServiceObserver,
   static TabIndexSource* AddWindow(FiberBrowserWindow* window);
   static void RemoveWindow(FiberBrowserWindow* window);
 
-  id<FiberTabIndex> index() const { return index_; }
+  TabIndex* index() const { return index_.get(); }
 
   // A window's tabs changed: the index gets all of them, soon.
   void TabsChanged();
@@ -85,7 +85,7 @@ class TabIndexSource : public sessions::TabRestoreServiceObserver,
 
   const raw_ptr<Profile> profile_;
   std::vector<raw_ptr<FiberBrowserWindow>> windows_;
-  id<FiberTabIndex> __strong index_;
+  const std::unique_ptr<TabIndex> index_;
   // By tab ID.
   std::map<int32_t, std::unique_ptr<PageText>> page_texts_;
   bool is_send_pending_ = false;

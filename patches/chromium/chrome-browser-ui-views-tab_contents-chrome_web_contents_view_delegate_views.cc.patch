@@ -1,0 +1,32 @@
+diff --git a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
+index 90ef97b1a4..014c6b69b1 100644
+--- a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
++++ b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
+@@ -24,6 +24,7 @@
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_contents_guard.h"
+ #include "content/public/common/drop_data.h"
++#include "fiber/browser/hooks/context_menu_factory.h"
+ #include "third_party/blink/public/common/context_menu_data/edit_flags.h"
+ #include "ui/base/base_window.h"
+ #include "ui/base/clipboard/clipboard.h"
+@@ -86,10 +87,15 @@ std::unique_ptr<RenderViewContextMenuBase>
+ ChromeWebContentsViewDelegateViews::BuildMenu(
+     content::RenderFrameHost& render_frame_host,
+     const content::ContextMenuParams& params) {
+-  std::unique_ptr<RenderViewContextMenuBase> menu =
+-      RenderViewContextMenuViews::Create(render_frame_host, params,
+-                                         is_paste_enabled_,
+-                                         is_paste_and_match_style_enabled_);
++  // Fiber: Fiber's menu in Fiber windows; null in others.
++  std::unique_ptr<RenderViewContextMenuBase> menu = fiber::CreateContextMenu(
++      web_contents_, render_frame_host, params, is_paste_enabled_,
++      is_paste_and_match_style_enabled_);
++  if (!menu) {
++    menu = RenderViewContextMenuViews::Create(
++        render_frame_host, params, is_paste_enabled_,
++        is_paste_and_match_style_enabled_);
++  }
+   menu->Init();
+   return menu;
+ }

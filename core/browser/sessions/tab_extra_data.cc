@@ -32,9 +32,8 @@ std::map<std::string, std::string> TabExtraData(
   return data;
 }
 
-void RestoreTabExtraData(
-    content::WebContents* contents,
-    const std::map<std::string, std::string>& extra_data) {
+void RestoreTabExtraData(content::WebContents* contents,
+                         const std::map<std::string, std::string>& extra_data) {
   RestorePinExtraData(contents, extra_data);
   RestorePeekExtraData(contents, extra_data);
 }

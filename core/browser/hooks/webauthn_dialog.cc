@@ -21,9 +21,8 @@ class CancelingAuthenticatorRequestDialog
     // Posted: `model` is mid-SetStep(), and canceling can destroy the tab.
     // `model` owns this, so the weak pointer also guards `model_`.
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE,
-        base::BindOnce(&CancelingAuthenticatorRequestDialog::Cancel,
-                       weak_factory_.GetWeakPtr()));
+        FROM_HERE, base::BindOnce(&CancelingAuthenticatorRequestDialog::Cancel,
+                                  weak_factory_.GetWeakPtr()));
   }
 
  private:
@@ -31,8 +30,7 @@ class CancelingAuthenticatorRequestDialog
   void Cancel() { model_->CancelAuthenticatorRequest(); }
 
   raw_ptr<AuthenticatorRequestDialogModel> model_;
-  base::WeakPtrFactory<CancelingAuthenticatorRequestDialog> weak_factory_{
-      this};
+  base::WeakPtrFactory<CancelingAuthenticatorRequestDialog> weak_factory_{this};
 };
 
 }  // namespace

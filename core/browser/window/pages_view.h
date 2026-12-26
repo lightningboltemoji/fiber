@@ -1,0 +1,113 @@
+#ifndef FIBER_BROWSER_WINDOW_PAGES_VIEW_H_
+#define FIBER_BROWSER_WINDOW_PAGES_VIEW_H_
+
+#include <optional>
+#include <vector>
+
+#include "base/memory/raw_ptr.h"
+#include "chrome/browser/devtools/devtools_contents_resizing_strategy.h"
+#include "fiber/frontend/fiber_ui.h"
+#include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/size.h"
+
+namespace content {
+class WebContents;
+}
+
+namespace fiber {
+
+// A window's pages: the active tab's, with its docked DevTools, the other side
+// of its split, or the peek over it. Says where each goes; the platform's puts
+// it there.
+class PagesView {
+ public:
+  class Delegate {
+   public:
+    // Where the pages are has changed.
+    virtual void OnPagesPlaced() = 0;
+    // The user moved the gap between a split's.
+    virtual void OnSplitDragged(double ratio) = 0;
+
+   protected:
+    virtual ~Delegate() = default;
+  };
+
+  struct Page {
+    // DevTools go under the page they're for, which they leave room for. One in
+    // front is as big as the whole, over the rest.
+    enum class Place { kWhole, kLeft, kRight, kPeek, kFront, kDevTools };
+    raw_ptr<content::WebContents> contents;
+    Place place;
+    bool operator==(const Page&) const = default;
+  };
+
+  static constexpr int kPeekCornerRadius = 12;
+
+  // `delegate` outlives this.
+  explicit PagesView(Delegate* delegate);
+  PagesView(const PagesView&) = delete;
+  PagesView& operator=(const PagesView&) = delete;
+  virtual ~PagesView();
+
+  // `inspected` is the one that DevTools are for, if any of them is that.
+  void SetPages(std::vector<Page> pages,
+                double split_ratio,
+                content::WebContents* inspected,
+                const DevToolsContentsResizingStrategy& strategy);
+  gfx::Rect BoundsOf(content::WebContents* contents) const;
+  // The gap between a split's pages, empty without one.
+  gfx::Rect GetSplitGap() const;
+  virtual gfx::Size GetSize() const = 0;
+
+  // Shows the page in `card`, if there is one, rather than where it is.
+  virtual void Transform(content::WebContents* contents,
+                         const FiberUiPanel* card) = 0;
+  // Shows the page that far right of where it is, but not past its place.
+  virtual void Slide(content::WebContents* contents, float x) = 0;
+  // Blurs and darkens the page, all the way for a `cover` of 1.
+  virtual void Cover(content::WebContents* contents, float cover) = 0;
+
+ protected:
+  // Of what covers the page behind a peek.
+  static constexpr float kCoverBlur = 20;
+  static constexpr float kCoverDimming = 0.2;
+
+  // Has the views of just pages(), each as its place has it, those in front
+  // after the others and DevTools behind them.
+  virtual void ShowPages() = 0;
+  virtual void PlacePage(content::WebContents* contents,
+                         const gfx::Rect& bounds) = 0;
+
+  const std::vector<Page>& pages() const { return pages_; }
+  // Whether DevTools have it out of sight.
+  bool IsHidden(content::WebContents* contents) const;
+  // Places all of them, as when the size changes.
+  void LayOut();
+
+  // The user presses the split's gap, twice for the pages to be as wide, and
+  // drags it.
+  void PressSplitGap(int x, bool is_double_click);
+  bool IsDraggingSplit() const { return grab_offset_.has_value(); }
+  void DragSplitGap(int x);
+  void ReleaseSplitGap();
+
+ private:
+  gfx::Rect BoundsAt(Page::Place place) const;
+  int SplitRoom() const;
+  int LeftWidth() const;
+  int PeekInset() const;
+
+  const raw_ptr<Delegate> delegate_;
+  std::vector<Page> pages_;
+  // Where each of them is.
+  std::vector<gfx::Rect> bounds_;
+  double split_ratio_ = 0.5;
+  raw_ptr<content::WebContents> inspected_ = nullptr;
+  DevToolsContentsResizingStrategy strategy_;
+  // From the gap's left to the pointer, while it's dragged.
+  std::optional<int> grab_offset_;
+};
+
+}  // namespace fiber
+
+#endif  // FIBER_BROWSER_WINDOW_PAGES_VIEW_H_

@@ -1,20 +1,23 @@
 diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-index 5b0f5bb4ff..6777cebb0a 100644
+index 5b0f5bb4ff..418e2c07b5 100644
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-@@ -120,6 +120,7 @@
- #endif
- 
- #if BUILDFLAG(IS_MAC)
-+#include "fiber/browser/hooks/new_contents.h"
- #include "ui/display/display.h"
- #include "ui/display/screen.h"
+@@ -125,6 +125,10 @@
  #include "ui/display/types/display_constants.h"
-@@ -810,6 +811,12 @@ content::WebContents* BrowserWebContentsDelegate::AddNewContents(
+ #endif  // BUILDFLAG(IS_MAC)
+ 
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++#include "fiber/browser/hooks/new_contents.h"
++#endif
++
+ DEFINE_USER_DATA(BrowserWebContentsDelegate);
+ 
+ namespace {
+@@ -810,6 +814,12 @@ content::WebContents* BrowserWebContentsDelegate::AddNewContents(
      }
    }
  
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: a link the page opens in a new tab may peek over it.
 +  fiber::WillAddNewContents(&*browser_, source, new_contents.get(),
 +                            disposition, user_gesture);
@@ -23,7 +26,7 @@ index 5b0f5bb4ff..6777cebb0a 100644
    return chrome::AddWebContents(&*browser_, source, std::move(new_contents),
                                  target_url, disposition, window_features,
                                  window_action, user_gesture);
-@@ -870,6 +877,14 @@ void BrowserWebContentsDelegate::UpdateTargetURL(content::WebContents* source,
+@@ -870,6 +880,14 @@ void BrowserWebContentsDelegate::UpdateTargetURL(content::WebContents* source,
                                                   const GURL& url) {
    std::vector<StatusBubble*> status_bubbles =
        browser_ui_controller_->GetStatusBubbles();
@@ -38,7 +41,7 @@ index 5b0f5bb4ff..6777cebb0a 100644
    for (StatusBubble* status_bubble : status_bubbles) {
      StatusBubbleViews* status_bubble_views =
          static_cast<StatusBubbleViews*>(status_bubble);
-@@ -897,6 +912,18 @@ void BrowserWebContentsDelegate::ContentsMouseEvent(
+@@ -897,6 +915,18 @@ void BrowserWebContentsDelegate::ContentsMouseEvent(
    // Mouse motion events update the status bubble, if it exists.
    std::vector<StatusBubble*> status_bubbles =
        browser_ui_controller_->GetStatusBubbles();

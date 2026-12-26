@@ -11,13 +11,15 @@
 
 namespace fiber {
 
-// A profile of Google Chrome's on this Mac.
+// A profile of Google Chrome's, or on Linux of Chromium's, on this computer.
 struct ChromeProfile {
   ChromeProfile();
   ChromeProfile(const ChromeProfile&);
   ChromeProfile& operator=(const ChromeProfile&);
   ~ChromeProfile();
 
+  // Like "Chrome".
+  std::u16string browser;
   base::FilePath path;
   std::u16string name;
   // Its Google account's email, or empty.
@@ -32,7 +34,7 @@ struct ChromeProfile {
 std::vector<ChromeProfile> FindChromeProfiles();
 
 // Makes a Fiber profile of `source`'s bookmarks and history, and its passwords
-// and cookies if the keychain gives up Chrome's key, then opens a window for
+// and cookies if Chrome's key to them can be had, then opens a window for
 // it. `progress` gets each step; `done`, an error or, once it's open, nothing.
 void ImportChromeProfile(
     const ChromeProfile& source,

@@ -2,24 +2,39 @@
 # Configure (first run only) and build Fiber into chromium/src/out/<dir>.
 # Usage: [JOBS=n] scripts/build_chromium.sh [out_dir_name] [target]
 #   out/Release is the self-contained build `make app` packages; any other out
-#   dir (out/Default) gets the debugging config.
+#   dir (out/Default) gets the debugging config. On Linux, one whose name ends
+#   in -arm64 (out/Release-arm64) is built for ARM.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="out/${1:-Release}"
 TARGET="${2:-chrome}"
-# Below the 15-core default: heavy C++ (chrome/browser, blink, v8) peaks ~1 GB
-# per compile, and 15 of those plus siso itself crowd 24 GB of RAM.
-JOBS="${JOBS:-12}"
 export PATH="$ROOT/depot_tools:$PATH"
 
-# Hold off idle sleep until this script exits (lid-close still sleeps).
-caffeinate -i -w $$ &
+if [[ "$(uname)" == Darwin ]]; then
+  ARGS=//fiber/build/args.gni
+  # Below the 15-core default: heavy C++ (chrome/browser, blink, v8) peaks ~1 GB
+  # per compile, and 15 of those plus siso itself crowd 24 GB of RAM.
+  JOBS="${JOBS:-12}"
 
-# ANGLE compiles Metal shaders; since Xcode 26 the Metal compiler is a separate download.
-if ! xcrun metal --version >/dev/null 2>&1; then
-  echo "error: Metal toolchain missing. Run: xcodebuild -downloadComponent MetalToolchain" >&2
-  exit 1
+  # Hold off idle sleep until this script exits (lid-close still sleeps).
+  caffeinate -i -w $$ &
+
+  # ANGLE compiles Metal shaders; since Xcode 26 the Metal compiler is a separate download.
+  if ! xcrun metal --version >/dev/null 2>&1; then
+    echo "error: Metal toolchain missing. Run: xcodebuild -downloadComponent MetalToolchain" >&2
+    exit 1
+  fi
+else
+  ARGS=//fiber/build/args_linux.gni
+  # If memory runs out, the kernel kills a compiler, not the desktop.
+  echo 1000 > /proc/self/oom_score_adj
+  # As many as there's 1.5 GB of RAM for, with 4 to spare: a run of Blink's files
+  # takes over 1 GB each.
+  if [[ -z "${JOBS:-}" ]]; then
+    JOBS=$(( ($(awk '/^MemTotal/ { print $2 }' /proc/meminfo) / 1048576 - 4) * 2 / 3 ))
+    (( JOBS < $(nproc) )) || JOBS="$(nproc)"
+  fi
 fi
 
 # Apply what changed in patches/chromium/ (a pull, say) since the last build.
@@ -27,11 +42,11 @@ fi
 
 cd "$ROOT/chromium/src"
 
-# Fiber's args (core/build/args.gni), then the local config; edit $OUT/args.gn
+# Fiber's args (core/build/), then the local config; edit $OUT/args.gn
 # and re-run to change the latter. out/Release is one framework, so the app runs
 # anywhere. Others are component builds with Chromium's default of DCHECKs on.
 if [[ ! -f "$OUT/args.gn" ]]; then
-  if [[ "$OUT" == out/Release ]]; then
+  if [[ "$OUT" == out/Release* ]]; then
     # A failed DCHECK crashes the browser. Symbols are over 40% of the binary;
     # the linker keeps an unstripped copy beside it, <name>.unstripped.
     config='
@@ -42,8 +57,12 @@ if [[ ! -f "$OUT/args.gn" ]]; then
     config='
     is_component_build = true'
   fi
+  if [[ "$OUT" == *-arm64 ]]; then
+    config+='
+    target_cpu = "arm64"'
+  fi
   gn gen "$OUT" --args="
-    import(\"//fiber/build/args.gni\")
+    import(\"$ARGS\")
     is_debug = false$config
     symbol_level = 0
     blink_symbol_level = 0
@@ -63,4 +82,8 @@ autoninja -C "$OUT" -j "$JOBS" "$TARGET"
 # without this a changed icon never reaches the Dock.
 if [[ -d "$OUT/Fiber.app" ]]; then
   touch "$OUT/Fiber.app"
+fi
+
+if [[ "$TARGET" == chrome ]]; then
+  "$ROOT/scripts/build_frontend.sh" "${OUT#out/}"
 fi

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/hung_renderer_view.cc b/chrome/browser/ui/views/hung_renderer_view.cc
-index dfd190d9ce..d0cb6dd972 100644
+index dfd190d9ce..8eef0a8270 100644
 --- a/chrome/browser/ui/views/hung_renderer_view.cc
 +++ b/chrome/browser/ui/views/hung_renderer_view.cc
 @@ -36,6 +36,7 @@
@@ -14,7 +14,7 @@ index dfd190d9ce..d0cb6dd972 100644
      return;
    }
  
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: Fiber windows can't host views dialogs. The page is left to
 +  // recover, or to be closed.
 +  if (fiber::IsInFiberWindow(contents)) {

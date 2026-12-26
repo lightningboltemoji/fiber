@@ -1,12 +1,12 @@
 diff --git a/third_party/blink/renderer/core/loader/navigation_policy.cc b/third_party/blink/renderer/core/loader/navigation_policy.cc
-index 6c1436f2ac..a7e45639b1 100644
+index 6c1436f2ac..e406c856e6 100644
 --- a/third_party/blink/renderer/core/loader/navigation_policy.cc
 +++ b/third_party/blink/renderer/core/loader/navigation_policy.cc
 @@ -61,6 +61,12 @@ NavigationPolicy NavigationPolicyFromEventModifiers(int16_t button,
    if (new_tab_modifier && alt && !shift) {
      return kNavigationPolicySplitView;
    }
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: ⌥ alone opens a peek, rather than downloading.
 +  if (alt && !new_tab_modifier && !shift) {
 +    return kNavigationPolicyPeek;

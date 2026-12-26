@@ -3,15 +3,15 @@
 
 #include <string>
 
+#include "base/memory/raw_ptr.h"
 #include "chrome/browser/ui/omnibox/omnibox_view.h"
 #include "components/omnibox/browser/omnibox_popup_selection.h"
 #include "ui/base/window_open_disposition.h"
 #include "ui/gfx/range/range.h"
 
-@class FiberOmniboxViewActions;
-@protocol FiberOmnibox;
-
 namespace fiber {
+
+class OmniboxUI;
 
 // Chrome's omnibox, with Fiber's command palette (FiberOmnibox) as its text
 // field: mirrors to the palette what Chrome's OmniboxEditModel decides the
@@ -19,7 +19,7 @@ namespace fiber {
 class FiberOmniboxView : public OmniboxView {
  public:
   // `controller` must outlive this.
-  FiberOmniboxView(OmniboxController* controller, id<FiberOmnibox> ui);
+  FiberOmniboxView(OmniboxController* controller, OmniboxUI* ui);
   FiberOmniboxView(const FiberOmniboxView&) = delete;
   FiberOmniboxView& operator=(const FiberOmniboxView&) = delete;
   ~FiberOmniboxView() override;
@@ -84,8 +84,7 @@ class FiberOmniboxView : public OmniboxView {
  private:
   OmniboxEditModel* edit_model();
 
-  id<FiberOmnibox> __weak ui_;
-  FiberOmniboxViewActions* __strong actions_;
+  const raw_ptr<OmniboxUI> ui_;
 
   // Everything in the field, inline autocompletion (shown selected) included,
   // as in OmniboxViewViews.

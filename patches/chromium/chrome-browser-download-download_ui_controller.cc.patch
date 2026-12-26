@@ -1,12 +1,12 @@
 diff --git a/chrome/browser/download/download_ui_controller.cc b/chrome/browser/download/download_ui_controller.cc
-index 16e82f9dd7..54471003f1 100644
+index 16e82f9dd7..100d4aea0e 100644
 --- a/chrome/browser/download/download_ui_controller.cc
 +++ b/chrome/browser/download/download_ui_controller.cc
 @@ -58,6 +58,10 @@
  #include "components/download/public/common/download_features.h"
  #endif
  
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +#include "fiber/browser/hooks/download_ui.h"
 +#endif
 +
@@ -19,7 +19,7 @@ index 16e82f9dd7..54471003f1 100644
  
 -#elif !BUILDFLAG(IS_CHROMEOS)
 +// Fiber: not on the Mac, where Fiber's windows list downloads themselves.
-+#elif !BUILDFLAG(IS_CHROMEOS) && !BUILDFLAG(IS_MAC)
++#elif !BUILDFLAG(IS_CHROMEOS) && !BUILDFLAG(IS_MAC) && !BUILDFLAG(IS_LINUX)
  
  void InitializeDownloadBubbleUpdateService(Profile* profile,
                                             content::DownloadManager* manager) {
@@ -27,7 +27,7 @@ index 16e82f9dd7..54471003f1 100644
          Profile::FromBrowserContext(manager->GetBrowserContext());
  #if BUILDFLAG(IS_CHROMEOS)
      delegate_ = std::make_unique<DownloadNotificationManager>(profile);
-+#elif BUILDFLAG(IS_MAC)
++#elif BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +    // Fiber: Fiber's, in place of the download bubble's.
 +    delegate_ = fiber::CreateDownloadUIControllerDelegate(profile);
  #else

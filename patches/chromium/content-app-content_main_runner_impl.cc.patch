@@ -1,0 +1,26 @@
+diff --git a/content/app/content_main_runner_impl.cc b/content/app/content_main_runner_impl.cc
+index 65892b126c..255f7d8537 100644
+--- a/content/app/content_main_runner_impl.cc
++++ b/content/app/content_main_runner_impl.cc
+@@ -168,6 +168,10 @@
+ 
+ #endif  // BUILDFLAG(IS_POSIX) || BUILDFLAG(IS_FUCHSIA)
+ 
++#if BUILDFLAG(IS_LINUX)
++#include "fiber/media/system_ffmpeg/system_ffmpeg.h"
++#endif
++
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
+ #include <fcntl.h>
+ 
+@@ -442,6 +446,10 @@ void PreSandboxInit() {
+ #if BUILDFLAG(ENABLE_LIBRARY_CDMS)
+   // Ensure access to the library CDMs before the sandbox is turned on.
+   PreloadLibraryCdms();
++#endif
++#if BUILDFLAG(IS_LINUX)
++  // Fiber: likewise the system's ffmpeg, for H.264 and AAC.
++  fiber::PreloadSystemFfmpeg();
+ #endif
+   InitializeWebRtcModuleBeforeSandbox();
+ 

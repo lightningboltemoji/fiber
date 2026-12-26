@@ -6,7 +6,6 @@
 #include "base/memory/raw_ptr.h"
 #include "chrome/browser/ui/location_bar/location_bar.h"
 
-@protocol FiberOmnibox;
 class OmniboxController;
 
 namespace fiber {
@@ -14,6 +13,7 @@ namespace fiber {
 class FiberBrowserWindow;
 class FiberOmniboxPopupView;
 class FiberOmniboxView;
+class OmniboxUI;
 
 // The window's LocationBar: Chrome's omnibox (OmniboxController, with its
 // ChromeOmniboxClient), drawn by Fiber's command palette. It stubs the
@@ -21,7 +21,7 @@ class FiberOmniboxView;
 class FiberLocationBar : public LocationBar {
  public:
   // `omnibox` is the window's command palette.
-  FiberLocationBar(FiberBrowserWindow* window, id<FiberOmnibox> omnibox);
+  FiberLocationBar(FiberBrowserWindow* window, OmniboxUI* omnibox);
   FiberLocationBar(const FiberLocationBar&) = delete;
   FiberLocationBar& operator=(const FiberLocationBar&) = delete;
   ~FiberLocationBar() override;

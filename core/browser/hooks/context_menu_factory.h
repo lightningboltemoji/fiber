@@ -3,9 +3,14 @@
 
 #include <memory>
 
+#include "build/build_config.h"
 #include "content/public/browser/context_menu_params.h"
 
+#if BUILDFLAG(IS_MAC)
 class RenderViewContextMenuMac;
+#else
+class RenderViewContextMenu;
+#endif
 
 namespace content {
 class RenderFrameHost;
@@ -14,10 +19,15 @@ class WebContents;
 
 namespace fiber {
 
+#if BUILDFLAG(IS_MAC)
+using ContextMenuBase = RenderViewContextMenuMac;
+#else
+using ContextMenuBase = RenderViewContextMenu;
+#endif
+
 // Null unless `web_contents` is a tab in a Fiber window. Called from
-// ChromeWebContentsViewDelegateViewsMac::BuildMenu() (see patches/chromium/
-// chrome-browser-ui-views-tab_contents-chrome_web_contents_view_delegate_views_mac.mm.patch).
-std::unique_ptr<RenderViewContextMenuMac> CreateContextMenu(
+// BuildMenu() of ChromeWebContentsViewDelegateViews, or on the Mac its -Mac.
+std::unique_ptr<ContextMenuBase> CreateContextMenu(
     content::WebContents* web_contents,
     content::RenderFrameHost& render_frame_host,
     const content::ContextMenuParams& params,

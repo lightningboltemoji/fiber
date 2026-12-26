@@ -1,0 +1,288 @@
+#include "fiber/browser/window/pages_view_mac.h"
+
+#import <QuartzCore/QuartzCore.h>
+
+#include <algorithm>
+
+#include "content/public/browser/web_contents.h"
+#import "fiber/browser/window/view_blur_mac.h"
+
+namespace {
+
+constexpr CGFloat kVeilBlur = 24;
+
+}  // namespace
+
+// What a page is in: where it goes, and what a peek does to it.
+@interface FiberPagePane : NSView
+- (instancetype)initWithPage:(NSView*)page;
+// Its page is `size`, wherever its place is, shrunk to fit it.
+- (void)place:(NSRect)place ofSize:(NSSize)size;
+- (void)slide:(CGFloat)x;
+- (void)cover:(CGFloat)cover blur:(CGFloat)blur dimming:(CGFloat)dimming;
+// Leaves it as it was, for wherever it goes next.
+- (void)letGo;
+@end
+
+@implementation FiberPagePane {
+  NSView* _page;
+  CALayer* _dimming;
+  FiberViewBlur* _blur;
+}
+
+- (instancetype)initWithPage:(NSView*)page {
+  if ((self = [super initWithFrame:NSZeroRect])) {
+    _page = page;
+    self.wantsLayer = YES;
+    self.layer.masksToBounds = YES;
+    // A tab moved here from the background may be hidden.
+    page.hidden = NO;
+    page.autoresizingMask = NSViewNotSizable;
+    [self addSubview:page];
+  }
+  return self;
+}
+
+- (void)place:(NSRect)place ofSize:(NSSize)size {
+  if (!NSEqualRects(self.frame, place)) {
+    self.frame = place;
+  }
+  const NSRect page = {NSZeroPoint, size};
+  if (!NSEqualRects(_page.frame, page)) {
+    _page.frame = page;
+  }
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  self.layer.sublayerTransform =
+      size.width > 0 && size.height > 0
+          ? CATransform3DMakeScale(NSWidth(place) / size.width,
+                                   NSHeight(place) / size.height, 1)
+          : CATransform3DIdentity;
+  _dimming.frame = CGRect{CGPointZero, size};
+  [CATransaction commit];
+}
+
+- (void)slide:(CGFloat)x {
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  self.layer.sublayerTransform = CATransform3DMakeTranslation(x, 0, 0);
+  [CATransaction commit];
+}
+
+- (void)cover:(CGFloat)cover blur:(CGFloat)blur dimming:(CGFloat)dimming {
+  if (cover == 0 && !_dimming) {
+    return;
+  }
+  if (!_dimming) {
+    _dimming = [CALayer layer];
+    _dimming.backgroundColor = NSColor.blackColor.CGColor;
+    _dimming.zPosition = 1;
+    _dimming.frame = _page.frame;
+    [self.layer addSublayer:_dimming];
+    _blur = [[FiberViewBlur alloc] initWithView:_page];
+  }
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  _dimming.opacity = cover * dimming;
+  [CATransaction commit];
+  [_blur setRadius:cover * blur duration:0];
+}
+
+- (void)letGo {
+  [_blur setRadius:0 duration:0];
+  if (_page.superview == self) {
+    [_page removeFromSuperview];
+  }
+}
+
+@end
+
+// The gap between a split's pages is where none of them is, so it's this that
+// has the pointer there.
+@interface FiberPagesContainer : NSView
+@property(nonatomic, assign) fiber::PagesViewMac* owner;
+@end
+
+@implementation FiberPagesContainer
+
+@synthesize owner = _owner;
+
+- (BOOL)isFlipped {
+  return YES;
+}
+
+- (BOOL)wantsUpdateLayer {
+  return YES;
+}
+
+- (void)updateLayer {
+  // Which a New Tab page has too (new_tab_page_ui.cc).
+  self.layer.backgroundColor = NSColor.windowBackgroundColor.CGColor;
+}
+
+- (void)setFrameSize:(NSSize)size {
+  const BOOL changed = !NSEqualSizes(size, self.frame.size);
+  [super setFrameSize:size];
+  if (changed && self.owner) {
+    self.owner->LayOut();
+  }
+}
+
+- (void)resetCursorRects {
+  if (self.owner) {
+    const gfx::Rect gap = self.owner->GetSplitGap();
+    if (!gap.IsEmpty()) {
+      [self addCursorRect:gap.ToCGRect() cursor:NSCursor.columnResizeCursor];
+    }
+  }
+}
+
+- (CGFloat)xOf:(NSEvent*)event {
+  return [self convertPoint:event.locationInWindow fromView:nil].x;
+}
+
+- (void)mouseDown:(NSEvent*)event {
+  const NSPoint at = [self convertPoint:event.locationInWindow fromView:nil];
+  if (self.owner && NSPointInRect(at, self.owner->GetSplitGap().ToCGRect())) {
+    self.owner->PressSplitGap(at.x, event.clickCount == 2);
+  }
+}
+
+- (void)mouseDragged:(NSEvent*)event {
+  if (self.owner) {
+    self.owner->DragSplitGap([self xOf:event]);
+  }
+}
+
+- (void)mouseUp:(NSEvent*)event {
+  if (self.owner) {
+    self.owner->ReleaseSplitGap();
+  }
+}
+
+@end
+
+namespace fiber {
+
+PagesViewMac::PagesViewMac(Delegate* delegate, NSView* parent)
+    : PagesView(delegate),
+      container_([[FiberPagesContainer alloc] initWithFrame:parent.bounds]),
+      blur_([[FiberViewBlur alloc] initWithView:container_]) {
+  container_.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  container_.wantsLayer = YES;
+  container_.layer.masksToBounds = YES;
+  SetRoundsCorners(true);
+  container_.owner = this;
+  [parent addSubview:container_];
+}
+
+PagesViewMac::~PagesViewMac() {
+  container_.owner = nullptr;
+  for (auto& [contents, pane] : panes_) {
+    [pane letGo];
+  }
+  [container_ removeFromSuperview];
+}
+
+NSView* PagesViewMac::view() const {
+  return container_;
+}
+
+void PagesViewMac::SetRoundsCorners(bool rounds) {
+  container_.layer.cornerRadius = rounds ? kCornerRadius : 0;
+}
+
+void PagesViewMac::SetBlur(float amount) {
+  if (!has_veil_) {
+    [blur_ setRadius:amount * kVeilBlur duration:0];
+  }
+}
+
+void PagesViewMac::SetVeil(CGFloat amount, NSTimeInterval duration) {
+  has_veil_ = amount > 0;
+  [blur_ setRadius:amount * kVeilBlur duration:duration];
+}
+
+gfx::Size PagesViewMac::GetSize() const {
+  return gfx::Size(NSSizeToCGSize(container_.bounds.size));
+}
+
+FiberPagePane* PagesViewMac::PaneFor(content::WebContents* contents) const {
+  auto pane = panes_.find(contents);
+  return pane != panes_.end() ? pane->second : nil;
+}
+
+void PagesViewMac::ShowPages() {
+  std::erase_if(panes_, [this](const auto& entry) {
+    if (std::ranges::contains(pages(), entry.first, [](const Page& page) {
+          return static_cast<const void*>(page.contents.get());
+        })) {
+      return false;
+    }
+    [entry.second letGo];
+    [entry.second removeFromSuperview];
+    return true;
+  });
+  auto show = [this](bool in_front, bool devtools) {
+    for (const Page& page : pages()) {
+      const bool is_in_front =
+          page.place == Page::Place::kPeek || page.place == Page::Place::kFront;
+      if (is_in_front != in_front ||
+          (page.place == Page::Place::kDevTools) != devtools) {
+        continue;
+      }
+      FiberPagePane* pane = PaneFor(page.contents);
+      if (!pane) {
+        // Taking it from another window, or putting it in one, is what tells
+        // the tab whether it's visible.
+        pane = [[FiberPagePane alloc]
+            initWithPage:page.contents->GetNativeView().GetNativeNSView()];
+        panes_[page.contents.get()] = pane;
+      }
+      const bool is_beside =
+          page.place == Page::Place::kLeft || page.place == Page::Place::kRight;
+      pane.layer.cornerRadius = page.place == Page::Place::kPeek
+                                    ? kPeekCornerRadius
+                                : is_beside ? kCornerRadius
+                                            : 0;
+      pane.hidden = IsHidden(page.contents);
+      // Moving a view that's in its place already would take its focus.
+      if (container_.subviews.lastObject != pane &&
+          (!pane.superview || in_front)) {
+        [container_ addSubview:pane
+                    positioned:devtools ? NSWindowBelow : NSWindowAbove
+                    relativeTo:nil];
+      }
+    }
+  };
+  show(/*in_front=*/false, /*devtools=*/true);
+  show(/*in_front=*/false, /*devtools=*/false);
+  show(/*in_front=*/true, /*devtools=*/false);
+}
+
+void PagesViewMac::PlacePage(content::WebContents* contents,
+                             const gfx::Rect& bounds) {
+  [PaneFor(contents) place:bounds.ToCGRect() ofSize:bounds.size().ToCGSize()];
+  [container_.window invalidateCursorRectsForView:container_];
+}
+
+void PagesViewMac::Transform(content::WebContents* contents,
+                             const FiberUiPanel* card) {
+  FiberPagePane* pane = PaneFor(contents);
+  const gfx::Rect bounds = BoundsOf(contents);
+  const NSRect place =
+      card ? NSMakeRect(card->x, card->y, card->width, card->height)
+           : bounds.ToCGRect();
+  [pane place:place ofSize:bounds.size().ToCGSize()];
+  pane.alphaValue = card ? card->opacity : 1;
+}
+
+void PagesViewMac::Slide(content::WebContents* contents, float x) {
+  [PaneFor(contents) slide:x];
+}
+
+void PagesViewMac::Cover(content::WebContents* contents, float cover) {
+  [PaneFor(contents) cover:cover blur:kCoverBlur dimming:kCoverDimming];
+}
+
+}  // namespace fiber

@@ -1,5 +1,6 @@
 #include "fiber/browser/hooks/download_ui.h"
 
+#include "build/build_config.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/pref_names.h"
 #include "components/download/public/common/desktop/desktop_auto_resumption_handler.h"
@@ -25,6 +26,7 @@ class FiberDownloadUIDelegate : public DownloadUIController::Delegate {
 
   // DownloadUIController::Delegate:
   void OnNewDownloadReady(download::DownloadItem* item) override {
+#if BUILDFLAG(IS_MAC)
     // Now that the user can see it, it resumes by itself after a network
     // error.
     if (download::features::IsBackoffInDownloadingEnabled()) {
@@ -32,6 +34,7 @@ class FiberDownloadUIDelegate : public DownloadUIController::Delegate {
       item->RemoveObserver(handler);
       item->AddObserver(handler);
     }
+#endif
   }
 };
 

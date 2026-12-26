@@ -1,0 +1,25 @@
+diff --git a/content/browser/web_contents/web_contents_view_aura.h b/content/browser/web_contents/web_contents_view_aura.h
+index 17f318fc26..50ef0a283c 100644
+--- a/content/browser/web_contents/web_contents_view_aura.h
++++ b/content/browser/web_contents/web_contents_view_aura.h
+@@ -42,6 +42,7 @@ class TouchSelectionController;
+ 
+ namespace content {
+ class GestureNavSimple;
++class OverscrollControllerDelegate;
+ class RenderWidgetHostImpl;
+ class RenderWidgetHostViewAura;
+ class TouchSelectionControllerClientAura;
+@@ -502,7 +503,12 @@ class CONTENT_EXPORT WebContentsViewAura
+   base::WeakPtr<aura::Window> drag_drop_client_owner_;
+ 
+   // Responsible for handling gesture-nav UI.
++#if BUILDFLAG(IS_LINUX)
++  // Fiber: fiber::HistorySwiper.
++  std::unique_ptr<OverscrollControllerDelegate> gesture_nav_simple_;
++#else
+   std::unique_ptr<GestureNavSimple> gesture_nav_simple_;
++#endif
+ 
+   // For INCOMING drags: Set iff the drag is in process from the perspective of
+   // this class (i.e. set when drag enters, reset when either a drop happens or

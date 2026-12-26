@@ -1,0 +1,586 @@
+//! Draws the tab overlay. Each piece comes and goes on its own delay, as a wave from the panel's
+//! top left corner, which closing plays back quicker.
+
+use std::time::Duration;
+
+use rune::{
+    Anim, Color, Drag, El, Icon, Pixels, ScrollSpec, Spring, SpringPair, SurfaceFit, Transition,
+    Tx, col, el, row, text,
+    tok::{TextStyle, type_::BODY},
+};
+
+use super::{
+    Event, Item, Pin, Row, Tabs,
+    dimming::pool_opacity,
+    download_list, extensions,
+    layout::{self, Layout},
+    shelf_bar, split,
+};
+use crate::{
+    accessibility::{Selected, joined, option},
+    icons::{
+        BACK, BOOK, CHEVRON, CLOCK, CLOSE, DOWN, FLASK, GEAR, GLOBE, INCOGNITO, INFO, KEY, PUZZLE,
+        SPINNER, TRASH, WRENCH,
+    },
+    mark::COMPACT_MARK,
+    rect::Rect,
+    style::{
+        ACCENT_TEXT, OVERLAP_BLUR, OVERLAP_GLASS, glass, ink, moved, place, rgba, shade, solid,
+        weigh,
+    },
+    ui::Ui,
+};
+
+pub(super) const TITLE: TextStyle = TextStyle { size: 13., line_height: 18., ..BODY };
+const URL: TextStyle = TextStyle { size: 12., line_height: 16., ..BODY };
+const HINT: TextStyle = TextStyle { size: 11., line_height: 14., ..BODY };
+
+/// How everything moves to a new layout, all together.
+pub(super) const LAYOUT: Spring = Spring::new(0.3, 0.);
+const REORDER: Spring = Spring::new(0.25, 0.1);
+const HIGHLIGHT: Spring = Spring::new(0.22, 0.15);
+const PIN_MOVE: Spring = Spring::new(0.3, 0.15);
+const COME: f32 = 0.3;
+const GO: f32 = 0.15;
+pub(super) const TRAVEL: f32 = 6.;
+pub(super) const SIDE_TRAVEL: f32 = 9.;
+
+const CLOSE_BUTTON: f32 = 24.;
+/// How near the pointer comes to a close button for it to show.
+const CLOSE_REACH: f32 = 10.;
+const PIN_DWELL: Duration = Duration::from_millis(120);
+pub const POOL_KEY: &str = "pool";
+pub const POOL_BLUR: f32 = 160.;
+/// How far past the glass the pool goes, before it's blurred.
+const POOL_SPREAD: f32 = 80.;
+pub const POOL_RADIUS: f32 = layout::PANEL_RADIUS + POOL_SPREAD;
+const ADDRESS_INSET: f32 = 16.;
+const ADDRESS_GAP: f32 = 6.;
+const INCOGNITO_ICON: f32 = 14.;
+/// The pool's opacity over a page that isn't known.
+const POOL: f32 = 0.69;
+/// How far out of sight the list's rows are built, for it to scroll into.
+const OVERSCAN: f32 = 6. * layout::ROW_STEP;
+/// Long enough to cross from a pin to its bead.
+const PIN_LEAVE: Duration = Duration::from_millis(150);
+const DRAGGED_WIDTH: f32 = 240.;
+/// How far into a row held off the list the pointer has it.
+const GRIP: f32 = 24.;
+
+pub const DRAGGED_KEY: &str = "dragged";
+
+pub fn key(item: &Item) -> String {
+    match item {
+        Item::Pin(id) => format!("pin-{id}"),
+        Item::Tab(id) => format!("tab-{id}"),
+        Item::Page(id) => format!("page-{id}"),
+        Item::Spot => split::SPOT_KEY.into(),
+    }
+}
+
+pub fn bead_key(id: &str) -> String {
+    format!("bead-{id}")
+}
+
+/// Comes in from `(x, y)` away, `delay` after the overlay starts to open.
+pub(super) fn wave(el: El, layout: &Layout, delay: f32, (x, y): (f32, f32)) -> El {
+    el.transition(
+        Transition::offset(x, y)
+            .combined(Transition::opacity())
+            .springs(SpringPair::new(Spring::new(COME, 0.), Spring::new(GO, 0.))),
+    )
+    .enter_delay(delay)
+    .exit_delay((layout.last_delay() - delay).max(0.) / 2.)
+}
+
+/// For a page without a favicon at that origin.
+fn page_icon(origin: &str) -> &'static Icon {
+    origin.strip_prefix("fiber://").map_or(&GLOBE, |host| built_in_icon(host.trim_end_matches('/')))
+}
+
+/// One of its own for each of Chrome's pages, by its host.
+pub fn built_in_icon(host: &str) -> &'static Icon {
+    match host {
+        "newtab" => &COMPACT_MARK,
+        "settings" => &GEAR,
+        "history" => &CLOCK,
+        "downloads" => &DOWN,
+        "extensions" => &PUZZLE,
+        "bookmarks" => &BOOK,
+        "password-manager" => &KEY,
+        "flags" => &FLASK,
+        "version" => &INFO,
+        _ => &WRENCH,
+    }
+}
+
+pub fn favicon(pixels: Option<&Pixels>, origin: &str, loading: bool) -> El {
+    let icon = |icon: &'static Icon| rune::icon(icon, 16.).color(ink(0x99));
+    match pixels {
+        _ if loading => icon(&SPINNER).looping(rune::LoopSpec::rotation(0.9)),
+        // Theirs are for a light page too.
+        Some(pixels) if !origin.starts_with("fiber://") => {
+            el().size(16., 16.).pixels_fit(pixels, SurfaceFit::Fit)
+        }
+        _ => icon(page_icon(origin)),
+    }
+}
+
+pub fn view(tabs: &Tabs) -> El {
+    let root = el().key("tabs").absolute(0., 0.).size(tabs.size.0, tabs.size.1);
+    if !tabs.open {
+        return root;
+    }
+    let layout = tabs.layout();
+    let outside = el()
+        .key("outside")
+        .absolute(0., 0.)
+        .size(tabs.size.0, tabs.size.1)
+        .on_pointer_move_local(|ui: &mut Ui, at, tx| {
+            moved(ui.tabs.pointed((at.window_x, at.window_y)), tx);
+        })
+        .on_press(|ui: &mut Ui| ui.tabs.events.push_back(Event::Dismiss));
+    root.child(outside)
+        .child(pool(tabs, &layout))
+        .child(address(tabs, &layout))
+        .child(panel(tabs, &layout))
+        .children(
+            tabs.pins.iter().enumerate().map(|(index, pin)| pin_view(tabs, &layout, index, pin)),
+        )
+        .children(bead(tabs, &layout))
+        .children(shelf_bar::view(tabs, &layout))
+        .child(split::view(tabs, &layout))
+        .children(dragged_view(tabs))
+        .children(download_list::view(tabs, &layout))
+        .children(extensions::view(tabs, &layout))
+}
+
+impl Tabs {
+    pub fn pool_opacity(&self) -> f32 {
+        self.lightness.map_or(POOL, pool_opacity)
+    }
+}
+
+/// Black pooled under the glass, so that it sits on a dark backdrop and the page fades back in
+/// toward the window's edges.
+fn pool(tabs: &Tabs, layout: &Layout) -> El {
+    let top = layout.pins.last().map_or(layout.panel.y, |pin| pin.y);
+    let rect = Rect {
+        x: layout.panel.x - POOL_SPREAD,
+        y: top - POOL_SPREAD,
+        w: layout.panel.w + 2. * POOL_SPREAD,
+        h: layout.panel.bottom() - top + 2. * POOL_SPREAD,
+    };
+    place(el().key(POOL_KEY), rect)
+        .radius(POOL_RADIUS)
+        .shadow(0., POOL_BLUR, shade(tabs.pool_opacity()))
+        .frame_motion(LAYOUT)
+        .transition(Transition::opacity())
+}
+
+fn address_label(tabs: &Tabs) -> (&str, Color) {
+    match tabs.address.as_str() {
+        "" => ("Search or enter address", ink(0x66)),
+        address => (address, Color::WHITE),
+    }
+}
+
+/// Unless it's cut short.
+pub fn address_width(tabs: &Tabs) -> f32 {
+    let icon = if tabs.incognito { INCOGNITO_ICON + ADDRESS_GAP } else { 0. };
+    2. * ADDRESS_INSET + icon + rune::text::measure(address_label(tabs).0, &[], TITLE, None).0
+}
+
+fn address(tabs: &Tabs, layout: &Layout) -> El {
+    let (label, color) = address_label(tabs);
+    let capsule = glass(row(), layout::CAPSULE / 2.)
+        .key("address")
+        .label(label)
+        .h(layout::CAPSULE)
+        .max_w_full()
+        .px(ADDRESS_INSET)
+        .items_center()
+        .hover_fill(rgba(0x3c3c42a6))
+        .on_press(|ui: &mut Ui| ui.tabs.events.push_back(Event::EditAddress))
+        .gap(ADDRESS_GAP)
+        .children(tabs.incognito.then(|| rune::icon(&INCOGNITO, INCOGNITO_ICON).color(color)))
+        .child(text(label).font(TITLE).color(color).truncate_middle());
+    let away = if layout.beside { (-SIDE_TRAVEL, 0.) } else { (0., -TRAVEL) };
+    let slot = place(row().key("address-slot"), layout.address).frame_motion(LAYOUT);
+    let slot = if layout.beside { slot.justify_end() } else { slot };
+    wave(slot, layout, layout.delay(layout.address), away).child(capsule)
+}
+
+fn panel(tabs: &Tabs, layout: &Layout) -> El {
+    let rows = tabs.rows();
+    let guest = tabs
+        .guest()
+        .map(|(to, tab)| (to, Row { item: Item::Tab(tab.id), tab: Some(tab), page: None }));
+    let width = layout.panel.w;
+    let row_width = width - 2. * layout::LIST_INSET;
+    let selected = rows.iter().enumerate().find(|(_, row)| tabs.is_selected(&row.item));
+    let highlight = selected.filter(|_| tabs.dragged.is_none()).map(|(index, _)| {
+        el().key("highlight")
+            .absolute(layout::LIST_INSET, layout::row_top(index))
+            .size(row_width, layout::ROW)
+            .radius(12.)
+            .continuous_corners()
+            .fill(ink(0x1a))
+            .frame_motion(HIGHLIGHT)
+    });
+    // Rows out of sight aren't built, but for the ones that the list scrolls to or that move.
+    let in_sight = tabs.scroll - OVERSCAN..tabs.scroll + layout.list_height + OVERSCAN;
+    let is_built = |(index, row): &(usize, &Row)| {
+        in_sight.contains(&layout::row_top(*index))
+            || tabs.is_selected(&row.item)
+            || tabs.dragged.as_ref().is_some_and(|dragged| dragged.item == row.item)
+    };
+    let reveal = selected.map(|(_, row)| key(&row.item));
+    let empty = tabs.listed_shelf().filter(|_| rows.is_empty()).map(|shelf| {
+        let hint = format!("Drag tabs onto “{}” to keep them here", shelf.name);
+        row().w_full().h_full().center().child(text(hint).font(TITLE).color(ink(0x59)))
+    });
+    let list = col()
+        .key(list_key(tabs))
+        .w(width)
+        .h(layout.list_height)
+        .scroll(ScrollSpec { stick_bottom: false })
+        .scroll_edge_fade(layout::LIST_INSET)
+        .on_scroll_offset_state(|ui: &mut Ui, at, _| ui.tabs.scroll = at.offset[1])
+        .on_mount(move |_: &mut Ui, tx: &mut Tx| {
+            if let Some(key) = &reveal {
+                tx.scroll_into_view(key.clone());
+                tx.instant();
+            }
+        })
+        .frame_motion(LAYOUT)
+        .child(
+            el().key("rows")
+                .role("listbox")
+                .label("Tabs")
+                .size(width, layout.content_height)
+                .children(highlight)
+                .children(
+                    rows.iter()
+                        .enumerate()
+                        .filter(is_built)
+                        .chain(guest.iter().map(|(to, row)| (*to, row)))
+                        .map(|(index, row)| row_view(tabs, index, row, row_width)),
+                ),
+        )
+        .children(empty);
+    let panel_foot = footer(tabs, layout.rows_below(rows.len(), tabs.scroll));
+    let panel = solid(place(glass(col(), layout::PANEL_RADIUS), layout.panel))
+        .key("tab-panel")
+        .continuous_corners()
+        .frame_motion(LAYOUT)
+        .child(list)
+        .child(panel_foot);
+    wave(panel, layout, 0., (0., 0.))
+}
+
+/// Each shelf's list is its own, with its own place that it's scrolled to.
+pub fn list_key(tabs: &Tabs) -> String {
+    format!("list-{}", tabs.listed.as_deref().unwrap_or_default())
+}
+
+/// How many rows go on past the panel, and the keys.
+fn footer(tabs: &Tabs, below: usize) -> El {
+    let close_tab = ("Close Tab", if cfg!(target_os = "macos") { "⌘W" } else { "Ctrl W" });
+    let close = ("Close", "esc");
+    let hints = match tabs.listed_shelf() {
+        None => vec![("Switch to Tab", "↩"), close_tab, close],
+        Some(shelf) if shelf.pages.is_empty() => vec![close],
+        Some(_) => vec![("Open", "↩"), close_tab, ("Remove", "⌫"), close],
+    };
+    let more = (below > 0).then(|| {
+        row()
+            .key("more")
+            .gap(4.)
+            .center_y()
+            .transition(Transition::opacity())
+            .child(text(format!("{below} more")).font(HINT).color(ink(0x99)))
+            .child(rune::icon(&CHEVRON, 10.).color(ink(0x59)))
+    });
+    row().w_full().h(30.).px(24.).gap(18.).center_y().children(more).child(el().grow(1.)).children(
+        hints.into_iter().map(|(action, key)| {
+            row()
+                .gap(6.)
+                .child(text(action).font(HINT).color(ink(0x99)))
+                .child(text(key).font(weigh(HINT, 500.)).color(ink(0x59)))
+        }),
+    )
+}
+
+fn selected(tabs: &Tabs, item: &Item) -> Selected {
+    match tabs.is_selected(item) {
+        false => Selected::No,
+        // Its keys are the name's.
+        true if tabs.naming.is_some() => Selected::Yes,
+        true => Selected::WithKeys,
+    }
+}
+
+fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32) -> El {
+    let item = &shown.item;
+    let dragged = tabs.dragged.as_ref().filter(|dragged| dragged.item == *item);
+    let lifted = dragged.filter(|dragged| !dragged.is_off_list());
+    let top = lifted.map_or(layout::row_top(tabs.place(item, index)), |lifted| lifted.at.1);
+    let is_active = shown.tab.is_some_and(|tab| tabs.leads(tab.id));
+    let is_closed = shown.tab.is_none();
+    let near_close = tabs.near_close.as_ref().filter(|(near, _)| near == item).map(|(_, on)| *on);
+    let fade = |shown: bool| if shown { 1. } else { 0. };
+
+    let number = text((index + 1).to_string()).font(weigh(URL, 600.)).color(ink(0x99));
+    let icon = el()
+        .size(16., 16.)
+        .child(
+            favicon(
+                shown.favicon(),
+                shown.url().map_or("", |url| &url.0),
+                shown.tab.is_some_and(|tab| tab.loading),
+            )
+            .absolute(0., 0.)
+            .opacity(fade(!tabs.numbered) * if is_closed { 0.4 } else { 1. }),
+        )
+        .children(peek_badge(tabs, shown.tab.map(|tab| tab.id)).filter(|_| !tabs.numbered))
+        .child(
+            row()
+                .absolute(-8., 0.)
+                .size(32., 16.)
+                .center()
+                .opacity(fade(tabs.numbered))
+                .child(number),
+        );
+    let color = match () {
+        _ if is_active => Color::WHITE,
+        _ if is_closed => ink(0x66),
+        _ => ink(0xa6),
+    };
+    let title = text(title_of(shown.title()))
+        .font(weigh(TITLE, if is_active { 600. } else { 400. }))
+        .color(color)
+        .truncate();
+    let url = shown.url().map(|(origin, path)| {
+        let part =
+            |part: &str| text(part).font(URL).color(ink(if is_closed { 0x40 } else { 0x66 }));
+        row()
+            .max_w_frac(0.6)
+            .min_w(0.)
+            .opacity(fade(near_close.is_none()))
+            .child(part(origin))
+            .child(part(path).min_w(0.).truncate_middle())
+    });
+
+    let (hovered, held, clicked) = (item.clone(), item.clone(), item.clone());
+    let mut view = row()
+        .key(key(item))
+        .absolute(layout::LIST_INSET, top)
+        .size(width, layout::ROW)
+        .px(10.)
+        .gap(10.)
+        .items_center()
+        .radius(12.)
+        .continuous_corners()
+        .opacity(fade(dragged.is_none() || lifted.is_some()))
+        // Rows also come as the list scrolls, which mustn't show.
+        .transition(
+            Transition::opacity()
+                .springs(SpringPair::new(Spring::new(0.001, 0.), Spring::new(GO, 0.))),
+        )
+        .on_pointer_move_local(move |ui: &mut Ui, at, tx| {
+            let selects = ui.tabs.hover(&hovered, (at.window_x, at.window_y));
+            let left = at.w - (layout::ROW + CLOSE_BUTTON) / 2.;
+            let on = at.x >= left && at.x < left + CLOSE_BUTTON;
+            let near = (at.x >= left - CLOSE_REACH).then(|| (hovered.clone(), on));
+            moved(ui.tabs.near_close(near) | selects, tx);
+        })
+        .on_drag(move |ui: &mut Ui, drag: &mut Drag, _: &mut Tx| ui.tabs.drag(&held, drag))
+        .on_secondary_press(move |ui: &mut Ui, at, _| {
+            ui.menu.show((at.x, at.y), ui.tabs.menu(&clicked));
+        })
+        .child(icon)
+        .child(title)
+        .child(el().grow(1.))
+        .children(url);
+    let origin = shown.url().map_or("", |(origin, _)| origin);
+    view = option(view, joined(&[title_of(shown.title()), origin]), selected(tabs, item));
+    view = if lifted.is_some() {
+        view.fill(rgba(0x4a4a50ff))
+            .shadow(4., 20., rgba(0x00000040))
+            .paint_order(1)
+            .frame_motion(Anim::INSTANT)
+    } else {
+        view.frame_motion(REORDER)
+    };
+    view.children(near_close.map(|on| {
+        let inset = (layout::ROW - CLOSE_BUTTON) / 2.;
+        let item = item.clone();
+        let (icon, size, label) =
+            if is_closed { (&TRASH, 13., "Remove") } else { (&CLOSE, 10., "Close Tab") };
+        row()
+            .key("close")
+            .absolute(width - inset - CLOSE_BUTTON, inset)
+            .size(CLOSE_BUTTON, CLOSE_BUTTON)
+            .center()
+            .radius(CLOSE_BUTTON / 2.)
+            .fill(ink(if on { 0x1a } else { 0 }))
+            .transition(Transition::opacity())
+            .label(label)
+            .on_press(move |ui: &mut Ui| ui.tabs.press_close(&item))
+            .child(rune::icon(icon, size).color(if on { Color::WHITE } else { ink(0x99) }))
+    }))
+}
+
+/// A peek's icon, tucked into the corner of that of the tab it's over.
+fn peek_badge(tabs: &Tabs, tab: Option<i32>) -> Option<El> {
+    let peek = tabs.peek_over(tab?)?;
+    let icon = match &peek.favicon {
+        Some(pixels) => el().size(10., 10.).pixels_fit(pixels, SurfaceFit::Fit),
+        None => rune::icon(page_icon(&peek.url.0), 10.).color(ink(0xcc)),
+    };
+    Some(
+        row()
+            .key("peek")
+            .absolute(8., 8.)
+            .size(13., 13.)
+            .center()
+            .radius(4.)
+            .fill(rgba(0x3a3a40ff))
+            .transition(pop())
+            .child(icon),
+    )
+}
+
+/// A row held off the list. Over a shelf or the split's spot, it shrinks to its icon, clear of the
+/// pointer.
+fn dragged_view(tabs: &Tabs) -> Option<El> {
+    let dragged = tabs.dragged.as_ref().filter(|dragged| dragged.is_off_list())?;
+    let rows = tabs.rows();
+    let spot = tabs.split.and_then(|split| tabs.tabs.iter().find(|tab| tab.id == split.right));
+    let (title, icon) = match rows.iter().find(|row| row.item == dragged.item) {
+        Some(row) => (row.title(), row.favicon()),
+        None => spot.map(|tab| (tab.title.as_str(), tab.favicon.as_ref()))?,
+    };
+    let (x, y) = dragged.at;
+    let taken = dragged.to != super::Target::Nowhere;
+    let rect = if taken {
+        let (w, h) = (layout::PIN, layout::PIN);
+        Rect { x: x - w / 2., y: y - layout::PIN - h / 2., w, h }
+    } else {
+        let (w, h) = (DRAGGED_WIDTH, layout::CAPSULE);
+        Rect { x: x - GRIP, y: y - h / 2., w, h }
+    };
+    let title = text(title_of(title)).font(weigh(TITLE, 500.)).color(Color::WHITE);
+    Some(
+        glass(place(row(), rect), rect.h / 2.)
+            .key(DRAGGED_KEY)
+            .backdrop_blur(OVERLAP_BLUR)
+            .fill(rgba(OVERLAP_GLASS))
+            .px(if taken { 10. } else { 14. })
+            .gap(8.)
+            .center_y()
+            .paint_order(2)
+            .shadow(6., 28., rgba(0x0000004d))
+            .motion(Spring::new(0.3, 0.25))
+            .transition(Transition::scale(0.9).combined(Transition::opacity()))
+            .child(favicon(icon, "", false))
+            .children((!taken).then(|| title.min_w(0.).truncate())),
+    )
+}
+
+pub fn title_of(title: &str) -> &str {
+    if title.is_empty() { "Untitled" } else { title }
+}
+
+/// A pin that comes while the overlay is open pops in.
+fn pop() -> Transition {
+    Transition::scale(0.5)
+        .allow_small_scale()
+        .springs(SpringPair::new(Spring::new(0.5, 0.5), Spring::new(0.2, 0.)))
+}
+
+fn pin_view(tabs: &Tabs, layout: &Layout, index: usize, pin: &Pin) -> El {
+    let item = Item::Pin(pin.id.clone());
+    let lifted = tabs.dragged.as_ref().filter(|dragged| dragged.item == item);
+    let slot = layout.pins[tabs.place(&item, index)];
+    let rect = lifted.map_or(slot, |lifted| Rect { x: lifted.at.0, y: lifted.at.1, ..slot });
+    let is_active = pin.tab.is_some() && pin.tab == tabs.active;
+    let is_selected = tabs.is_selected(&item) && tabs.dragged.is_none();
+    let inner = |el: El| el.absolute(5., 5.).size(layout::PIN - 10., layout::PIN - 10.).radius(13.);
+    let dot = if pin.tab.is_some() { 1. } else { 0. };
+
+    let circle = glass(place(el(), rect), layout::PIN / 2.)
+        .key(key(&item))
+        .help(title_of(&pin.title))
+        .child(inner(el()).fill(ink(if is_selected { 0x38 } else { 0 })))
+        .child(inner(el()).border(1.5, ink(if is_active { 0x80 } else { 0 })))
+        .child(
+            favicon(pin.favicon.as_ref(), &pin.url.0, pin.loading)
+                .absolute(10., 10.)
+                .children(peek_badge(tabs, pin.tab)),
+        )
+        .child(el().absolute(16.25, 27.25).size(3.5, 3.5).radius(1.75).fill(ink(0xbf)).opacity(dot))
+        .frame_motion(match lifted {
+            Some(_) => Anim::INSTANT,
+            None if tabs.dragged.is_some() => PIN_MOVE.into(),
+            None => LAYOUT.into(),
+        })
+        .paint_order(lifted.is_some().into());
+    let called = joined(&[title_of(&pin.title), "Pinned"]);
+    let circle = option(circle, called, selected(tabs, &item));
+    let circle = if tabs.settled {
+        circle.transition(pop())
+    } else {
+        wave(circle, layout, layout.delay(slot), (0., -TRAVEL))
+    };
+    let (hovered, clicked, dragged, id) =
+        (item.clone(), item.clone(), item.clone(), pin.id.clone());
+    circle
+        .on_pointer_move_local(move |ui: &mut Ui, at, tx| {
+            moved(ui.tabs.hover(&hovered, (at.window_x, at.window_y)), tx);
+        })
+        .hover_delays(PIN_DWELL, PIN_LEAVE)
+        .on_hover_change(move |ui: &mut Ui, on, _| ui.tabs.rest_on_pin(&id, on))
+        .on_drag(move |ui: &mut Ui, drag: &mut Drag, _: &mut Tx| ui.tabs.drag(&dragged, drag))
+        .on_secondary_press(move |ui: &mut Ui, at, _| {
+            ui.menu.show((at.x, at.y), ui.tabs.menu(&clicked));
+        })
+}
+
+/// Buds off its pin into the pocket at the pin's top right.
+fn bead(tabs: &Tabs, layout: &Layout) -> Option<El> {
+    let id = tabs.bead.clone()?;
+    let index = tabs.pins.iter().position(|pin| pin.id == id)?;
+    let (pin, rect) = (&tabs.pins[index], layout.pins[index]);
+    let reach = (layout::PIN - layout::BEAD) / 2.;
+    let (icon, label) =
+        if pin.at_pinned_url { (&CLOSE, "Close Tab") } else { (&BACK, "Back to Pinned Page") };
+    let (hovered, item) = (id.clone(), Item::Pin(id.clone()));
+    let spot = Rect {
+        x: rect.x + reach + layout::BEAD_OFFSET,
+        y: rect.y + reach - layout::BEAD_OFFSET,
+        w: layout::BEAD,
+        h: layout::BEAD,
+    };
+    let bud = Transition::offset(-layout::BEAD_OFFSET, layout::BEAD_OFFSET)
+        .combined(pop())
+        .springs(SpringPair::new(Spring::new(0.5, 0.35), Spring::new(0.3, 0.)));
+    Some(
+        glass(place(row(), spot), layout::BEAD / 2.)
+            .key(bead_key(&id))
+            .center()
+            .paint_order(1)
+            .label(label)
+            .help(label)
+            .hover_fill(rgba(0x55555ca6))
+            .transition(bud)
+            .on_pointer_move_local(move |ui: &mut Ui, at, tx| {
+                moved(ui.tabs.hover(&item, (at.window_x, at.window_y)), tx);
+            })
+            .hover_delays(Duration::ZERO, PIN_LEAVE)
+            .on_hover_change(move |ui: &mut Ui, on, _| ui.tabs.rest_on_bead(&hovered, on))
+            .on_press(move |ui: &mut Ui| ui.tabs.press_bead(&id))
+            .child(rune::icon(icon, 9.).color(rgba(ACCENT_TEXT))),
+    )
+}

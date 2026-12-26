@@ -10,19 +10,27 @@
 #include "components/download/content/public/all_download_item_notifier.h"
 #include "ui/gfx/native_ui_types.h"
 
-@class FiberDownloadsWaitActionsBridge;
-@protocol FiberDownloadsWait;
 class Profile;
 
 namespace fiber {
 
+struct DownloadState;
+
 // A quit, or a window's close, waiting for downloads to finish, listed in a
-// prompt by FiberDownloadsWaitFactory. Owns itself until it's done.
+// prompt. Owns itself until it's done.
 class DownloadsWait : public download::AllDownloadItemNotifier::Observer {
  public:
   enum class Reason {
     kQuit,
     kCloseWindow,
+  };
+
+  // The prompt. It has the user cancel and resume downloads, stop waiting, and
+  // go ahead without them.
+  class UI {
+   public:
+    virtual ~UI() = default;
+    virtual void SetDownloads(const std::vector<DownloadState>& downloads) = 0;
   };
 
   // Waits for the downloads in `profiles` that would block shutdown. Runs
@@ -37,8 +45,9 @@ class DownloadsWait : public download::AllDownloadItemNotifier::Observer {
   DownloadsWait(const DownloadsWait&) = delete;
   DownloadsWait& operator=(const DownloadsWait&) = delete;
 
-  // Called by the UI's actions.
+  // Called by the UI.
   void CancelDownload(const std::string& guid);
+  void PauseDownload(const std::string& guid);
   void ResumeDownload(const std::string& guid);
   void ProceedNow();
   void StopWaiting();
@@ -61,6 +70,11 @@ class DownloadsWait : public download::AllDownloadItemNotifier::Observer {
                 base::OnceCallback<void(bool)> done);
   ~DownloadsWait() override;
 
+  // Implemented for each platform.
+  static std::unique_ptr<UI> CreateUI(Reason reason,
+                                      gfx::NativeWindow window,
+                                      DownloadsWait* wait);
+
   // The downloads still being waited for, in the order they started.
   std::vector<download::DownloadItem*> BlockingDownloads() const;
   download::DownloadItem* FindDownload(const std::string& guid) const;
@@ -74,8 +88,7 @@ class DownloadsWait : public download::AllDownloadItemNotifier::Observer {
 
   std::vector<std::unique_ptr<download::AllDownloadItemNotifier>> notifiers_;
   base::OnceCallback<void(bool)> done_;
-  FiberDownloadsWaitActionsBridge* __strong actions_;
-  id<FiberDownloadsWait> __strong ui_;
+  std::unique_ptr<UI> ui_;
   bool update_scheduled_ = false;
   base::WeakPtrFactory<DownloadsWait> weak_factory_{this};
 };

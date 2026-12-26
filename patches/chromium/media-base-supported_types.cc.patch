@@ -1,0 +1,56 @@
+diff --git a/media/base/supported_types.cc b/media/base/supported_types.cc
+index c68f663fb6..4d9e80b7dd 100644
+--- a/media/base/supported_types.cc
++++ b/media/base/supported_types.cc
+@@ -18,6 +18,10 @@
+ #include "media/mojo/buildflags.h"
+ #include "ui/gfx/hdr_metadata.h"
+ 
++#if BUILDFLAG(IS_LINUX)
++#include "fiber/media/system_ffmpeg/system_ffmpeg.h"
++#endif
++
+ #if BUILDFLAG(ENABLE_LIBVPX)
+ // TODO(dalecurtis): This technically should not be allowed in media/base. See
+ // TODO below about moving outside of base.
+@@ -234,7 +238,13 @@ bool IsDecoderHevcProfileSupported(const VideoType& type) {
+     return false;
+   }
+ 
+-#if BUILDFLAG(ENABLE_PLATFORM_HEVC)
++#if BUILDFLAG(IS_LINUX)
++  // Fiber: if the system has an ffmpeg that does.
++  return (type.profile == HEVCPROFILE_MAIN ||
++          type.profile == HEVCPROFILE_MAIN10 ||
++          type.profile == HEVCPROFILE_MAIN_STILL_PICTURE) &&
++         fiber::SystemFfmpegDecodes(fiber::SystemCodec::kHevc);
++#elif BUILDFLAG(ENABLE_PLATFORM_HEVC)
+ #if BUILDFLAG(PLATFORM_HAS_OPTIONAL_HEVC_DECODE_SUPPORT)
+ #if BUILDFLAG(IS_CHROMEOS)
+   if (!base::FeatureList::IsEnabled(kPlatformHEVCDecoderSupport)) {
+@@ -322,7 +332,12 @@ bool IsDecoderAV2Supported(const VideoType& type) {
+ 
+ bool IsDecoderAACSupported(const AudioType& type) {
+   if (type.profile != AudioCodecProfile::kXHE_AAC) {
++#if BUILDFLAG(IS_LINUX)
++    // Fiber: if the system has an ffmpeg that does.
++    return fiber::SystemFfmpegDecodes(fiber::SystemCodec::kAac);
++#else
+     return true;
++#endif
+   }
+ #if BUILDFLAG(ENABLE_MOJO_AUDIO_DECODER) && \
+     (BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN))
+@@ -474,7 +489,12 @@ bool IsDefaultDecoderSupportedVideoType(const VideoType& type) {
+     case VideoCodec::kTheora:
+       return IsDecoderBuiltInVideoCodec(type.codec);
+     case VideoCodec::kH264:
++#if BUILDFLAG(IS_LINUX)
++      // Fiber: if the system has an ffmpeg that does.
++      return fiber::SystemFfmpegDecodes(fiber::SystemCodec::kH264);
++#else
+       return true;
++#endif
+     case VideoCodec::kVP8:
+       return IsDecoderBuiltInVideoCodec(type.codec)
+                  ? true

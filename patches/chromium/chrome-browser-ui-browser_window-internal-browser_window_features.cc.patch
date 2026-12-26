@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/browser_window/internal/browser_window_features.cc b/chrome/browser/ui/browser_window/internal/browser_window_features.cc
-index b6230cf12d..fbb1215799 100644
+index b6230cf12d..c42c124c05 100644
 --- a/chrome/browser/ui/browser_window/internal/browser_window_features.cc
 +++ b/chrome/browser/ui/browser_window/internal/browser_window_features.cc
 @@ -212,6 +212,7 @@
@@ -14,7 +14,7 @@ index b6230cf12d..fbb1215799 100644
              browser->GetTabStripModel(), webui_browser_window->widget(),
              webui_browser_window);
    }
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: its windows' context.
 +  if (!exclusive_access_context_) {
 +    exclusive_access_context_ = fiber::CreateExclusiveAccessContext(browser);

@@ -1,8 +1,6 @@
 #ifndef FIBER_BROWSER_PINS_PINNED_TABS_H_
 #define FIBER_BROWSER_PINS_PINNED_TABS_H_
 
-#import <Foundation/Foundation.h>
-
 #include <string>
 #include <string_view>
 #include <vector>
@@ -14,13 +12,32 @@
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "components/tabs/public/tab_interface.h"
 #include "fiber/browser/pins/pin_store.h"
-
-@class FiberPinState;
-@class FiberShelfState;
+#include "ui/gfx/image/image.h"
+#include "url/gurl.h"
 
 class BrowserWindowInterface;
 
 namespace fiber {
+
+// What a window shows of a pin or a shelf's page.
+struct PinState {
+  std::string id;
+  std::u16string title;
+  std::u16string url;
+  gfx::Image favicon;
+  // The page the icon is of.
+  GURL favicon_page;
+  // Its tab here, if it's open.
+  tabs::TabHandle tab;
+  bool loading = false;
+  bool at_pinned_url = false;
+};
+
+struct ShelfState {
+  std::string id;
+  std::u16string name;
+  std::vector<PinState> pages;
+};
 
 // Keeps a window's pinned tabs in step with its profile's pins and shelves'
 // pages: one tab per page, in the store's order. A tab Chrome pins (the Tab
@@ -38,9 +55,9 @@ class PinnedTabs : public PinStore::Observer, public TabStripModelObserver {
   ~PinnedTabs() override;
 
   // What the window shows of the pins, in order.
-  NSArray<FiberPinState*>* GetPinStates() const;
+  std::vector<PinState> GetPinStates() const;
   // What it shows of the shelves and their pages, in order.
-  NSArray<FiberShelfState*>* GetShelfStates() const;
+  std::vector<ShelfState> GetShelfStates() const;
 
   // The pin or shelf page whose page `url` is, fragments aside, if any.
   const Pin* PinForURL(const GURL& url) const;
@@ -88,7 +105,7 @@ class PinnedTabs : public PinStore::Observer, public TabStripModelObserver {
 
  private:
   TabStripModel* model() const;
-  FiberPinState* PinState(const Pin& pin) const;
+  PinState StateOf(const Pin& pin) const;
   // The pin's tab here, if it's open.
   tabs::TabInterface* TabForPin(std::string_view pin_id) const;
   // Makes the pinned tab a new pin's page.

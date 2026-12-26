@@ -1,12 +1,12 @@
 diff --git a/content/renderer/BUILD.gn b/content/renderer/BUILD.gn
-index 59cebec9f9..4e411705b5 100644
+index 59cebec9f9..00e46821ca 100644
 --- a/content/renderer/BUILD.gn
 +++ b/content/renderer/BUILD.gn
 @@ -347,6 +347,11 @@ target(link_target_type, "renderer") {
      deps += [ "//components/services/font/public/cpp" ]
    }
  
-+  if (is_mac) {
++  if (is_mac || is_linux) {
 +    # Fiber: Web Audio's AAC decoding (see media/audio_decoder.cc).
 +    deps += [ "//fiber/media:web_audio" ]
 +  }

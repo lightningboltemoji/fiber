@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/autofill/chrome_autofill_client.cc b/chrome/browser/ui/autofill/chrome_autofill_client.cc
-index 94e1bfb832..311ade529a 100644
+index 94e1bfb832..bebfd5b1b3 100644
 --- a/chrome/browser/ui/autofill/chrome_autofill_client.cc
 +++ b/chrome/browser/ui/autofill/chrome_autofill_client.cc
 @@ -197,6 +197,8 @@
@@ -15,7 +15,7 @@ index 94e1bfb832..311ade529a 100644
            : SaveUpdateAddressProfilePromptMode::kSaveNewProfile,
        std::move(callback));
  #else
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: Fiber windows can't host views bubbles; see fiber::Ignore*Prompt.
 +  if (fiber::IsInFiberWindow(web_contents())) {
 +    fiber::IgnoreSaveAddressPrompt(std::move(callback));

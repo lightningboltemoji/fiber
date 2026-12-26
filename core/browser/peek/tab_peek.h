@@ -75,9 +75,8 @@ void SavePeekData(content::WebContents* contents);
 // hooks/tab_extra_data.h).
 void AddPeekExtraData(content::WebContents* contents,
                       std::map<std::string, std::string>& extra_data);
-void RestorePeekExtraData(
-    content::WebContents* contents,
-    const std::map<std::string, std::string>& extra_data);
+void RestorePeekExtraData(content::WebContents* contents,
+                          const std::map<std::string, std::string>& extra_data);
 
 }  // namespace fiber
 

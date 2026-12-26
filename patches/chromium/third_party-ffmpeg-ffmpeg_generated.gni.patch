@@ -1,5 +1,5 @@
 diff --git a/third_party/ffmpeg/ffmpeg_generated.gni b/third_party/ffmpeg/ffmpeg_generated.gni
-index 108f25e..0c6fb98 100644
+index 108f25e..d9bffb3 100644
 --- a/third_party/ffmpeg/ffmpeg_generated.gni
 +++ b/third_party/ffmpeg/ffmpeg_generated.gni
 @@ -612,3 +612,17 @@ if ((is_android && (current_cpu == "arm64" || current_cpu == "arm64e")) ||
@@ -7,10 +7,10 @@ index 108f25e..0c6fb98 100644
    ffmpeg_c_sources += [ "compat/strtod.c" ]
  }
 +
-+# Fiber: for Chromium's branding on macOS, the ADTS demuxer and AAC parser that
-+# Chrome's has, but not its AAC decoder: macOS decodes AAC. See
-+# chromium/config/Chromium/mac/.
-+if (is_mac && ffmpeg_branding == "Chromium") {
++# Fiber: for Chromium's branding, the ADTS demuxer and AAC parser that Chrome's
++# has, but not its AAC decoder: the system decodes AAC. See
++# chromium/config/Chromium/{linux,mac}/.
++if ((is_mac || is_linux) && ffmpeg_branding == "Chromium") {
 +  ffmpeg_c_sources += [
 +    "libavcodec/aac_ac3_parser.c",
 +    "libavcodec/aac_parser.c",

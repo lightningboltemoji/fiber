@@ -18,6 +18,9 @@ the browser.
 - **Commands** are New Tab, Print… and Key Passthrough (`FiberCommand`,
   which `browser/` maps to Chrome's command IDs, but for Key Passthrough,
   which is Fiber's own).
+  On Linux, which has no menu bar, there are also those that the Mac has there:
+  windows, Save Page, History, Downloads, Bookmarks, Extensions, Delete Browsing
+  Data, Switch Profile and Settings (`Command` in `palette/mod.rs`).
 - **Windows to bring back**, as they type: the windows the user closed
   (Chrome's recently closed) and earlier sessions (see
   [Sessions](IMPLEMENTATION.md#sessions)), each listed once. By the page of
@@ -26,7 +29,7 @@ the browser.
   by its pages, for words like "closed window" and "previous session".
   Return reopens a closed window on that page, or a session's windows.
 - **Opening it**: View > Command Palette (Command-P), which the window
-  handles (`FiberWindowMenuActions`). Pages never see Command-P, unless their
+  handles (`window/fiber_window_mac.mm`). Pages never see Command-P, unless their
   tab has key passthrough (see [IMPLEMENTATION.md](IMPLEMENTATION.md#keyboard-shortcuts)).
   Chrome's Search Tabs command opens the palette too.
 - **Print** moves to Option-Command-P and goes straight to macOS's print
@@ -37,20 +40,18 @@ the browser.
 
 | | Where | Does |
 |---|---|---|
-| `browser/` | `palette/tab_index_source.mm` | One per profile, made with its first window: sends the tabs of all its windows to the index, coalesced, and keeps a `PageText` for each. Sends the windows it can bring back too, and brings them back. |
+| `browser/` | `palette/tab_index_source.cc` | One per profile, made with its first window: sends the tabs of all its windows to the index, coalesced, and keeps a `PageText` for each. Sends the windows it can bring back too, and brings them back. |
 | | `palette/page_text.cc` | Reads a tab's page text (`content_extraction::GetInnerText`): a second after it loads, two after it changes its URL itself, when the user leaves the tab, and when the palette opens on it. Finds a match in the page with Chrome's find in page, then stops, keeping the selection. |
-| bridge | `FiberTabIndex.h`, `FiberRestorable.h`, `FiberWindow.h` | The index the profile's windows share, and what it can bring back; the window's palette actions. |
-| `ui/` | `TabIndex.swift` | The index: the tabs, their text in a `PageTextIndex`, and the windows it can bring back. |
-| | `PaletteSearch.swift`, `TextMatching.swift` | Matching names, and ranking. |
-| | `PageTextIndex.swift` | Pages' text: passages, an index by word, BM25, snippets. |
-| | `CommandPalette.swift`, `PaletteResultList.swift` | The palette and its rows. |
-| | `PaletteView.swift` | The glass panel, field and footer, shared with the omnibar. |
+| `frontend/src/` | `palette/index.rs` | The index the profile's windows share: the tabs, their text, and the windows it can bring back. |
+| | `palette/search.rs`, `palette/matching.rs` | Matching names, and ranking. |
+| | `palette/pages.rs` | Pages' text: passages, an index by word, BM25, snippets. |
+| | `palette/mod.rs`, `palette/view.rs` | The palette and its rows. |
+| | `panel.rs` | The glass panel, field and footer, shared with the omnibar. |
 
 Page text is untrusted, and Chromium's rule is not to parse it in the
 browser process in an unsafe language. So `browser/` only cuts it to 64 KiB
-and passes it on; Swift, which is memory safe, does everything else. That
-also means all of the ranking runs in the harness and in tests, without
-Chromium.
+and passes it on; Rust, which is memory safe, does everything else. That
+also means all of the ranking runs in tests, without Chromium.
 
 Page text lives in memory only. It's dropped when the tab navigates away from
 the page (until the next page is read) or closes. A tab restored from a
@@ -140,17 +141,15 @@ Results are sorted by tier, then score:
 Tiers keep the scores apart: fuzzy name scores and BM25 scores mean
 different things, and never have to be weighed against each other. They
 also keep the list steady as the user types. Names are ranked on the main
-thread at once; page text is searched on a queue of its own and its results
+thread at once; page text is searched on a thread of its own and its results
 arrive after, always below, so nothing above them moves.
 
 ## Tuning
 
-`PaletteSearchTests` in `core/ui/Tests` has queries and what should come
-first for them, against a realistic set of tabs; add one whenever a query
-ranks wrong. `swift test --package-path core/ui` runs them.
-`make harness` runs the palette against made-up sites with page text
-(`FiberUIHarness/MockPages.swift`): `--tabs 20` opens them all, and
-`--palette QUERY` opens the palette with a query typed.
+The tests in `palette/search.rs` have queries and what should come first for
+them, against a realistic set of tabs; add one whenever a query ranks wrong.
+`cargo test` in `core/frontend` runs them. `make frontend-preview` opens the
+palette against made-up pages.
 
 ## Not yet
 

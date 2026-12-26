@@ -1,20 +1,23 @@
 diff --git a/chrome/browser/ui/startup/startup_browser_creator.cc b/chrome/browser/ui/startup/startup_browser_creator.cc
-index e9687f7f8b..9530d639a7 100644
+index e9687f7f8b..d02089c51d 100644
 --- a/chrome/browser/ui/startup/startup_browser_creator.cc
 +++ b/chrome/browser/ui/startup/startup_browser_creator.cc
-@@ -131,6 +131,7 @@
- 
- #if BUILDFLAG(IS_MAC)
+@@ -133,6 +133,10 @@
  #include "chrome/browser/web_applications/os_integration/mac/app_shim_registry.h"
-+#include "fiber/browser/hooks/crash_restore.h"
  #endif
  
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++#include "fiber/browser/hooks/crash_restore.h"
++#endif
++
  #if BUILDFLAG(IS_WIN)
-@@ -1769,6 +1770,12 @@ bool StartupBrowserCreator::ActivatedProfile() {
+ #include "base/strings/string_util.h"
+ #include "base/strings/utf_string_conversions.h"
+@@ -1769,6 +1773,12 @@ bool StartupBrowserCreator::ActivatedProfile() {
  }
  
  bool HasPendingUncleanExit(Profile* profile) {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: a crash Fiber restores from, as from a quit, isn't pending.
 +  if (fiber::RestoresAfterCrash(profile)) {
 +    return false;

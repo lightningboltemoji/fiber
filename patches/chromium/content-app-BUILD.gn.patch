@@ -1,0 +1,15 @@
+diff --git a/content/app/BUILD.gn b/content/app/BUILD.gn
+index 822b769d8c..71d5f85403 100644
+--- a/content/app/BUILD.gn
++++ b/content/app/BUILD.gn
+@@ -84,6 +84,10 @@ source_set("content_main_runner_app") {
+   if (build_tflite_with_xnnpack) {
+     deps += [ "//third_party/cpuinfo" ]
+   }
++  if (is_linux) {
++    # Fiber: loads the system's ffmpeg before the sandbox.
++    deps += [ "//fiber/media:system_ffmpeg" ]
++  }
+ }
+ 
+ source_set("app") {

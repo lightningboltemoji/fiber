@@ -6,6 +6,7 @@ import argparse, http.server, json, os, re, shutil, signal, subprocess, sys, tem
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.normpath(os.path.join(HERE, '..', '..', 'chromium', 'src'))
+MAC = sys.platform == 'darwin'
 TYPES = {'.m3u8': 'application/vnd.apple.mpegurl', '.ts': 'video/mp2t',
          '.aac': 'audio/aac', '.m4a': 'audio/mp4', '.mp4': 'video/mp4',
          '.264': 'application/octet-stream', '.265': 'application/octet-stream',
@@ -76,7 +77,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('page')
     ap.add_argument('--timeout', type=float, default=120)
-    ap.add_argument('--out', default='Default')
+    ap.add_argument('--out', default='Default' if MAC else 'Release')
     ap.add_argument('--keep-profile', action='store_true')
     ap.add_argument('--log', default=os.path.join(HERE, 'fiber.log'))
     ap.add_argument('flags', nargs='*')
@@ -87,12 +88,16 @@ def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
     profile = os.path.join(HERE, 'profile') if args.keep_profile else tempfile.mkdtemp(prefix='fiber-profile-')
-    binary = os.path.join(SRC, 'out', args.out, 'Fiber.app', 'Contents', 'MacOS', 'Fiber')
+    out = os.path.join(SRC, 'out', args.out)
+    if MAC:
+        browser = [os.path.join(out, 'Fiber.app', 'Contents', 'MacOS', 'Fiber'), '--use-mock-keychain']
+    else:
+        browser = [os.path.join(out, 'chrome'), '--ozone-platform=headless', '--password-store=basic']
     url = f'http://127.0.0.1:{port}/{args.page}'
     # A window opened from a shell can stay behind others, and a covered
     # window's page is hidden: its media elements don't play and WebRTC sends nothing.
-    cmd = [binary, f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check',
-           '--use-mock-keychain', '--autoplay-policy=no-user-gesture-required',
+    cmd = [*browser, f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check',
+           '--autoplay-policy=no-user-gesture-required',
            '--disable-backgrounding-occluded-windows',
            '--enable-logging=stderr', *args.flags, url]
     log = open(args.log, 'w')

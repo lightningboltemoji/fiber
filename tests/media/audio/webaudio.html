@@ -9,6 +9,8 @@ function log(s) { logEl.textContent += s + '\n'; fetch('/log', {method: 'POST', 
 const params = new URLSearchParams(location.search);
 const only = params.get('only');
 const refs = await (await fetch('refs.json')).json();
+// There, ffmpeg decodes AAC, and differs from Apple's decoder as noted.
+const linux = navigator.platform.startsWith('Linux');
 
 async function decode(file, rate = 44100) {
   const data = await (await fetch(file)).arrayBuffer();
@@ -26,12 +28,16 @@ async function decode(file, rate = 44100) {
 // best alignment within a few thousand frames, which should be 0).
 async function compare(name, file = `${name}.m4a`) {
   const ref = refs[name];
+  // ffmpeg's noise isn't Apple's, in what ffmpeg encodes with it.
+  const tolerance = linux && name.startsWith('ff_') ? 2e-3 : 1e-4;
   const r = await decode(file, ref.rate);
   if (r.error) return {error: r.error};
   const b = r.buffer;
   const refData = new Float32Array(await (await fetch(`ref_${name}.f32`)).arrayBuffer());
   const out = {channels: b.numberOfChannels, rate: b.sampleRate, frames: b.length, refFrames: ref.frames, refChannels: ref.channels, ms: r.ms};
-  if (b.numberOfChannels != ref.channels) return {...out, ok: false};
+  // ffmpeg decodes mono HE-AAC as two channels, the same.
+  const mono = linux && name == 'he1' && b.numberOfChannels == 2;
+  if (b.numberOfChannels != ref.channels && !mono) return {...out, ok: false};
   // Alignment on channel 0, over a window in the middle.
   const c0 = b.getChannelData(0);
   const mid = Math.floor(Math.min(b.length, ref.frames) / 2), win = 4096;
@@ -54,7 +60,7 @@ async function compare(name, file = `${name}.m4a`) {
     }
   }
   return {...out, offset: best, maxErr: +maxErr.toExponential(2),
-          ok: best == 0 && maxErr < 1e-4 && Math.abs(b.length - ref.frames) <= 1};
+          ok: best == 0 && maxErr < tolerance && Math.abs(b.length - ref.frames) <= 1};
 }
 
 // A decode that should just work: channels, about 3 s, and a tone in it.
@@ -308,7 +314,9 @@ async function webcodecsSeek(name, codec, fpp, priming, from, warmup = 2, tolera
     for (let i = p * fpp; i < Math.min(out.length, (p + 1) * fpp); i++) { const r = from * fpp + i - priming; if (r >= 0 && r < ref.frames) m = Math.max(m, Math.abs(out[i] - refData[r * ref.channels])); }
     perPacket.push(+m.toExponential(1));
   }
-  return {frames: out.length, firstTs, maxErr: +maxErr.toExponential(2), ok: maxErr < tolerance && out.length >= (idx.samples.length - from) * fpp};
+  // ffmpeg keeps the last 962 frames that SBR holds back.
+  const kept = linux && fpp == 2048 ? 962 : 0;
+  return {frames: out.length, firstTs, maxErr: +maxErr.toExponential(2), ok: maxErr < tolerance && out.length >= (idx.samples.length - from) * fpp - kept};
 }
 tests.webcodecs_seek_he_aac = () => webcodecsSeek("he2", "mp4a.40.5", 2048, 4224, 30, 2, 1e-3);
 tests.webcodecs_seek_aac_lc = () => webcodecsSeek('lc2', 'mp4a.40.2', 1024, 2112, 60);

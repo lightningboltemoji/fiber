@@ -1,12 +1,12 @@
 diff --git a/components/sessions/core/tab_restore_service_helper.h b/components/sessions/core/tab_restore_service_helper.h
-index d33d368c54..388bac9265 100644
+index d33d368c54..339c459d8b 100644
 --- a/components/sessions/core/tab_restore_service_helper.h
 +++ b/components/sessions/core/tab_restore_service_helper.h
 @@ -72,7 +72,12 @@ class SESSIONS_EXPORT TabRestoreServiceHelper
    };
  
    // Max number of entries we'll keep around.
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: more, so closed windows last (fiber/browser/sessions).
 +  static const int kMaxEntries = 100;
 +#else

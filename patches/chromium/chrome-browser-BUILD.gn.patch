@@ -1,14 +1,16 @@
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index b2a20a729e..37aff74181 100644
+index b2a20a729e..7b74bf750a 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -4085,6 +4085,9 @@ source_set("browser") {
-       "Carbon.framework",
-       "Quartz.framework",
-     ]
-+
-+    # Fiber: Fiber's integration (see browser_window_factory.cc).
-+    deps += [ "//fiber/browser" ]
+@@ -4088,6 +4088,11 @@ source_set("browser") {
    } else {
      public_deps += [ "//chrome/browser/privacy:traffic_annotation_proto" ]
    }
++
++  # Fiber: Fiber's integration (see browser_window_factory.cc).
++  if (is_mac || is_linux) {
++    deps += [ "//fiber/browser" ]
++  }
+   if (enable_extensions_core) {
+     if (enable_guest_view) {
+       deps += [

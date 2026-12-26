@@ -1,5 +1,5 @@
 diff --git a/third_party/devtools-frontend/src/front_end/panels/emulation/DeviceModeView.ts b/third_party/devtools-frontend/src/front_end/panels/emulation/DeviceModeView.ts
-index ff89ab70..bfb7dbf9 100644
+index ff89ab70..b2689587 100644
 --- a/third_party/devtools-frontend/src/front_end/panels/emulation/DeviceModeView.ts
 +++ b/third_party/devtools-frontend/src/front_end/panels/emulation/DeviceModeView.ts
 @@ -310,7 +310,10 @@ export class DeviceModeView extends UI.Widget.VBox {
@@ -9,7 +9,7 @@ index ff89ab70..bfb7dbf9 100644
 -    this.setMinimumSize(150, 150);
 +    // Fiber: the page is never smaller than Fiber's smallest window, since the
 +    // window's controls lay out over it as if it were the window
-+    // (BrowserWindowController.minWindowSize in //fiber/ui).
++    // (kMinSize in fiber_window_mac.mm).
 +    this.setMinimumSize(480, 320);
  
      this.model = EmulationModel.DeviceModeModel.DeviceModeModel.instance();

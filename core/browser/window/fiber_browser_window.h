@@ -1,8 +1,6 @@
 #ifndef FIBER_BROWSER_WINDOW_FIBER_BROWSER_WINDOW_H_
 #define FIBER_BROWSER_WINDOW_FIBER_BROWSER_WINDOW_H_
 
-#include <CoreGraphics/CoreGraphics.h>
-
 #include <memory>
 #include <optional>
 #include <string>
@@ -18,6 +16,9 @@
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "fiber/browser/dialogs/prompt_ui.h"
+#include "fiber/browser/extensions/extension_window_ui.h"
+#include "fiber/browser/profiles/profile_switcher_ui.h"
 #include "fiber/browser/split/tab_split.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/base/window_open_disposition.h"
@@ -25,29 +26,20 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/native_ui_types.h"
 
-@class FiberBrowserWindowActions;
-@class NSEvent;
-@class NSImage;
-@class NSView;
-@class NSWindow;
-@protocol FiberExtensionWindow;
-@protocol FiberExtensionWindowActions;
-@protocol FiberWindow;
+class SkBitmap;
 
 namespace fiber {
 
 class DownloadsWait;
-class FiberDownloads;
-class FiberExtensionsToolbar;
-class HistorySwipeNavigation;
-class FiberLocationBar;
 class FiberStatusBubble;
 class PinnedTabs;
-class TabIndexSource;
+struct PromptContent;
+class WindowUI;
 
-// Chrome's BrowserWindow for Fiber's native windows (//fiber/ui, created
-// through FiberWindowFactory), in place of Chrome's views-based BrowserView.
-// Owned by the Browser, which deletes it via DeleteBrowserWindow() once closed.
+// Chrome's BrowserWindow for Fiber's windows, in place of Chrome's views-based
+// BrowserView. It decides what the window does, and its WindowUI is the native
+// window. Owned by the Browser, which deletes it via DeleteBrowserWindow() once
+// closed.
 class FiberBrowserWindow : public BrowserWindow,
                            public ExclusiveAccessContext,
                            public ui::AcceleratorProvider,
@@ -71,16 +63,22 @@ class FiberBrowserWindow : public BrowserWindow,
     return weak_factory_.GetWeakPtr();
   }
 
-  // Shows a window an extension opened, as a bubble over this one's page.
-  id<FiberExtensionWindow> AddExtensionWindow(
-      id<FiberExtensionWindowActions> actions);
-  // Whether `view` is in the active tab's page, not an extension window's.
-  bool IsInActivePage(NSView* view) const;
+  WindowUI* ui() const { return ui_.get(); }
+  content::WebContents* GetActiveWebContents() const;
 
   // Makes `web_contents` the active tab, if it's one of this window's.
   void ActivateTab(content::WebContents* web_contents);
+  // See WindowUI::ShowPrompt().
+  std::unique_ptr<PromptUI> ShowPrompt(const PromptContent& content,
+                                       std::optional<int32_t> tab_id,
+                                       PromptUI::EndedCallback ended);
+  std::unique_ptr<ProfileSwitcherUI> ShowProfileSwitcher(
+      const ProfileSwitcherContent& content,
+      ProfileSwitcherUI::Delegate* delegate);
+  std::unique_ptr<ExtensionWindowUI> AddExtensionWindow(
+      ExtensionWindowUI::Delegate* delegate);
 
-  // Called by FiberBrowserWindowActions for what the user does in the window.
+  // Called by the UI for what the user does in the window.
   void ExecuteCommand(int command, WindowOpenDisposition disposition);
   bool IsCommandEnabled(int command) const;
   bool IsActiveTabPinned() const;
@@ -90,12 +88,9 @@ class FiberBrowserWindow : public BrowserWindow,
   // Selects the tab, in whichever of the profile's windows has it, and brings
   // that window forward.
   void SelectTab(int32_t tab_id);
-  // Selects the tab, and finds `text` in its page.
-  void RevealText(int32_t tab_id, const std::u16string& text);
-  // Brings back a closed window or a previous session the command palette
-  // lists (see TabIndexSource).
-  void Restore(const std::string& restorable_id,
-               std::optional<size_t> page_index);
+  // Selects the tab, for the UI to find text in its page, which it returns:
+  // null if the tab is gone.
+  content::WebContents* SelectTabToReveal(int32_t tab_id);
   // Closes one of this window's tabs as the user would, so its page can ask
   // first and it can be reopened (see WillCloseTabs()). A peek's lower tab
   // closes with its peek.
@@ -117,21 +112,13 @@ class FiberBrowserWindow : public BrowserWindow,
   void SetSplitRatio(double ratio);
   // The window's pins and their tabs; null if its profile has none.
   PinnedTabs* pinned_tabs() const { return pinned_tabs_.get(); }
-  void OnCommandPaletteOpened();
-  // Runs `event`'s main menu item ahead of the page with focus if it's a
-  // shortcut pages don't get (see FiberWindowActions). Returns whether it ran.
-  bool PerformReservedKeyEquivalent(NSEvent* event);
   // The active tab's key passthrough (see key_passthrough.h).
   bool CanStartKeyPassthrough() const;
   void SetKeyPassthrough(bool on);
-  // A small image of the active tab's page, for the UI's dimming over it.
-  void CapturePageThumbnail(void (^completion)(CGImageRef thumbnail));
-  void OnWindowCloseRequested();
   void OnWindowActivationChanged(bool active);
+  // An extension's window over this one has the keyboard, or no longer does.
+  void OnExtensionWindowActivationChanged(bool active);
   void OnWindowFullscreenChanged();
-  // Saves where the window is to its session, as Chrome's windows do, and for
-  // the next startup's window.
-  void OnWindowFrameChanged();
 
   // Sends the UI what it shows of the active tab's page (the toolbar, the
   // window title, a sad tab).
@@ -141,13 +128,6 @@ class FiberBrowserWindow : public BrowserWindow,
   void UpdateDevTools();
   // The button or help link of the active tab's sad tab was pressed.
   void PerformSadTabAction(SadTab::Action action);
-
-  // Swiping between the active tab's pages, for FiberHistorySwiper. Each
-  // mirrors a FiberWindow history swipe method (see FiberWindow.h).
-  void BeginHistorySwipe(bool back);
-  void UpdateHistorySwipe(double progress);
-  void ReleaseHistorySwipe(void (^settled)(BOOL landed));
-  void EndHistorySwipe(bool navigating);
 
   // BrowserWindow:
   gfx::NativeWindow GetNativeWindow() const override;
@@ -302,9 +282,10 @@ class FiberBrowserWindow : public BrowserWindow,
       ui::ColorProviderKey::ForcedColors forced_colors) const override;
 
   // TabStripModelObserver:
-  void OnTabStripModelChanged(TabStripModel* tab_strip_model,
-                              const TabStripModelChange& change,
-                              const TabStripSelectionChange& selection) override;
+  void OnTabStripModelChanged(
+      TabStripModel* tab_strip_model,
+      const TabStripModelChange& change,
+      const TabStripSelectionChange& selection) override;
   void OnTabChangedAt(tabs::TabInterface* tab,
                       TabChangeType change_type) override;
   void OnSplitTabChanged(const SplitTabChange& change) override;
@@ -320,13 +301,9 @@ class FiberBrowserWindow : public BrowserWindow,
   // BrowserWindow:
   void DeleteBrowserWindow() override;
 
- private:
   ~FiberBrowserWindow() override;
 
-  NSWindow* GetNSWindow() const;
-  content::WebContents* GetActiveWebContents() const;
-  // Whether `view` is in the active tab's page or its docked DevTools.
-  bool IsInActiveTab(NSView* view) const;
+ private:
   void UpdateLoadProgress();
   // Sends the UI the tab list, in tab strip order, the split, the peeks, and
   // the pins and shelves.
@@ -354,7 +331,7 @@ class FiberBrowserWindow : public BrowserWindow,
       const input::NativeWebKeyboardEvent& event) const;
   // Its page used an Escape (see fiber/renderer/page_keys.h).
   void PeekDidUseEscape(tabs::TabHandle peek);
-  void DidSnapshotPeek(tabs::TabHandle peek, NSImage* snapshot);
+  void DidSnapshotPeek(tabs::TabHandle peek, const SkBitmap& snapshot);
   void CloseTabNow(tabs::TabInterface* tab);
   // Session restore hides each tab it restores in the background, after the
   // UI may have put its page on screen beside the active one (a split's, a
@@ -372,21 +349,12 @@ class FiberBrowserWindow : public BrowserWindow,
   void KeepTab();
 
   const raw_ptr<BrowserWindowInterface> browser_;
-  FiberBrowserWindowActions* __strong actions_;
-  id<FiberWindow> __strong ui_;
-  std::unique_ptr<FiberLocationBar> location_bar_;
-  std::unique_ptr<FiberStatusBubble> status_bubble_;
-  std::unique_ptr<FiberExtensionsToolbar> extensions_toolbar_;
-  std::unique_ptr<FiberDownloads> downloads_;
-  std::unique_ptr<PinnedTabs> pinned_tabs_;
-  // The profile's, shared with its other windows.
-  raw_ptr<TabIndexSource> tab_index_source_;
-  // Its frame outside fullscreen, which is the one restored.
-  gfx::Rect restored_bounds_;
-  // Set while closing the window waits for its downloads.
+  // Outlives the status bubble, which refers to it.
+  const std::unique_ptr<WindowUI> ui_;
+  // While a close waits for downloads.
   base::WeakPtr<DownloadsWait> downloads_wait_;
-  // After a history swipe lands, until the page it went to shows.
-  std::unique_ptr<HistorySwipeNavigation> history_swipe_navigation_;
+  std::unique_ptr<FiberStatusBubble> status_bubble_;
+  std::unique_ptr<PinnedTabs> pinned_tabs_;
   // The New Tab page opened for the last tab, while that tab's page may still
   // ask the user to stay.
   base::WeakPtr<content::WebContents> last_tab_replacement_;

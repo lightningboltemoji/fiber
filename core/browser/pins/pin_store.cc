@@ -78,7 +78,8 @@ PinStore* PinStore::FromProfile(Profile* profile) {
 }
 
 // static
-void PinStore::RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+void PinStore::RegisterProfilePrefs(
+    user_prefs::PrefRegistrySyncable* registry) {
   registry->RegisterListPref(kPinsPref);
   registry->RegisterListPref(kShelvesPref);
 }

@@ -1,11 +1,13 @@
 # Fiber's entry points: the Chromium checkout and builds (scripts/ does the work), the UI on its
-# own, and the app bundle for /Applications. See .agents/IMPLEMENTATION.md for how it all fits.
+# own, and the app bundle for /Applications. See .agents/IMPLEMENTATION.md for how it all fits, and
+# .agents/LINUX.md for Linux.
 
 APP_NAME := $(shell sed -n 's/^PRODUCT_FULLNAME=//p' core/branding/BRANDING)
 OUT      ?= Release
 SRC      := chromium/src
 
-.PHONY: sync patches build run size ui harness icon app zip dist install uninstall clean print-version \
+.PHONY: sync patches build run size frontend frontend-check frontend-preview test-linux test-mac \
+        icon app zip dist install uninstall clean print-version \
         demo demo-take demo-render demo-studio
 
 # --- Chromium and its builds ---------------------------------------------------------------------
@@ -26,24 +28,40 @@ build:
 run:
 	OUT=$(OUT) scripts/run.sh $(URL)
 
-# What Chrome's layer costs, by source directory, and how much the linker strips (scripts/size.py).
+# What Chrome's layer and the UI cost, by source directory, and how much the linker strips
+# (scripts/size.py).
 # Run it before and after a change and it reports what moved. `make size PATHS=…` adds directories.
 # It relinks under autoninja's Python: /usr/bin/python3 is an xcrun shim that sets LIBRARY_PATH, and
 # the link's -fatal_warnings makes a missing /usr/local/lib an error.
 size:
 	PATH="$(CURDIR)/depot_tools/python-bin:$$PATH" scripts/size.py --out $(OUT) $(PATHS)
 
-# --- The UI on its own ---------------------------------------------------------------------------
-# SwiftPM builds core/ui without Chromium; if it builds here, FiberUI doesn't depend on Chromium.
-ui:
-	swift build --package-path core/ui
+# --- The UI --------------------------------------------------------------------------------------
+# core/frontend, in Rust. `build` includes it; `frontend` alone is enough after changing only that,
+# and the browser loads it when it next starts. `frontend-check` tests the UI without a browser and
+# saves pictures to core/frontend/out, and `frontend-preview` opens it in a window by itself.
+frontend:
+	scripts/build_frontend.sh $(OUT)
 
-harness:
-	swift run --package-path core/ui FiberUIHarness
+frontend-check:
+	cd core/frontend && cargo test --features check && cargo run --features check --bin check
+
+frontend-preview:
+	cd core/frontend && cargo run --features preview --bin preview
+
+# Drives the built browser on Hyprland (tests/linux/fiber.py), or only parts of that: `make
+# test-linux ONLY="prompts find"`.
+test-linux:
+	PYTHONPATH=tests python3 tests/linux/fiber.py $(ONLY)
+
+# Drives the built app in a Tart VM (tests/mac/fiber.py; see .agents/TESTING.md), or only parts of
+# that: `make test-mac VM=<name> ONLY="prompts tabs"`.
+test-mac:
+	OUT=$(OUT) tests/mac/vm.sh "$(VM)" $(ONLY)
 
 # --- The app icon --------------------------------------------------------------------------------
-# Regenerates the icon's sources in core/branding/icon, and core/ui's FiberMark.swift. The build
-# compiles the icon into the app (//fiber/branding:app_icon). uv installs the generator's
+# Regenerates the icon's sources in core/branding/icon, and core/frontend's mark.rs. The
+# build compiles the icon into the app (//fiber/branding:app_icon). uv installs the generator's
 # dependencies from its inline script metadata.
 icon:
 	uv run core/branding/icon/build.py
@@ -86,10 +104,46 @@ BUNDLE_VERSION  = /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString'
 print-version:
 	@echo $(FIBER_VERSION)
 
+DIST := dist
+
+ifeq ($(shell uname),Linux)
+# --- Fiber for Linux -----------------------------------------------------------------------------
+# A folder laid out like /usr/local that runs from anywhere (scripts/package_linux.sh), and where
+# `install` copies it: `make install PREFIX=/usr/local`. OUT=Release-arm64 is for ARM. The installed
+# browser keeps its profile in ~/.config/fiber, separate from the dev profile.
+ARCH      := $(if $(filter %-arm64,$(OUT)),arm64,$(if $(filter aarch64,$(shell uname -m)),arm64,x64))
+VERSION   := $(FIBER_VERSION)c$(subst .0.,.,$(shell cat CHROMIUM_VERSION))$(VERSION_SUFFIX)
+BUNDLE    := $(DIST)/fiber-$(VERSION)-linux-$(ARCH)
+PREFIX    ?= $(HOME)/.local
+INSTALLED := $(PREFIX)/lib/fiber
+
+app:
+	scripts/build_chromium.sh $(OUT)
+	scripts/package_linux.sh $(OUT) $(BUNDLE)
+	@echo "built $(BUNDLE)"
+
+zip:
+	tar -C $(DIST) --owner=0 --group=0 -I 'zstd -T0 -19' -cf $(BUNDLE).tar.zst $(notdir $(BUNDLE))
+	sha256sum $(BUNDLE).tar.zst
+
+# Refuses while the installed copy is running, as on the Mac.
+install: app
+	@if pgrep -f "^$(INSTALLED)/fiber" >/dev/null; then \
+		echo "$(APP_NAME) is running from $(INSTALLED); quit it first" >&2; exit 1; fi
+	rm -rf $(INSTALLED)
+	mkdir -p $(PREFIX)
+	cp -r $(BUNDLE)/. $(PREFIX)
+	sed -i 's|^Exec=fiber|Exec=$(PREFIX)/bin/fiber|' $(PREFIX)/share/applications/fiber.desktop
+	-update-desktop-database -q $(PREFIX)/share/applications
+	@echo "installed $(INSTALLED)"
+
+uninstall:
+	rm -rf $(INSTALLED) $(PREFIX)/bin/fiber $(PREFIX)/share/applications/fiber.desktop \
+		$(PREFIX)/share/icons/hicolor/*/apps/fiber.png
+else
 # --- Fiber.app -----------------------------------------------------------------------------------
 # The bundle comes from out/Release: one framework, so the app runs anywhere, with DCHECKs off
 # (scripts/build_chromium.sh).
-DIST     := dist
 BUNDLE   := $(DIST)/$(APP_NAME).app
 RELEASE  := $(SRC)/out/Release
 
@@ -132,8 +186,6 @@ zip:
 	ditto -c -k --keepParent $(BUNDLE) "$$zip" && \
 	shasum -a 256 "$$zip"
 
-dist: app zip
-
 # Refuses while the installed copy is running, since it loads files from the bundle it's replacing.
 # The installed app keeps its profile in ~/Library/Application Support/$(APP_NAME), separate from
 # the dev profile.
@@ -148,7 +200,10 @@ install: app
 
 uninstall:
 	rm -rf $(INSTALLED)
+endif
+
+dist: app zip
 
 # Leaves chromium/src/out alone: rebuilding it takes hours. Delete an out dir by hand if needed.
 clean:
-	rm -rf $(DIST) core/ui/.build
+	rm -rf $(DIST) core/frontend/target

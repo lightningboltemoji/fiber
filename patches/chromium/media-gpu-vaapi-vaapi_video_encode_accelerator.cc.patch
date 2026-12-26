@@ -1,0 +1,21 @@
+diff --git a/media/gpu/vaapi/vaapi_video_encode_accelerator.cc b/media/gpu/vaapi/vaapi_video_encode_accelerator.cc
+index 240b1725af..257a19434c 100644
+--- a/media/gpu/vaapi/vaapi_video_encode_accelerator.cc
++++ b/media/gpu/vaapi/vaapi_video_encode_accelerator.cc
+@@ -376,6 +376,8 @@ void VaapiVideoEncodeAccelerator::InitializeTask(const Config& config) {
+ 
+   VaapiVideoEncoderDelegate::Config ave_config{};
+   switch (output_codec_) {
++#if !BUILDFLAG(IS_LINUX)
++    // Fiber: see kMediaToVAProfileMap in vaapi_wrapper.cc.
+     case VideoCodec::kH264:
+       if (!IsConfiguredForTesting()) {
+         encoder_ = std::make_unique<H264VaapiVideoEncoderDelegate>(
+@@ -392,6 +394,7 @@ void VaapiVideoEncodeAccelerator::InitializeTask(const Config& config) {
+         }
+       }
+       break;
++#endif  // !BUILDFLAG(IS_LINUX)
+     case VideoCodec::kVP8:
+       if (!IsConfiguredForTesting()) {
+         encoder_ = std::make_unique<VP8VaapiVideoEncoderDelegate>(

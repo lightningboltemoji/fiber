@@ -8,14 +8,15 @@ class AudioDecoder;
 class AudioDecoderConfig;
 }  // namespace media
 
-// Fiber decodes AAC for Web Audio's decodeAudioData with AudioToolbox, in the
-// GPU process, as media playback does (see
-// patches/chromium/content-renderer-media-audio_decoder.cc.patch).
+// Fiber decodes AAC for Web Audio's decodeAudioData as media playback does:
+// with AudioToolbox, in the GPU process, or on Linux with the system's ffmpeg
+// (see patches/chromium/content-renderer-media-audio_decoder.cc.patch).
 namespace fiber {
 
-// The decoder media::AudioFileReader uses for `config` ahead of ffmpeg's: the
-// GPU process's, for AAC (see fiber/media/web_audio/gpu_audio_decoder.h). Null
-// for anything else, or on a thread that can't wait on the GPU process.
+// The decoder media::AudioFileReader uses for `config` ahead of its ffmpeg's,
+// for AAC. Null for anything else, or on a thread that can't wait on the GPU
+// process where that's what decodes it (see
+// fiber/media/web_audio/gpu_audio_decoder.h).
 std::unique_ptr<media::AudioDecoder> CreateWebAudioDecoder(
     const media::AudioDecoderConfig& config);
 

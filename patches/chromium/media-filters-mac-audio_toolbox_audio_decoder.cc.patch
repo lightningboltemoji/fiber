@@ -1,5 +1,5 @@
 diff --git a/media/filters/mac/audio_toolbox_audio_decoder.cc b/media/filters/mac/audio_toolbox_audio_decoder.cc
-index 03c8cf1b0e..ba019f6059 100644
+index 03c8cf1b0e..de0e1a88e2 100644
 --- a/media/filters/mac/audio_toolbox_audio_decoder.cc
 +++ b/media/filters/mac/audio_toolbox_audio_decoder.cc
 @@ -6,17 +6,22 @@
@@ -227,7 +227,7 @@ index 03c8cf1b0e..ba019f6059 100644
 +      // Fiber: AAC other than xHE-AAC.
 +      if (config.profile() != AudioCodecProfile::kXHE_AAC) {
 +        magic_cookie = mp4::ESDescriptor::CreateEsds(
-+            fiber::AudioToolboxAudioSpecificConfig(config.extra_data()));
++            fiber::DecoderAudioSpecificConfig(config.extra_data()));
 +        if (!fiber::AudioToolboxAacFormat(magic_cookie, &input_format)) {
 +          MEDIA_LOG(ERROR, media_log_) << "AudioToolbox can't decode this AAC";
 +          return false;

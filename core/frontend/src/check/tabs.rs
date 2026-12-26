@@ -1,0 +1,892 @@
+//! The tab overlay, and what opens from it.
+
+use std::{cell::Cell, rc::Rc};
+
+use fiber_ui::{
+    host::{FORMAT, Host},
+    page::STATUS_KEYS,
+    sample,
+};
+use rune::{Key, Mods, render::Offscreen};
+
+use super::*;
+
+pub fn right_click(host: &mut Host, target: &Offscreen, key: &str) {
+    let (x, y) = center(host, key);
+    host.pointer_move(x, y);
+    host.right_button(true, x, y);
+    host.right_button(false, x, y);
+    run(host, target, 0.3);
+}
+
+pub fn tab_events(host: &mut Host) -> Vec<fiber_ui::tabs::Event> {
+    host.rt.state.tabs.events.drain(..).collect()
+}
+
+pub fn open_tabs(host: &mut Host, target: &Offscreen, count: usize) {
+    host.update(|ui| {
+        ui.omnibar.open = false;
+        ui.show(Front::Nothing);
+        sample::tabs(ui, count);
+        ui.show(Front::Tabs);
+    });
+    run(host, target, 1.);
+}
+
+pub fn check_menus(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::tabs::Event;
+    open_tabs(host, target, 9);
+    let labels = |host: &Host| host.rt.state.menu.labels().join("|");
+    let glass = host.glass().len();
+    right_click(host, target, "tab-14");
+    let menu = labels(host);
+    checks.check(
+        "right-clicking a tab",
+        menu == "Show on right|-|Pin tab|Move to|-|Close tab",
+        menu,
+    );
+    checks.check("its menu is glass", host.glass().len() == glass + 1, host.glass().len());
+    let on = center(host, "menu-item3");
+    host.pointer_move(on.0, on.1);
+    run(host, target, 0.6);
+    save(host, "14-menu");
+    click(host, "menu-item3-sub-item0");
+    let got = tab_events(host);
+    checks.check("Move to a shelf", got == [Event::KeepTab(14, "read".into())], got);
+    run(host, target, 0.5);
+    let closed = !host.rt.state.menu.is_open() && host.glass().len() == glass;
+    checks.check("which closes the menu", closed, host.glass().len());
+
+    right_click(host, target, "tab-14");
+    host.key(Key::Down, Mods::NONE);
+    host.key(Key::Enter, Mods::NONE);
+    let got = tab_events(host);
+    checks.check("a menu by keys", got == [Event::Split(14, 13)], got);
+    for close in ["Escape", "a click outside"] {
+        right_click(host, target, "tab-14");
+        if close == "Escape" {
+            host.key(Key::Escape, Mods::NONE);
+        } else {
+            host.pointer_down(30., 700.);
+            host.pointer_up(30., 700.);
+        }
+        let (got, open) = (tab_events(host), host.rt.state.menu.is_open());
+        checks.check(&format!("{close} closes only the menu"), got.is_empty() && !open, got);
+        run(host, target, 0.3);
+    }
+    for (pin, expected) in [
+        (
+            "pin-a",
+            "Back to pinned page|Replace with this page|-|Close tab|Open copy on right|Unpin",
+        ),
+        ("pin-b", "Open copy on right|Unpin"),
+        ("pin-c", "Close tab|Open copy on right|Unpin"),
+    ] {
+        right_click(host, target, pin);
+        let menu = labels(host);
+        checks.check(&format!("right-clicking {pin}"), menu == expected, menu);
+        host.key(Key::Escape, Mods::NONE);
+        run(host, target, 0.3);
+    }
+    host.key(Key::Down, Mods::NONE);
+    let used = host.rt.state.tabs.selected.clone();
+    checks.check("the keys are the tabs' again", used.is_some() && !host.rt.state.passed, used);
+}
+
+pub fn check_shelves(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::tabs::{Event, Item, Target};
+    let page = |id: &str| Some(Item::Page(id.into()));
+    let selected = |host: &Host| host.rt.state.tabs.selected.clone();
+    let bar = |host: &Host| host.rect("shelf-bar").map(|rect| rect[1]);
+    open_tabs(host, target, 9);
+    let (from, to) = (center(host, "tab-11"), center(host, "segment-1"));
+    drag(host, from, to);
+    run(host, target, 0.5);
+    let over = host.rt.state.tabs.dragged.clone().map(|dragged| dragged.to);
+    checks.check("a shelf takes a tab", over == Some(Target::Shelf(Some("read".into()))), over);
+    save(host, "15-onto-shelf");
+    host.pointer_move(200., 300.);
+    run(host, target, 0.5);
+    save(host, "16-off-the-list");
+    host.pointer_up(200., 300.);
+    let got = tab_events(host);
+    checks.check("dropped nowhere, a tab stays", got.is_empty(), got);
+    run(host, target, 0.1);
+    drag(host, from, to);
+    host.pointer_up(to.0, to.1);
+    let got = tab_events(host);
+    checks.check("dropped on it, it's kept", got == [Event::KeepTab(11, "read".into())], got);
+
+    let before = bar(host);
+    host.key(Key::Right, Mods::NONE);
+    run(host, target, 0.8);
+    save(host, "17-shelf");
+    checks.check("Right lists the first shelf", selected(host) == page("x"), selected(host));
+    let after = bar(host);
+    checks.check("and the shelves stay where they are", before == after, (before, after));
+    host.key(Key::Enter, Mods::NONE);
+    host.key(Key::Down, Mods::NONE);
+    host.key(Key::Enter, Mods::NONE);
+    let got = tab_events(host);
+    let expected = [Event::Select(3), Event::OpenPin("y".into())];
+    checks.check("an open page and one that isn't", got == expected, got);
+    host.key(Key::Backspace, Mods::NONE);
+    let got = tab_events(host);
+    checks.check("Backspace removes a page", got == [Event::Unpin("y".into())], got);
+
+    let row = host.rect("page-x").expect("a row");
+    let close = (row[0] + row[2] - 17., row[1] + 17.);
+    let press = |host: &mut Host| {
+        host.pointer_move(close.0, close.1);
+        host.pointer_down(close.0, close.1);
+        host.pointer_up(close.0, close.1);
+        tab_events(host)
+    };
+    let got = press(host);
+    checks.check("an open page's button closes its tab", got == [Event::Close(3)], got);
+    host.update(|ui| {
+        let mut shelves: Vec<_> = ui.tabs.shelves().cloned().collect();
+        shelves[0].pages[0].tab = None;
+        let left = ui.tabs.tabs.iter().filter(|tab| tab.id != 3).cloned().collect();
+        ui.tabs.set_shelves(shelves);
+        ui.tabs.set_tabs(left, Some(13));
+    });
+    let got = press(host);
+    checks.check("a second click on it doesn't remove the page", got.is_empty(), got);
+    host.pointer_move(close.0 - 200., close.1);
+    let got = press(host);
+    checks.check("one after leaving it does", got == [Event::Unpin("x".into())], got);
+
+    right_click(host, target, "page-y");
+    let menu = host.rt.state.menu.labels().join("|");
+    let expected = "Open copy on right|Move to|-|Remove from “Reading”";
+    checks.check("right-clicking a page", menu == expected, menu);
+    host.key(Key::Escape, Mods::NONE);
+    run(host, target, 0.3);
+    let (from, to) = (center(host, "page-y"), center(host, "segment-0"));
+    drag(host, from, to);
+    host.pointer_up(to.0, to.1);
+    let got = tab_events(host);
+    checks.check("a page goes Home", got == [Event::MovePage("y".into(), None)], got);
+
+    host.key(Key::Right, Mods::NONE);
+    host.key(Key::Right, Mods::NONE);
+    run(host, target, 0.8);
+    save(host, "18-empty-shelf");
+    checks.check("an empty shelf has nothing selected", selected(host).is_none(), selected(host));
+    host.key(Key::Left, Mods::NONE);
+    host.key(Key::Left, Mods::NONE);
+    run(host, target, 0.5);
+    let active = Some(Item::Tab(13));
+    checks.check("Left goes back to the tabs", selected(host) == active, selected(host));
+}
+
+pub fn check_naming(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::tabs::{Event, Shelf};
+    let name = |host: &Host| host.rt.state.tabs.name.text.to_string();
+    let naming = |host: &Host| host.rt.state.tabs.naming.clone();
+    let shelves = |host: &Host| host.rt.state.tabs.shelves().count();
+    open_tabs(host, target, 9);
+
+    right_click(host, target, "segment-2");
+    let menu = host.rt.state.menu.labels().join("|");
+    checks.check("right-clicking a shelf", menu == "Rename…|-|Delete “Work”", menu);
+    click(host, "menu-item0");
+    run(host, target, 0.5);
+    checks.check("Rename starts naming it", naming(host).as_deref() == Some("work"), naming(host));
+    checks.check("an input method has a place there", host.rt.ime_area().is_some(), ());
+    type_text(host, "To read later, or never");
+    run(host, target, 0.5);
+    save(host, "19-naming");
+    let said = read(host);
+    checks.check("or the name's field", said == "Shelf Name", said);
+    checks.check("typing replaces its name", name(host) == "To read later, or never", name(host));
+    host.key(Key::Command('w'), CONTROL);
+    let got = tab_events(host);
+    checks.check("Ctrl+W closes no tab meanwhile", got.is_empty(), got);
+    host.key(Key::Escape, Mods::NONE);
+    let got = tab_events(host);
+    checks.check("Escape keeps the old name", got.is_empty() && naming(host).is_none(), got);
+    click(host, "segment-2");
+    click(host, "segment-2");
+    run(host, target, 0.3);
+    type_text(host, "Later");
+    host.key(Key::Enter, Mods::NONE);
+    let got = tab_events(host);
+    let renamed = [Event::RenameShelf("work".into(), "Later".into())];
+    checks.check("a double click, a name and Enter", got == renamed, got);
+
+    click(host, "shelf-button");
+    let got = tab_events(host);
+    checks.check("+ adds a shelf", got == [Event::AddShelf("Untitled".into())], got);
+    host.update(|ui| {
+        let new = Shelf { id: "new".into(), name: "Untitled".into(), pages: vec![] };
+        let shelves = ui.tabs.shelves().cloned().chain([new]).collect();
+        ui.tabs.set_shelves(shelves);
+    });
+    let listed = host.rt.state.tabs.listed.clone();
+    let is_named = listed.as_deref() == Some("new") && listed == naming(host);
+    checks.check("which is listed, to be named", is_named, (listed, naming(host)));
+    run(host, target, 0.3);
+    let other = center(host, "segment-1");
+    host.pointer_down(other.0, other.1);
+    host.pointer_up(other.0, other.1);
+    checks.check("a click elsewhere ends that", naming(host).is_none(), naming(host));
+    tab_events(host);
+
+    let delete = |host: &mut Host| {
+        right_click(host, target, "segment-3");
+        click(host, "menu-item2");
+        run(host, target, 0.5);
+    };
+    delete(host);
+    save(host, "20-deleted");
+    let got = tab_events(host);
+    checks.check("a deleted shelf only hides", got.is_empty() && shelves(host) == 2, got);
+    click(host, "shelf-button");
+    checks.check("Undo brings it back", shelves(host) == 3, shelves(host));
+    run(host, target, 0.5);
+    delete(host);
+    host.key(Key::Command('z'), CONTROL);
+    checks.check("and so does Ctrl+Z", shelves(host) == 3, shelves(host));
+    run(host, target, 0.5);
+    delete(host);
+    run(host, target, 5.);
+    let got = tab_events(host);
+    checks.check("in 5 seconds it's gone", got == [Event::RemoveShelf("new".into())], got);
+    right_click(host, target, "segment-1");
+    click(host, "menu-item2");
+    host.update(|ui| ui.show(Front::Nothing));
+    let got = tab_events(host);
+    let removed = got == [Event::RemoveShelf("read".into())];
+    checks.check("or as the tabs close", removed && shelves(host) == 1, got);
+}
+
+pub fn check_tabs(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::tabs::{Event, Item};
+    host.update(|ui| {
+        ui.omnibar.open = false;
+        sample::tabs(ui, 9);
+    });
+    let events = |host: &mut Host| host.rt.state.tabs.events.drain(..).collect::<Vec<_>>();
+    let selected = |host: &Host| host.rt.state.tabs.selected.clone();
+    checks.check("tabs stay closed until asked for", host.rect("tab-panel").is_none(), ());
+    host.update(|ui| ui.show(Front::Tabs));
+    std::thread::sleep(Duration::from_millis(60));
+    save(host, "6-tabs-opening");
+    let stopped = run(host, target, 3.);
+    checks.check("open, drawing stops but for what's loading", !stopped, ());
+    checks.check(
+        "the active tab is selected",
+        selected(host) == Some(Item::Tab(13)),
+        selected(host),
+    );
+    save(host, "7-tabs");
+    let said = read(host);
+    checks.check(
+        "a screen reader says the selected tab",
+        said == "Inbox (12), mail.example.com",
+        said,
+    );
+    let glass = host.glass().len();
+    checks.check("the panel, address, pins, shelves and spot are glass", glass == 5 + 5, glass);
+
+    let [left, top, _, height] = host.rect("tab-panel").unwrap();
+    for (what, y, expected) in
+        [("the panel's foot", top + height - 15., vec![]), ("the page", 790., vec![Event::Dismiss])]
+    {
+        host.pointer_down(left + 60., y);
+        host.pointer_up(left + 60., y);
+        let got = events(host);
+        checks.check(&format!("a click on {what}"), got == expected, got);
+    }
+
+    host.key(Key::Down, Mods::NONE);
+    host.key(Key::Enter, Mods::NONE);
+    let got = events(host);
+    checks.check("Down and Enter", got == [Event::Select(14)], got);
+    for _ in 0..9 {
+        host.key(Key::Up, Mods::NONE);
+    }
+    let pin = Some(Item::Pin("a".into()));
+    checks.check("Up goes on to the pins", selected(host) == pin, selected(host));
+    host.key(Key::Right, Mods::NONE);
+    host.key(Key::Enter, Mods::NONE);
+    let got = events(host);
+    checks.check("and across them", got == [Event::OpenPin("b".into())], got);
+    host.key(Key::Command('w'), CONTROL);
+    let got = events(host);
+    checks.check("Ctrl+W on a pin with no tab does nothing", got.is_empty(), got);
+    let kept: String = ('a'..='z').filter(|c| host.key(Key::Command(*c), CONTROL)).collect();
+    checks.check("of Ctrl and a letter, the tabs have three", kept == "swz", kept);
+    events(host);
+
+    host.set_alt(true);
+    run(host, target, 0.4);
+    save(host, "8-numbers");
+    host.key(Key::Text("2".into()), Mods { alt: true, ..Mods::NONE });
+    let got = events(host);
+    checks.check("Alt+2 switches at once with under 20 tabs", got == [Event::Select(11)], got);
+    host.set_alt(false);
+
+    let (from, to) = (center(host, "tab-10"), center(host, "tab-12"));
+    drag(host, from, to);
+    run(host, target, 0.5);
+    save(host, "9-dragging");
+    host.pointer_up(to.0, to.1);
+    let got = events(host);
+    checks.check("dragging a tab down two", got == [Event::Move(10, Some(13))], got);
+    run(host, target, 1.);
+    let now = center(host, "tab-10");
+    checks.check("and it stays there", (now.1 - to.1).abs() < 1., (now.1, to.1));
+
+    let (from, to) = (center(host, "pin-c"), center(host, "pin-a"));
+    drag(host, from, to);
+    host.pointer_up(to.0, to.1);
+    let got = events(host);
+    checks.check("dragging a pin first", got == [Event::MovePin("c".into(), 0)], got);
+    run(host, target, 1.);
+
+    let on = center(host, "pin-a");
+    host.pointer_move(on.0, on.1);
+    let bead = host.rt.state.tabs.bead.clone();
+    checks.check("a pin's bead waits", bead.as_deref() != Some("a"), bead);
+    run(host, target, 0.6);
+    let bead = host.rt.state.tabs.bead.clone();
+    checks.check("and comes out", bead.as_deref() == Some("a"), bead);
+    save(host, "10-bead");
+    let said = read(host);
+    checks.check("or pin", said == "Pin a, Pinned", said);
+    let on = center(host, "bead-a");
+    host.pointer_move(on.0, on.1);
+    run(host, target, 0.4);
+    host.pointer_down(on.0, on.1);
+    host.pointer_up(on.0, on.1);
+    let got = events(host);
+    checks.check("pressed, it takes its tab back", got == [Event::ResetPin("a".into())], got);
+
+    let on = center(host, "pin-a");
+    host.pointer_move(on.0, on.1);
+    run(host, target, 0.5);
+    host.update(|ui| ui.show(Front::Nothing));
+    host.forget_pointer();
+    run(host, target, 1.);
+    host.update(|ui| ui.show(Front::Tabs));
+    run(host, target, 1.);
+    let bead = host.rt.state.tabs.bead.clone();
+    checks.check("reopened under the pointer, a pin's bead waits", bead.is_none(), bead);
+    host.pointer_move(on.0 + 1., on.1);
+    run(host, target, 0.5);
+    let bead = host.rt.state.tabs.bead.clone();
+    checks.check("until it moves", bead.as_deref() == Some("a"), bead);
+
+    let row = host.rect("tab-14").expect("a row");
+    let close = (row[0] + row[2] - 17., row[1] + 17.);
+    host.pointer_move(close.0, close.1);
+    run(host, target, 0.4);
+    save(host, "11-close");
+    host.pointer_down(close.0, close.1);
+    host.pointer_up(close.0, close.1);
+    let got = events(host);
+    checks.check("a row's close button", got == [Event::Close(14)], got);
+    let top = host.rect("tab-panel").map(|rect| rect[1]);
+    host.update(|ui| {
+        let left = ui.tabs.tabs.iter().filter(|tab| tab.id != 14).cloned().collect();
+        ui.tabs.set_tabs(left, Some(13));
+    });
+    run(host, target, 1.);
+    let after = host.rect("tab-panel").map(|rect| rect[1]);
+    checks.check("closing a tab leaves the panel's top where it was", top == after, (top, after));
+    let next = center(host, "tab-15").1;
+    checks.check("and the next tab comes under the pointer", (next - close.1).abs() < 1., next);
+
+    host.pointer_down(30., 700.);
+    host.pointer_up(30., 700.);
+    let got = events(host);
+    checks.check("a click outside", got == [Event::Dismiss], got);
+    host.update(|ui| ui.show(Front::Nothing));
+    let start = Instant::now();
+    let stopped = run(host, target, 3.);
+    let left = (host.next_wake(false), start.elapsed(), host.glass().len());
+    checks.check("closed, drawing stops", stopped && left.2 == 0, left);
+}
+
+/// That the browser is only asked for frames, and to come back later, when there's a reason.
+pub fn check_quiet(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    // Which draws again to see that nothing did change.
+    host.rt.check_live_only(false);
+    open_tabs(host, target, 9);
+    host.update(|ui| ui.tabs.tabs.iter_mut().for_each(|tab| tab.loading = false));
+    let (x, y) = center(host, "tab-11");
+    host.pointer_move(x, y);
+    checks.check("with nothing loading, drawing stops", run(host, target, 3.), ());
+
+    let changes = Rc::new(Cell::new(0));
+    let waits = Rc::new(Cell::new(None));
+    let (counted, told) = (changes.clone(), waits.clone());
+    host.on_change = Box::new(move || counted.set(counted.get() + 1));
+    host.on_wait = Box::new(move |wait| told.set(wait));
+    host.pointer_move(x + 3., y + 2.);
+    let is_quiet = changes.take() == 0 && !host.has_changed();
+    checks.check("the pointer moves within a row and nothing's drawn", is_quiet, ());
+    host.pointer_move(x, y + 36.);
+    checks.check("onto another, it is", changes.take() == 1 && host.has_changed(), ());
+    host.update(|ui| ui.tabs.selected = None);
+    host.update(|ui| ui.tabs.selected = None);
+    checks.check("and it says so once", changes.take() == 0, ());
+    run(host, target, 3.);
+
+    // As the browser does, by nothing but those.
+    let (mut draws, mut due) = (false, None);
+    let mut live = |host: &mut Host, seconds: f64| {
+        let end = Instant::now() + Duration::from_secs_f64(seconds);
+        while Instant::now() < end {
+            draws |= changes.take() > 0;
+            if draws {
+                draws = host.frame(target);
+                due = host
+                    .next_wake(false)
+                    .map(|wait| Instant::now() + Duration::from_secs_f64(wait));
+                host.wait();
+            } else if let Some(wait) = waits.take() {
+                due = Some(Instant::now() + Duration::from_secs_f64(wait));
+            } else if due.take_if(|due| *due <= Instant::now()).is_some() {
+                host.tick();
+                host.catch_up();
+            } else {
+                std::thread::sleep(Duration::from_millis(4));
+            }
+        }
+    };
+    let bead = |host: &Host| host.rt.state.tabs.bead.clone();
+    let (x, y) = center(host, "pin-a");
+    host.pointer_move(x, y);
+    live(host, 1.);
+    checks.check("a pin's bead comes out", bead(host).is_some(), bead(host));
+    host.pointer_move(40., 700.);
+    live(host, 1.);
+    checks.check("and goes", bead(host).is_none(), bead(host));
+    host.pointer_move(x, y);
+    live(host, 1.);
+    checks.check("and comes again", bead(host).is_some(), bead(host));
+    host.update(|ui| ui.show(Front::Nothing));
+    live(host, 1.);
+    host.update_page(|page| page.set_status("example.com"));
+    checks.check("a link's URL waits", changes.get() == 0, ());
+    let shows = |host: &Host| STATUS_KEYS.iter().any(|key| host.rect(key).is_some());
+    live(host, 0.5);
+    checks.check("and shows", shows(host), ());
+    host.update_page(|page| page.set_status(""));
+    live(host, 1.5);
+    checks.check("and goes", !shows(host), ());
+}
+
+pub fn check_long_list(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::tabs::Event;
+    let events = tab_events;
+    open_tabs(host, target, 60);
+    save(host, "12-many");
+    let panel = host.rect("tab-panel").expect("a panel");
+    checks.check(
+        "a long list fits the window",
+        panel[1] >= 72. && panel[1] + panel[3] <= 776. - 48.,
+        panel,
+    );
+    for _ in 0..40 {
+        host.key(Key::Down, Mods::NONE);
+    }
+    run(host, target, 1.);
+    let y = center(host, "tab-53").1;
+    checks.check("the list follows the selection", y > panel[1] && y < panel[1] + panel[3], y);
+    save(host, "13-scrolled");
+    for _ in 0..6 {
+        host.scroll(640., 400., (0., 300.), None);
+        host.frame(target);
+        let list = &host.rt.state.tabs;
+        let ids: Vec<i32> = list.rows().iter().filter_map(|row| Some(row.tab?.id)).collect();
+        let built = ids.iter().filter_map(|id| host.rect(&format!("tab-{id}")));
+        let seen = built
+            .filter(|row| row[1] + 34. > panel[1] && row[1] < panel[1] + panel[3] - 36.)
+            .count();
+        checks.check("a fast wheel leaves no gaps", seen >= 16, (list.scroll, seen));
+    }
+    run(host, target, 1.);
+    host.scroll(640., 400., (0., -600.), None);
+    run(host, target, 1.);
+    let below = host.rt.state.tabs.scroll;
+    let row = center(host, &format!("tab-{}", 10 + (below / 36.) as i32 + 3));
+    drag(host, row, (row.0, panel[1] + 8.));
+    run(host, target, 0.5);
+    let (scroll, held) = (host.rt.state.tabs.scroll, host.rt.state.tabs.dragged.clone());
+    checks.check("a tab held near the top scrolls the list", scroll < below - 100., held);
+    host.pointer_up(row.0, panel[1] + 8.);
+    let got = events(host);
+    checks.check("and drops where it got to", matches!(got[..], [Event::Move(..)]), got);
+    open_tabs(host, target, 60);
+    let more = host.rect("more");
+    checks.check("a list that goes on says how much further", more.is_some(), more);
+    host.key(Key::Text("6".into()), Mods { alt: true, ..Mods::NONE });
+    checks.check("a digit that could go on waits", events(host).is_empty(), ());
+    run(host, target, 0.8);
+    let got = events(host);
+    checks.check("and is taken after a moment", got == [Event::Select(15)], got);
+}
+
+pub fn check_split(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::tabs::{Event, Item, Split, Target};
+    open_tabs(host, target, 9);
+    let spot = center(host, "split-spot");
+    let panel = host.rect("tab-panel").unwrap();
+    checks.check("the split's spot is beside the panel", spot == (992., panel[1] + 20.), spot);
+    let to = |host: &Host| host.rt.state.tabs.dragged.clone().map(|dragged| dragged.to);
+    let keys = |host: &Host| -> Vec<String> {
+        host.rt.state.tabs.rows().iter().map(|row| fiber_ui::tabs::key(&row.item)).collect()
+    };
+    let split = |host: &mut Host, split, active| {
+        host.update(|ui| {
+            ui.tabs.set_split(split);
+            let tabs = std::mem::take(&mut ui.tabs.tabs);
+            ui.tabs.set_tabs(tabs, Some(active));
+        });
+        run(host, target, 0.6);
+    };
+    let pair = Some(Split { left: 13, right: 15 });
+
+    for (key, expected) in [
+        ("tab-15", Event::Split(15, 13)),
+        ("tab-13", Event::Split(13, 18)),
+        ("pin-b", Event::SplitCopy("b".into(), 13)),
+    ] {
+        let from = center(host, key);
+        drag(host, from, spot);
+        checks.check(&format!("it takes {key}"), to(host) == Some(Target::Split), to(host));
+        if key == "tab-15" {
+            run(host, target, 0.5);
+            save(host, "21-onto-spot");
+        }
+        host.pointer_up(spot.0, spot.1);
+        let got = tab_events(host);
+        checks.check("and shows it on the right", got == [expected], got);
+        run(host, target, 0.5);
+    }
+
+    split(host, pair, 13);
+    save(host, "22-split");
+    checks.check("a split's right tab isn't listed", !keys(host).contains(&"tab-15".into()), ());
+    click(host, "split-spot");
+    let got = tab_events(host);
+    checks.check("a click on the spot goes to it", got == [Event::Select(15)], got);
+    host.key(Key::Command('w'), CONTROL);
+    let got = tab_events(host);
+    checks.check("Ctrl+W there closes it", got == [Event::Close(15)], got);
+    right_click(host, target, "split-spot");
+    let menu = host.rt.state.menu.labels().join("|");
+    checks.check("its menu", menu == "Swap sides|Separate tabs|-|Close tab", menu);
+    host.key(Key::Escape, Mods::NONE);
+    run(host, target, 0.3);
+    split(host, Some(Split { left: 3, right: 15 }), 3);
+    right_click(host, target, "split-spot");
+    let menu = host.rt.state.menu.labels().join("|");
+    checks.check("a shelf's page stays on the left", menu == "Separate tabs|-|Close tab", menu);
+    host.key(Key::Escape, Mods::NONE);
+    run(host, target, 0.3);
+
+    split(host, pair, 15);
+    let selected = host.rt.state.tabs.selected.clone();
+    checks.check("it stays selected", selected == Some(Item::Spot), selected);
+    click(host, "split-spot");
+    let got = tab_events(host);
+    checks.check("a click closes the tabs while it's active", got == [Event::Dismiss], got);
+    split(host, pair, 12);
+    click(host, "tab-12");
+    let got = tab_events(host);
+    checks.check("the active tab outside it joins it", got == [Event::Select(12)], got);
+
+    let row = center(host, "tab-12");
+    drag(host, spot, row);
+    run(host, target, 0.5);
+    save(host, "23-off-spot");
+    let place = host.rect("tab-15").map(|rect| rect[1] + 17.);
+    checks.check("held over the list, it has a place there", place == Some(row.1), place);
+    host.pointer_up(row.0, row.1);
+    let got = tab_events(host);
+    let expected = [Event::EndSplit, Event::Move(15, Some(12))];
+    checks.check("where it's dropped", got == expected && keys(host)[2] == "tab-15", got);
+    run(host, target, 0.5);
+    for (what, at, expected) in [
+        ("back on the spot", (spot.0 + 9., spot.1), vec![]),
+        ("on the page", (1150., 700.), vec![Event::EndSplit]),
+        (
+            "on a shelf",
+            center(host, "segment-1"),
+            vec![Event::EndSplit, Event::KeepTab(15, "read".into())],
+        ),
+    ] {
+        split(host, pair, 13);
+        drag(host, spot, at);
+        run(host, target, 0.1);
+        host.pointer_up(at.0, at.1);
+        let got = tab_events(host);
+        checks.check(&format!("dropped {what}"), got == expected, got);
+        run(host, target, 0.5);
+    }
+
+    split(host, pair, 13);
+    host.set_size((700., 800.), 2.);
+    let narrow = Offscreen::with_format(&host.gpu.device, 1400, 1600, FORMAT);
+    run(host, &narrow, 1.5);
+    let at = |key: &str| host.rect(key).map(|[x, y, w, _]| ((x + w).round(), y.round()));
+    let (panel, spot, bar) = (host.rect("tab-panel").unwrap(), at("split-spot"), at("shelf-bar"));
+    let right = Some(panel[0] + panel[2]);
+    let placed = spot.map(|spot| spot.0) == right && spot.map(|it| it.1) == bar.map(|it| it.1);
+    checks.check("in a narrow window it's under the panel", placed, (panel, spot, bar));
+    save(host, "24-narrow");
+}
+
+pub fn check_downloads(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::tabs::{
+        DOWNLOADS_KEY, Event, SUMMARY_KEY, download_button_key, download_key,
+        downloads::{Action, Download, Status},
+    };
+    let set = |host: &mut Host, downloads: Vec<Download>| {
+        host.update(|ui| ui.tabs.set_downloads(downloads));
+    };
+    let title = |host: &Host| host.rt.state.tabs.downloads_summary().map(|summary| summary.title);
+    let all = sample::downloads();
+    let only = |ids: &[&str]| -> Vec<Download> {
+        all.iter().filter(|download| ids.contains(&&*download.id)).cloned().collect()
+    };
+    let subtitles: Vec<String> = all.iter().map(Download::subtitle).collect();
+    let expected = [
+        "311 MB of 1.24 GB · 2 min left",
+        "4.3 MB",
+        "May be harmful",
+        "2.3 MB · example.com",
+        "Failed - Network error",
+        "Canceled",
+        "Deleted",
+        "31.4 MB · example.com",
+    ];
+    checks.check("what each says of itself", subtitles == expected, &subtitles);
+
+    open_tabs(host, target, 9);
+    checks.check("no capsule without downloads", host.rect(DOWNLOADS_KEY).is_none(), ());
+    let glass = host.glass().len();
+    for (ids, expected) in [
+        (&["song"][..], "1 download"),
+        (&["done", "song", "failed", "gone"], "4 downloads"),
+        (&["going", "done"], "1 in progress"),
+        (&["going", "sizeless", "review"], "Review download"),
+    ] {
+        set(host, only(ids));
+        run(host, target, 0.6);
+        checks.check("the capsule says", title(host).as_deref() == Some(expected), title(host));
+        save(host, &format!("27-downloads-{}", ids.len()));
+    }
+    let (panel, capsule) = (host.rect("tab-panel").unwrap(), host.rect(DOWNLOADS_KEY).unwrap());
+    let ends = capsule[0] + capsule[2] == panel[0] + panel[2];
+    checks.check("it's under the panel's right end", ends && capsule[3] == 40., capsule);
+    checks.check("and is glass", host.glass().len() == glass + 1, host.glass().len());
+
+    set(host, all.clone());
+    run(host, target, 0.6);
+    click(host, SUMMARY_KEY);
+    run(host, target, 0.09);
+    save(host, "28-downloads-opening");
+    run(host, target, 1.5);
+    let list = host.rect(DOWNLOADS_KEY).unwrap();
+    let grown = list[2] == 360. && list[0] + list[2] == panel[0] + panel[2] + 14.;
+    checks.check("a click opens the list", grown && list[3] > 300., list);
+    save(host, "29-downloads");
+
+    let mut press = |host: &mut Host, id: &str, action, expected: Option<Action>| {
+        let on = center(host, &download_key(id));
+        host.pointer_move(on.0, on.1);
+        run(host, target, 0.3);
+        match action {
+            Some(action) => click(host, &download_button_key(id, action)),
+            None => {
+                host.pointer_down(on.0, on.1);
+                host.pointer_up(on.0, on.1);
+            }
+        }
+        let got = tab_events(host);
+        let expected: Vec<Event> =
+            expected.into_iter().map(|action| Event::Download(id.into(), action)).collect();
+        checks.check(&format!("{action:?} on {id}"), got == expected, got);
+    };
+    press(host, "going", Some(Action::Pause), Some(Action::Pause));
+    press(host, "going", Some(Action::Cancel), Some(Action::Cancel));
+    press(host, "going", None, None);
+    press(host, "review", Some(Action::Keep), Some(Action::Keep));
+    press(host, "review", Some(Action::Delete), Some(Action::Delete));
+    press(host, "done", Some(Action::ShowInFolder), Some(Action::ShowInFolder));
+    press(host, "done", None, Some(Action::Open));
+    press(host, "failed", Some(Action::Resume), Some(Action::Resume));
+    press(host, "cancelled", Some(Action::Retry), Some(Action::Retry));
+    press(host, "cancelled", Some(Action::Remove), Some(Action::Remove));
+    save(host, "30-downloads-hovered");
+
+    right_click(host, target, &download_key("done"));
+    let menu = host.rt.state.menu.labels().join("|");
+    let shows = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in folder" };
+    checks.check("a menu", menu == format!("Open|{shows}|Remove from list"), menu);
+    host.key(Key::Escape, Mods::NONE);
+    run(host, target, 0.3);
+    for (key, expected) in
+        [("downloads-all", Event::ShowDownloads), ("downloads-clear", Event::ClearDownloads)]
+    {
+        click(host, key);
+        let got = tab_events(host);
+        checks.check(key, got == [expected], got);
+    }
+    let (x, y) = center(host, &download_key("done"));
+    host.scroll(x, y, (0., -400.), None);
+    run(host, target, 0.6);
+    let last = host.rect(&download_key("song")).unwrap_or_default();
+    let in_sight = last[3] > 0. && last[1] + last[3] <= list[1] + list[3] - 40.;
+    checks.check("it scrolls", in_sight, last);
+
+    host.key(Key::Escape, Mods::NONE);
+    run(host, target, 0.6);
+    let (height, got) = (host.rect(DOWNLOADS_KEY).unwrap()[3], tab_events(host));
+    let shut = (height - 40.).abs() < 0.5 && host.rt.state.tabs.open && got.is_empty();
+    checks.check("Escape closes the list, not the tabs", shut, (height, got));
+    click(host, SUMMARY_KEY);
+    run(host, target, 0.6);
+    let row = center(host, "tab-10");
+    host.pointer_down(row.0, row.1);
+    host.pointer_up(row.0, row.1);
+    let got = tab_events(host);
+    checks.check("so does a click off it, and nothing else", got.is_empty(), got);
+    run(host, target, 0.5);
+    checks.check("and it's shut", !host.rt.state.tabs.downloads_open, ());
+
+    set(host, only(&["going"]));
+    let mut finished = only(&["going"]);
+    finished[0].status = Status::Complete;
+    set(host, finished);
+    run(host, target, 0.5);
+    let indicator = |host: &Host| host.rt.state.tabs.downloads_summary().unwrap().indicator;
+    let done = format!("{:?}", indicator(host));
+    checks.check("a check as the last one finishes", done == "Finished", &done);
+    save(host, "31-downloads-finished");
+    run(host, target, 2.);
+    let files = format!("{:?}", indicator(host));
+    checks.check("for a moment", files == "Files(1)", files);
+
+    host.set_size((700., 800.), 2.);
+    set(host, all.clone());
+    let narrow = Offscreen::with_format(&host.gpu.device, 1400, 1600, FORMAT);
+    run(host, &narrow, 1.);
+    let (capsule, spot) = (host.rect(DOWNLOADS_KEY).unwrap(), host.rect("split-spot").unwrap());
+    let button = host.rect("shelf-button").unwrap();
+    let fits = capsule[0] + capsule[2] == spot[0] - 8. && button[0] + button[2] <= capsule[0];
+    checks.check("in a narrow window it's between the shelves and the spot", fits, capsule);
+    click(host, SUMMARY_KEY);
+    run(host, &narrow, 1.);
+    save(host, "32-downloads-narrow");
+    set(host, vec![]);
+    run(host, &narrow, 1.);
+    let gone = host.rect(DOWNLOADS_KEY).is_none() && !host.rt.state.tabs.downloads_open;
+    checks.check("with none left it goes", gone, ());
+}
+
+pub fn check_extensions(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::{
+        popup::{self, Popup},
+        tabs::{
+            Event,
+            extensions::{
+                EXTENSIONS_KEY, EXTENSIONS_MENU_KEY, MANAGE_KEY, PUZZLE_KEY, extension_key,
+                extension_pin_key, extension_row_key,
+            },
+        },
+    };
+    open_tabs(host, target, 9);
+    checks.check("no capsule before there's a browser", host.rect(EXTENSIONS_KEY).is_none(), ());
+    let glass = host.glass().len();
+    let pinned = vec!["vault".into(), "blocker".into()];
+    host.update(|ui| ui.tabs.set_extensions(sample::extensions(), pinned));
+    run(host, target, 1.);
+    let (panel, capsule) = (host.rect("tab-panel").unwrap(), host.rect(EXTENSIONS_KEY).unwrap());
+    let address = host.rect("address").unwrap();
+    let ends = capsule[0] + capsule[2];
+    let placed = ends == panel[0] - 12. && capsule[1] == address[1] + 48. && capsule[2] == 102.;
+    checks.check("under the address, beside the panel", placed, (address, capsule));
+    checks.check("of glass", host.glass().len() == glass + 1, host.glass().len());
+    save(host, "55-extensions");
+    let order = [extension_key("vault"), extension_key("blocker"), PUZZLE_KEY.into()];
+    let order = order.map(|key| host.rect(&key).unwrap()[0]);
+    checks.check("in the order they're pinned", order.is_sorted(), order);
+    click(host, &extension_key("blocker"));
+    right_click(host, target, &extension_key("vault"));
+    let got = tab_events(host);
+    let ran = got.first() == Some(&Event::RunExtension("blocker".into(), false));
+    let menu = matches!(got.get(1), Some(Event::ExtensionMenu(id, _)) if id == "vault");
+    checks.check("a click runs one, a right one is its menu", ran && menu, got);
+
+    click(host, PUZZLE_KEY);
+    run(host, target, 0.6);
+    save(host, "56-extensions-menu");
+    let menu = host.rect(EXTENSIONS_MENU_KEY).unwrap();
+    checks.check("the menu is under the capsule", menu[1] == capsule[1] + 48., menu);
+    click(host, &extension_pin_key("reader"));
+    click(host, &extension_pin_key("vault"));
+    let got = tab_events(host);
+    let expected =
+        [Event::PinExtension("reader".into(), true), Event::PinExtension("vault".into(), false)];
+    checks.check("its pins", got == expected, got);
+    click(host, MANAGE_KEY);
+    click(host, &extension_row_key("reader"));
+    let got = tab_events(host);
+    let expected = [Event::ManageExtensions, Event::RunExtension("reader".into(), true)];
+    checks.check("and what it runs, which closes it", got == expected, got);
+    run(host, target, 0.5);
+    checks.check("closed", host.rect(EXTENSIONS_MENU_KEY).is_none(), ());
+    click(host, PUZZLE_KEY);
+    host.key(Key::Escape, Mods::NONE);
+    let got = tab_events(host);
+    checks.check(
+        "Escape closes only it",
+        !host.rt.state.tabs.extensions_open && got.is_empty(),
+        got,
+    );
+
+    let popup = |host: &mut Host, id: &str, size| {
+        host.update(|ui| ui.popup = Some(Popup { extension: id.into(), size }));
+    };
+    popup(host, "blocker", (320., 150.));
+    run(host, target, 0.6);
+    save(host, "57-popup");
+    let button = host.rect(&extension_key("blocker")).unwrap();
+    let middle = |rect: [f32; 4]| rect[0] + rect[2] / 2.;
+    let (page, opacity) = host.popup_page().unwrap();
+    let above = page[1] + page[3] < button[1];
+    let fits = page[2] == 320. && page[3] == 150. && opacity == 1.;
+    let centered = (middle(page) - middle(button)).abs() <= 1.;
+    checks.check("a popup above its button", above && fits && centered, (page, button));
+    popup(host, "reader", (400., 500.));
+    run(host, target, 0.3);
+    let (page, puzzle) = (host.popup_page().unwrap().0, host.rect(PUZZLE_KEY).unwrap());
+    let fits = page[1] > 0. && page[1] + page[3] < 800. && page[0] > 0.;
+    checks.check("one without a button", fits, (page, puzzle));
+    host.update(|ui| ui.show(Front::Nothing));
+    run(host, target, 0.6);
+    let rect = host.rect(popup::KEY).unwrap();
+    checks.check("in the corner without the tabs", rect == [852., 16., 412., 512.], rect);
+    host.update(|ui| ui.popup = None);
+    let ends = run(host, target, 1.);
+    checks.check("closed, it's gone", ends && host.popup_page().is_none(), ends);
+
+    host.set_size((700., 800.), 2.);
+    host.update(|ui| ui.show(Front::Tabs));
+    let narrow = Offscreen::with_format(&host.gpu.device, 1400, 1600, FORMAT);
+    run(host, &narrow, 1.);
+    click(host, PUZZLE_KEY);
+    run(host, &narrow, 0.6);
+    save(host, "58-extensions-narrow");
+    let (panel, capsule) = (host.rect("tab-panel").unwrap(), host.rect(EXTENSIONS_KEY).unwrap());
+    let placed = capsule[0] + capsule[2] == panel[0] + panel[2] && capsule[1] < panel[1];
+    checks.check("in a narrow window it's above the panel", placed, capsule);
+}

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/autofill/payments/chrome_payments_autofill_client.cc b/chrome/browser/ui/autofill/payments/chrome_payments_autofill_client.cc
-index 5418283ea7..fbc277e35a 100644
+index 5418283ea7..8827d49b5a 100644
 --- a/chrome/browser/ui/autofill/payments/chrome_payments_autofill_client.cc
 +++ b/chrome/browser/ui/autofill/payments/chrome_payments_autofill_client.cc
 @@ -128,6 +128,8 @@
@@ -15,7 +15,7 @@ index 5418283ea7..fbc277e35a 100644
      bridge->RequestShowContent(ui_info, std::move(save_card_delegate));
    }
  #else   // !BUILDFLAG(IS_ANDROID)
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: Fiber windows can't host views bubbles; see fiber::Ignore*Prompt.
 +  if (fiber::IsInFiberWindow(web_contents())) {
 +    fiber::IgnoreSaveCardPrompt(std::move(callback));
@@ -29,7 +29,7 @@ index 5418283ea7..fbc277e35a 100644
      bridge->RequestShowContent(ui_info, std::move(save_card_delegate));
    }
  #else
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: see ShowSaveCreditCardLocally().
 +  if (fiber::IsInFiberWindow(web_contents())) {
 +    fiber::IgnoreUploadCardPrompt(std::move(callback));
@@ -43,7 +43,7 @@ index 5418283ea7..fbc277e35a 100644
      bridge->RequestShowContent(ui_info, std::move(save_iban_delegate));
    }
  #else
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: see ShowSaveCreditCardLocally().
 +  if (fiber::IsInFiberWindow(web_contents())) {
 +    fiber::IgnoreSaveIbanPrompt(std::move(callback));
@@ -57,7 +57,7 @@ index 5418283ea7..fbc277e35a 100644
                                                              web_contents()));
    }
  #else
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: see ShowSaveCreditCardLocally().
 +  if (fiber::IsInFiberWindow(web_contents())) {
 +    fiber::IgnoreSaveIbanPrompt(std::move(callback));
@@ -71,7 +71,7 @@ index 5418283ea7..fbc277e35a 100644
      base::OnceClosure accept_mandatory_reauth_callback,
      base::OnceClosure cancel_mandatory_reauth_callback,
      base::RepeatingClosure close_mandatory_reauth_callback) {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: see ShowSaveCreditCardLocally().
 +  if (fiber::IsInFiberWindow(web_contents())) {
 +    fiber::IgnoreMandatoryReauthPrompt(
@@ -86,7 +86,7 @@ index 5418283ea7..fbc277e35a 100644
  #if BUILDFLAG(IS_ANDROID)
    return nullptr;
  #else
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: its dialog is views', so in a Fiber window it isn't offered.
 +  if (fiber::IsInFiberWindow(web_contents())) {
 +    return nullptr;

@@ -61,9 +61,8 @@ bool FindFramework(Prefetch& prefetch) {
           linkedit_offset = static_cast<off_t>(segment->fileoff);
         }
       }
-      command = reinterpret_cast<const load_command*>(
-          UNSAFE_BUFFERS(reinterpret_cast<const char*>(command) +
-                         command->cmdsize));
+      command = reinterpret_cast<const load_command*>(UNSAFE_BUFFERS(
+          reinterpret_cast<const char*>(command) + command->cmdsize));
     }
     if (contains_self) {
       prefetch.path = _dyld_get_image_name(i);
@@ -82,8 +81,8 @@ void* ReadAhead(void* context) {
     for (off_t offset = 0; offset < prefetch->length; offset += kChunkSize) {
       radvisory advice = {
           .ra_offset = offset,
-          .ra_count = static_cast<int>(
-              std::min(kChunkSize, prefetch->length - offset)),
+          .ra_count =
+              static_cast<int>(std::min(kChunkSize, prefetch->length - offset)),
       };
       if (fcntl(fd, F_RDADVISE, &advice) == -1) {
         break;

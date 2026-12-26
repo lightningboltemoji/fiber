@@ -1,0 +1,34 @@
+diff --git a/base/version_info/nix/version_extra_utils.cc b/base/version_info/nix/version_extra_utils.cc
+index bbdbe3a74c..862f480493 100644
+--- a/base/version_info/nix/version_extra_utils.cc
++++ b/base/version_info/nix/version_extra_utils.cc
+@@ -40,7 +40,8 @@ std::string GetAppName(base::Environment& env) {
+ #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
+   static constexpr std::string_view kAppName = "com.google.Chrome";
+ #else
+-  static constexpr std::string_view kAppName = "org.chromium.Chromium";
++  // Fiber: as its .desktop file is called.
++  static constexpr std::string_view kAppName = "fiber";
+ #endif
+ 
+   std::string_view suffix;
+@@ -65,7 +66,8 @@ std::string GetSessionNamePrefix(base::Environment& env) {
+ #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
+   static constexpr std::string_view kSessionNamePrefix = "chrome";
+ #else
+-  static constexpr std::string_view kSessionNamePrefix = "chromium";
++  // Fiber: its own, beside a Chromium's.
++  static constexpr std::string_view kSessionNamePrefix = "fiber";
+ #endif
+ 
+   std::string_view suffix;
+@@ -116,7 +118,8 @@ std::string GetDesktopName(base::Environment& env) {
+   if (!name.empty()) {
+     return name;
+   }
+-  return "chromium-browser.desktop";
++  // Fiber: its own, which is also what its windows are called.
++  return "fiber.desktop";
+ #endif
+ }
+ 

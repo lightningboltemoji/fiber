@@ -1,0 +1,33 @@
+diff --git a/media/gpu/vaapi/vaapi_video_decoder.cc b/media/gpu/vaapi/vaapi_video_decoder.cc
+index dc65194667..50fc2f58f1 100644
+--- a/media/gpu/vaapi/vaapi_video_decoder.cc
++++ b/media/gpu/vaapi/vaapi_video_decoder.cc
+@@ -1212,6 +1212,8 @@ VaapiVideoDecoder::CreateAcceleratedVideoDecoder() {
+   VaapiVideoDecoderDelegate::ProtectedSessionUpdateCB protected_update_cb =
+       base::BindPostTaskToCurrentDefault(base::BindRepeating(
+           &VaapiVideoDecoder::ProtectedSessionUpdate, weak_this_));
++#if !BUILDFLAG(IS_LINUX)
++  // Fiber: see kMediaToVAProfileMap in vaapi_wrapper.cc.
+   if (profile_ >= H264PROFILE_MIN && profile_ <= H264PROFILE_MAX) {
+     auto accelerator = std::make_unique<H264VaapiVideoDecoderDelegate>(
+         this, vaapi_wrapper_, std::move(protected_update_cb),
+@@ -1221,7 +1223,9 @@ VaapiVideoDecoder::CreateAcceleratedVideoDecoder() {
+ 
+     decoder_ = std::make_unique<H264Decoder>(std::move(accelerator), profile_,
+                                              color_space_);
+-  } else if (profile_ >= VP8PROFILE_MIN && profile_ <= VP8PROFILE_MAX) {
++  } else
++#endif  // !BUILDFLAG(IS_LINUX)
++      if (profile_ >= VP8PROFILE_MIN && profile_ <= VP8PROFILE_MAX) {
+     auto accelerator =
+         std::make_unique<VP8VaapiVideoDecoderDelegate>(this, vaapi_wrapper_);
+     decoder_delegate_ = accelerator.get();
+@@ -1244,7 +1248,7 @@ VaapiVideoDecoder::CreateAcceleratedVideoDecoder() {
+               true);
+     }
+   }
+-#if BUILDFLAG(ENABLE_HEVC_PARSER_AND_HW_DECODER)
++#if BUILDFLAG(ENABLE_HEVC_PARSER_AND_HW_DECODER) && !BUILDFLAG(IS_LINUX)
+   else if (profile_ >= HEVCPROFILE_MIN && profile_ <= HEVCPROFILE_MAX) {
+     auto accelerator = std::make_unique<H265VaapiVideoDecoderDelegate>(
+         this, vaapi_wrapper_, std::move(protected_update_cb),

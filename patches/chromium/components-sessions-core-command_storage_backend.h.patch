@@ -1,5 +1,5 @@
 diff --git a/components/sessions/core/command_storage_backend.h b/components/sessions/core/command_storage_backend.h
-index a2e33ceef0..1660561d18 100644
+index a2e33ceef0..0820a9ca76 100644
 --- a/components/sessions/core/command_storage_backend.h
 +++ b/components/sessions/core/command_storage_backend.h
 @@ -20,6 +20,7 @@
@@ -14,7 +14,7 @@ index a2e33ceef0..1660561d18 100644
    // Returns the commands from the last session file.
    ReadCommandsResult ReadLastSessionCommands();
  
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: reads one of the previous sessions Fiber keeps
 +  // (fiber/browser/hooks/previous_session.h).
 +  static ReadCommandsResult ReadCommandsFromFile(const base::FilePath& path);

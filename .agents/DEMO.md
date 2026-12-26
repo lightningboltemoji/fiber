@@ -103,7 +103,7 @@ title, description or value contains (`AXButton "Hum"`, `AXButton "Allow" #3`
 for the third), an element of the active page by CSS selector
 (`page "#nearby"`, found over DevTools), or one of the names for Fiber's UI:
 `omnibar`, `palette`, `results` (their suggestions), `overlay` (the tab
-overlay's tabs) and `pins`. To find what to target, put `Tree` where it's
+overlay's tabs) and `pins` (the first). To find what to target, put `Tree` where it's
 needed and play the tape with `--rehearse`, which records nothing:
 
 ```sh

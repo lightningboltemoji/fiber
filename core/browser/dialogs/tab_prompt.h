@@ -10,8 +10,6 @@
 #include "content/public/browser/web_contents_observer.h"
 #include "fiber/browser/dialogs/prompt.h"
 
-@class FiberPromptContent;
-
 namespace fiber {
 
 // A Prompt over a tab's page (Prompt::ShowForTab()). Like Chrome's tab-modal
@@ -23,7 +21,7 @@ class TabPrompt : public content::WebContentsObserver {
   // is destroyed first. Outside a Fiber window, it ends without an answer
   // after this returns.
   static std::unique_ptr<TabPrompt> Show(content::WebContents* web_contents,
-                                         FiberPromptContent* content,
+                                         const PromptContent& content,
                                          Prompt::Callback callback);
 
   TabPrompt(const TabPrompt&) = delete;

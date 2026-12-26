@@ -1,5 +1,5 @@
 diff --git a/content/renderer/media/audio_decoder.cc b/content/renderer/media/audio_decoder.cc
-index d7ca1c3111..65ed45f05c 100644
+index d7ca1c3111..8050bf9444 100644
 --- a/content/renderer/media/audio_decoder.cc
 +++ b/content/renderer/media/audio_decoder.cc
 @@ -9,12 +9,14 @@
@@ -13,18 +13,32 @@ index d7ca1c3111..65ed45f05c 100644
  #include "base/strings/string_util.h"
  #include "base/strings/to_string.h"
  #include "base/time/time.h"
-+#include "fiber/media/hooks/web_audio_decoder.h"
++#include "build/build_config.h"
  #include "media/base/audio_bus.h"
  #include "media/base/audio_timestamp_helper.h"
  #include "media/base/limits.h"
-@@ -38,7 +40,9 @@ std::unique_ptr<blink::WebAudioBus> DecodeAudioFileData(
+@@ -23,6 +25,10 @@
+ #include "media/media_buildflags.h"
+ #include "third_party/blink/public/platform/web_audio_bus.h"
+ 
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++#include "fiber/media/hooks/web_audio_decoder.h"
++#endif
++
+ using media::AudioBus;
+ using media::AudioFileReader;
+ using media::InMemoryUrlProtocol;
+@@ -38,7 +44,13 @@ std::unique_ptr<blink::WebAudioBus> DecodeAudioFileData(
    const base::TimeTicks start_time = base::TimeTicks::Now();
  
    InMemoryUrlProtocol url_protocol(base::as_byte_span(data), false);
--  auto reader = std::make_unique<AudioFileReader>(&url_protocol);
-+  // Fiber: AAC, which Fiber's ffmpeg doesn't decode, goes to the GPU process.
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++  // Fiber: AAC, which Fiber's ffmpeg doesn't decode, goes to the system.
 +  auto reader = std::make_unique<AudioFileReader>(
 +      &url_protocol, base::BindRepeating(&fiber::CreateWebAudioDecoder));
++#else
+   auto reader = std::make_unique<AudioFileReader>(&url_protocol);
++#endif
    bool open_success = reader->Open();
    base::UmaHistogramBoolean("Media.ContentAudioDecoder.CreateReaderSuccess",
                              open_success);

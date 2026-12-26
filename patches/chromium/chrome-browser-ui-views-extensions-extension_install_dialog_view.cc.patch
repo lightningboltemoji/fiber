@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc b/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
-index fd9b154754..009f16f3e8 100644
+index fd9b154754..63405b1131 100644
 --- a/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
 +++ b/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
 @@ -14,6 +14,7 @@
@@ -24,7 +24,7 @@ index fd9b154754..009f16f3e8 100644
  
 +// Fiber: Fiber's prompt takes the place of this dialog (see
 +// GetDefaultShowDialogCallback()).
-+#if !BUILDFLAG(IS_MAC)
++#if !BUILDFLAG(IS_MAC) && !BUILDFLAG(IS_LINUX)
  void ShowExtensionInstallDialogImpl(
      std::unique_ptr<ExtensionInstallPromptShowParams> show_params,
      ExtensionInstallPrompt::DoneCallback done_callback,
@@ -40,7 +40,7 @@ index fd9b154754..009f16f3e8 100644
  // static
  ExtensionInstallPrompt::ShowDialogCallback
  ExtensionInstallPrompt::GetDefaultShowDialogCallback() {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: Fiber's prompt, over the veiled page, in place of Chrome's dialog.
 +  return fiber::ExtensionInstallDialogCallback();
 +#else

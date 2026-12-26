@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/extensions/extension_uninstall_dialog_impl.cc b/chrome/browser/ui/extensions/extension_uninstall_dialog_impl.cc
-index a31c6083e8..7c2a9a35d6 100644
+index a31c6083e8..8360cedeaf 100644
 --- a/chrome/browser/ui/extensions/extension_uninstall_dialog_impl.cc
 +++ b/chrome/browser/ui/extensions/extension_uninstall_dialog_impl.cc
 @@ -7,12 +7,14 @@
@@ -22,7 +22,7 @@ index a31c6083e8..7c2a9a35d6 100644
  namespace {
  
 +// Fiber: Fiber's prompt takes the place of this dialog (see Create()).
-+#if !BUILDFLAG(IS_MAC)
++#if !BUILDFLAG(IS_MAC) && !BUILDFLAG(IS_LINUX)
  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kCheckboxId);
  
  // The implementation of the uninstall dialog.
@@ -38,7 +38,7 @@ index a31c6083e8..7c2a9a35d6 100644
  extensions::ExtensionUninstallDialog::Create(Profile* profile,
                                               gfx::NativeWindow parent,
                                               Delegate* delegate) {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: Fiber's prompt, over the veiled page, in place of Chrome's dialog.
 +  return fiber::CreateExtensionUninstallDialog(profile, parent, delegate);
 +#else

@@ -8,11 +8,9 @@
 
 #include "base/functional/callback.h"
 #include "base/memory/weak_ptr.h"
+#include "fiber/browser/dialogs/prompt_content.h"
+#include "fiber/browser/dialogs/prompt_ui.h"
 #include "ui/gfx/native_ui_types.h"
-
-@class FiberPromptActionsBridge;
-@class FiberPromptContent;
-@protocol FiberPrompt;
 
 namespace content {
 class WebContents;
@@ -20,9 +18,8 @@ class WebContents;
 
 namespace fiber {
 
-// Something Chrome asks the user in a Fiber window (FiberPromptFactory):
-// adding an extension, say. Destroying it takes the prompt down without an
-// answer.
+// Something Chrome asks the user in a Fiber window: adding an extension, say.
+// Destroying it takes the prompt down without an answer.
 class Prompt {
  public:
   // The button the user pressed, or nullopt if the prompt ended without an
@@ -33,25 +30,26 @@ class Prompt {
   // which may destroy this, when the prompt ends, unless this is destroyed
   // first. Outside a Fiber window, it ends unanswered after this returns.
   static std::unique_ptr<Prompt> Show(gfx::NativeWindow window,
-                                      FiberPromptContent* content,
+                                      const PromptContent& content,
                                       Callback callback);
   // Shows `content` over `web_contents`'s page while it's the active tab of
   // its Fiber window. Otherwise as Show().
   static std::unique_ptr<Prompt> ShowForTab(content::WebContents* web_contents,
-                                            FiberPromptContent* content,
+                                            const PromptContent& content,
                                             Callback callback);
 
   Prompt(const Prompt&) = delete;
   Prompt& operator=(const Prompt&) = delete;
   ~Prompt();
 
+  // For content that lists downloads: those, and what the user does with them.
+  void SetDownloads(const std::vector<DownloadState>& downloads,
+                    PromptUI::DownloadCallback callback);
+
   // The text of `content`'s fields, in order, and whether its checkbox is
   // checked: as they stand, or as they were when the prompt ended.
   std::vector<std::u16string> GetFieldValues() const;
   bool IsCheckboxChecked() const;
-
-  // Called by the prompt's actions.
-  void OnEnded(std::optional<int> button_id);
 
  private:
   explicit Prompt(Callback callback);
@@ -59,10 +57,10 @@ class Prompt {
   // With nowhere to ask, ends without an answer, after the caller has the
   // prompt.
   void EndUnansweredSoon();
+  void OnEnded(std::optional<int> button_id);
 
   Callback callback_;
-  FiberPromptActionsBridge* __strong actions_;
-  id<FiberPrompt> __strong ui_;
+  std::unique_ptr<PromptUI> ui_;
   base::WeakPtrFactory<Prompt> weak_factory_{this};
 };
 

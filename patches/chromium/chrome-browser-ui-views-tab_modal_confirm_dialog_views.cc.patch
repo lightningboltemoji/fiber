@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/tab_modal_confirm_dialog_views.cc b/chrome/browser/ui/views/tab_modal_confirm_dialog_views.cc
-index 4839fff743..847dc3b76d 100644
+index 4839fff743..0cca13347b 100644
 --- a/chrome/browser/ui/views/tab_modal_confirm_dialog_views.cc
 +++ b/chrome/browser/ui/views/tab_modal_confirm_dialog_views.cc
 @@ -13,6 +13,8 @@
@@ -15,7 +15,7 @@ index 4839fff743..847dc3b76d 100644
  TabModalConfirmDialog* TabModalConfirmDialog::Create(
      std::unique_ptr<TabModalConfirmDialogDelegate> delegate,
      content::WebContents* web_contents) {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: Fiber windows can't host views dialogs; Fiber asks instead.
 +  if (fiber::IsInFiberWindow(web_contents)) {
 +    return fiber::CreateTabModalConfirmDialog(std::move(delegate),

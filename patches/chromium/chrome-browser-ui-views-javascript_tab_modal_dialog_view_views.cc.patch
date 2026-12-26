@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc b/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
-index 7c39cff1a2..41a680fe0b 100644
+index 7c39cff1a2..4572001e00 100644
 --- a/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
 +++ b/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
 @@ -5,12 +5,15 @@
@@ -22,7 +22,7 @@ index 7c39cff1a2..41a680fe0b 100644
      const std::u16string& default_prompt_text,
      content::JavaScriptDialogManager::DialogClosedCallback dialog_callback,
      base::OnceClosure dialog_force_closed_callback) {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: Fiber windows show JavaScript dialogs in Fiber's UI.
 +  if (fiber::IsInFiberWindow(web_contents_)) {
 +    return fiber::ShowJavaScriptDialog(

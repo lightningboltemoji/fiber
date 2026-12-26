@@ -1,0 +1,672 @@
+//! The tab overlay: the window's tabs, pins and shelves over the dimmed page. This keeps what it
+//! shows and says what the user does with it; `view` draws it.
+
+mod dimming;
+mod download_list;
+pub mod downloads;
+mod drag;
+pub mod extensions;
+pub mod layout;
+mod menus;
+mod shelf_bar;
+mod shelves;
+mod split;
+mod view;
+
+use std::{cell::Cell, collections::VecDeque};
+
+use rune::{Key, KeyEvent, Pixels, TextEdit};
+
+pub use dimming::lightness;
+pub use download_list::{
+    CLEAR_KEY, DOWNLOADS_KEY, SHOW_ALL_KEY, SUMMARY_KEY, download_button_key, download_key,
+    downloads_radius, ring, waiting_row,
+};
+use downloads::{Action, Download};
+pub use drag::{Dragged, Target};
+use layout::{Contents, Hold, Layout};
+pub use shelf_bar::{BAR_KEY, BUTTON_KEY, FIELD_KEY, segment_key};
+pub use split::{SPOT_KEY, Split};
+pub use view::{
+    DRAGGED_KEY, POOL_BLUR, POOL_KEY, POOL_RADIUS, bead_key, built_in_icon, favicon, key, title_of,
+    view,
+};
+
+/// How long a typed number waits for another digit, when one could follow it.
+const NUMBER_TIMEOUT: f64 = 0.6;
+
+#[derive(Clone, Default)]
+pub struct Tab {
+    pub id: i32,
+    pub title: String,
+    /// Its start through the host, and the rest.
+    pub url: (String, String),
+    pub favicon: Option<Pixels>,
+    pub loading: bool,
+    /// When it was last active, from any one time.
+    pub last_used: f64,
+}
+
+impl Tab {
+    pub fn full_url(&self) -> String {
+        [self.url.0.as_str(), &self.url.1].concat()
+    }
+}
+
+/// A pin, or a page on a shelf.
+#[derive(Clone, Default)]
+pub struct Pin {
+    pub id: String,
+    pub title: String,
+    pub url: (String, String),
+    pub favicon: Option<Pixels>,
+    /// Its tab, if it's open here.
+    pub tab: Option<i32>,
+    pub loading: bool,
+    pub at_pinned_url: bool,
+}
+
+#[derive(Clone, Default)]
+pub struct Shelf {
+    pub id: String,
+    pub name: String,
+    pub pages: Vec<Pin>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Item {
+    Pin(String),
+    Tab(i32),
+    /// A shelf's.
+    Page(String),
+    /// The split's right tab, in its spot.
+    Spot,
+}
+
+/// One of the list's: a tab, or a shelf's page and its tab if it's open here.
+pub struct Row<'a> {
+    pub item: Item,
+    pub tab: Option<&'a Tab>,
+    pub page: Option<&'a Pin>,
+}
+
+impl<'a> Row<'a> {
+    pub fn title(&self) -> &'a str {
+        let page = self.page.map(|page| &page.title);
+        self.tab.map(|tab| &tab.title).or(page).map_or("", String::as_str)
+    }
+
+    pub fn url(&self) -> Option<&'a (String, String)> {
+        self.tab.map(|tab| &tab.url).or(self.page.map(|page| &page.url))
+    }
+
+    pub fn favicon(&self) -> Option<&'a Pixels> {
+        let page = self.page.and_then(|page| page.favicon.as_ref());
+        self.tab.and_then(|tab| tab.favicon.as_ref()).or(page)
+    }
+}
+
+/// What the user did. Pins and shelves' pages are called by their IDs, and so are shelves.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    /// A key had nothing to do.
+    Refuse,
+    Select(i32),
+    Close(i32),
+    /// Before the other tab, or after them all.
+    Move(i32, Option<i32>),
+    PinTab(i32),
+    OpenPin(String),
+    /// Takes its tab back to its page.
+    ResetPin(String),
+    /// Makes its tab's page its own.
+    UpdatePin(String),
+    /// To a place among the pins, or its shelf's pages.
+    MovePin(String, usize),
+    Unpin(String),
+    AddShelf(String),
+    RenameShelf(String, String),
+    RemoveShelf(String),
+    /// Puts the tab's page on the shelf.
+    KeepTab(i32, String),
+    /// To another shelf, or for none back to the window's own tabs.
+    MovePage(String, Option<String>),
+    /// Shows the tab on the right of the other one.
+    Split(i32, i32),
+    /// Opens a pin's or shelf's page again, on the right of the tab.
+    SplitCopy(String, i32),
+    EndSplit,
+    SwapSplit,
+    /// Does that with the download, by its ID.
+    Download(String, Action),
+    /// Takes those that are done with off the list.
+    ClearDownloads,
+    /// Opens Chrome's page of them.
+    ShowDownloads,
+    EditAddress,
+    Dismiss,
+    /// Presses its button, by its ID, in the menu of them or not.
+    RunExtension(String, bool),
+    PinExtension(String, bool),
+    /// Opens its own menu there.
+    ExtensionMenu(String, (f32, f32)),
+    ManageExtensions,
+}
+
+#[derive(Default)]
+pub struct Tabs {
+    pub open: bool,
+    /// Whether it has shown since it opened, so what comes now comes on its own.
+    pub settled: bool,
+    pub tabs: Vec<Tab>,
+    pub pins: Vec<Pin>,
+    pub active: Option<i32>,
+    pub split: Option<Split>,
+    pub address: String,
+    pub incognito: bool,
+    /// How light the page under them is, of 100, or none if it isn't known.
+    pub lightness: Option<f32>,
+    pub selected: Option<Item>,
+    /// The row whose close button the pointer is near, and whether it's on it.
+    pub near_close: Option<(Item, bool)>,
+    /// The page whose tab its row's button just closed. The button, which removes the page now,
+    /// waits for the pointer to leave it.
+    disarmed: Option<String>,
+    /// The pin whose bead is out.
+    pub bead: Option<String>,
+    /// Whether that's for Alt, which brings out the selected one's.
+    has_bead_for_alt: bool,
+    /// Whether the pointer is on that pin, and on its bead.
+    rests: (bool, bool),
+    pub numbered: bool,
+    pub dragged: Option<Dragged>,
+    /// Whether the download the pointer is down on is on its way out of the window.
+    is_dragging_out: bool,
+    pull: drag::Pull,
+    pub scroll: f32,
+    /// A row to scroll to, once it's laid out.
+    pub reveal: bool,
+    pub size: (f32, f32),
+    pub now: f64,
+    pub events: VecDeque<Event>,
+    /// The digits typed so far, and when they're taken as they are.
+    typed: Option<(usize, f64)>,
+    hold: Cell<Option<Hold>>,
+    /// Where the pointer was as it opened. What came up under it wasn't pointed at.
+    resting: Option<(f32, f32)>,
+    pointer: (f32, f32),
+    /// None in a window that has no pins or shelves.
+    shelves: Option<Vec<Shelf>>,
+    /// The shelf whose pages are listed, or none for the window's own tabs.
+    pub listed: Option<String>,
+    /// How wide the shelf bar's segments are: the window's own tabs' and each shelf's.
+    segments: Vec<f32>,
+    pub bar_scroll: f32,
+    hovered_segment: Option<usize>,
+    /// The shelf being named, in `name`.
+    pub naming: Option<String>,
+    pub name: TextEdit,
+    /// Whether the next new shelf is one the user just added.
+    adding: bool,
+    /// A shelf the user deleted, and when that can no longer be undone.
+    deleted: Option<(String, f64)>,
+    /// Those in progress or to review first, and then the newest.
+    pub downloads: Vec<Download>,
+    peeks: Vec<(i32, i32)>,
+    /// Whether the capsule is open, into the list of them.
+    pub downloads_open: bool,
+    hovered_download: Option<String>,
+    /// None for a window that has none to show, and its puzzle piece.
+    extensions: Option<Vec<extensions::Extension>>,
+    pinned_extensions: Vec<String>,
+    /// Whether the menu of them is open.
+    pub extensions_open: bool,
+    /// Until when the capsule shows that the last one finished.
+    finished_until: Option<f64>,
+}
+
+impl Tabs {
+    pub fn set_open(&mut self, open: bool) {
+        if self.open == open {
+            return;
+        }
+        if !open {
+            self.end_naming(true);
+            self.commit_deletion();
+        }
+        self.open = open;
+        self.settled = false;
+        self.hold.set(None);
+        self.resting = Some(self.pointer);
+        self.listed = self.shelf_of_active();
+        self.reveal_segment();
+        self.selected = self.initial_selection();
+        self.reveal_at_once();
+        self.reveal = open;
+        (self.near_close, self.bead, self.dragged, self.typed) = (None, None, None, None);
+        (self.disarmed, self.hovered_segment) = (None, None);
+        self.numbered = false;
+        self.show_downloads(false);
+        self.show_extensions(false);
+        self.finished_until = None;
+    }
+
+    /// Has the list start out scrolled to the selection.
+    fn reveal_at_once(&mut self) {
+        let row = self.rows().iter().position(|row| self.is_selected(&row.item));
+        self.scroll = row.map_or(0., |row| self.layout().scroll_to(row));
+    }
+
+    pub fn set_size(&mut self, size: (f32, f32)) {
+        self.size = size;
+        self.hold.set(None);
+    }
+
+    pub fn set_tabs(&mut self, tabs: Vec<Tab>, active: Option<i32>) {
+        self.change(|this| (this.tabs, this.active) = (tabs, active.map(|id| this.under(id))));
+    }
+
+    /// Each peek and the tab it's over, which is first and stands for both.
+    pub fn set_peeks(&mut self, peeks: Vec<(i32, i32)>) {
+        self.change(|this| {
+            this.peeks = peeks;
+            this.active = this.active.map(|id| this.under(id));
+        });
+    }
+
+    /// The tab that a peek is over, or any other itself.
+    fn under(&self, tab: i32) -> i32 {
+        self.peeks.iter().find(|(_, peek)| *peek == tab).map_or(tab, |(lower, _)| *lower)
+    }
+
+    /// The tab of the peek that's over it.
+    fn peek_over(&self, tab: i32) -> Option<&Tab> {
+        let (_, peek) = self.peeks.iter().find(|(lower, _)| *lower == tab)?;
+        self.tabs.iter().find(|tab| tab.id == *peek)
+    }
+
+    pub fn set_pins(&mut self, pins: Vec<Pin>) {
+        self.change(|this| this.pins = pins);
+        let out = |id: &String| self.pins.iter().any(|pin| pin.id == *id && pin.tab.is_some());
+        self.bead = self.bead.take().filter(out);
+    }
+
+    /// Selects what takes the place of the selection, if `change` takes that away.
+    fn change(&mut self, change: impl FnOnce(&mut Self)) {
+        let before = self.rows().iter().position(|row| self.is_selected(&row.item));
+        change(self);
+        self.settled = self.open;
+        let there = match &self.selected {
+            Some(Item::Pin(id)) => self.pins.iter().any(|pin| pin.id == *id),
+            Some(Item::Spot) => self.split.is_some(),
+            Some(item) => self.rows().iter().any(|row| row.item == *item),
+            None => false,
+        };
+        if !there {
+            let rows = self.rows();
+            let next = before.and_then(|index| rows.get(index.min(rows.len().saturating_sub(1))));
+            self.selected = next.map(|row| row.item.clone()).or_else(|| self.initial_selection());
+        }
+    }
+
+    /// What the list has: a shelf's pages, or the tabs that aren't a pin's, a shelf's or in the
+    /// split's spot.
+    pub fn rows(&self) -> Vec<Row<'_>> {
+        let tab = |id| self.tabs.iter().find(|tab| tab.id == id);
+        if let Some(shelf) = self.listed_shelf() {
+            let rows = shelf.pages.iter().map(|page| Row {
+                item: Item::Page(page.id.clone()),
+                tab: page.tab.and_then(tab),
+                page: Some(page),
+            });
+            return rows.collect();
+        }
+        let kept = |id| {
+            self.split.is_some_and(|split| split.right == id)
+                || self.under(id) != id
+                || self.kept().any(|pin| pin.tab == Some(id))
+        };
+        let tabs = self.tabs.iter().filter(|tab| !kept(tab.id));
+        tabs.map(|tab| Row { item: Item::Tab(tab.id), tab: Some(tab), page: None }).collect()
+    }
+
+    /// The pins and the shelves' pages.
+    fn kept(&self) -> impl Iterator<Item = &Pin> {
+        self.pins.iter().chain(self.shelves().flat_map(|shelf| &shelf.pages))
+    }
+
+    pub fn tab_of(&self, item: &Item) -> Option<i32> {
+        match item {
+            Item::Tab(id) => self.tabs.iter().any(|tab| tab.id == *id).then_some(*id),
+            Item::Pin(id) | Item::Page(id) => self.kept().find(|pin| pin.id == *id)?.tab,
+            Item::Spot => self.split.map(|split| split.right),
+        }
+    }
+
+    pub fn layout(&self) -> Layout {
+        let contents = Contents {
+            rows: self.rows().len() + usize::from(self.guest().is_some()),
+            pins: self.pins.len(),
+            explains_empty: self.listed.is_some(),
+            bar: self.shelves.is_some().then(|| (&*self.segments, self.bar_button_width())),
+            downloads: self
+                .downloads_summary()
+                .map(|summary| download_list::capsule_width(&summary)),
+            extensions: self.extensions_width(),
+            address: view::address_width(self),
+        };
+        let layout = Layout::new(self.size, contents, self.hold.get().filter(|_| self.open));
+        if self.open {
+            self.hold.set(Some(layout.hold));
+        }
+        layout
+    }
+
+    /// Closing from the list keeps the rows where they are, even once a switch of shelves has the
+    /// shelf bar stay instead.
+    fn hold_panel(&self) {
+        self.hold.set(Some(Hold::Top(self.layout().panel.y)));
+    }
+
+    fn is_selected(&self, item: &Item) -> bool {
+        self.selected.as_ref() == Some(item)
+    }
+
+    fn initial_selection(&self) -> Option<Item> {
+        let active = |pin: &&Pin| pin.tab.is_some() && pin.tab == self.active;
+        let pin = |pin: &Pin| Item::Pin(pin.id.clone());
+        let spot = self.split.filter(|split| Some(split.right) == self.active);
+        (self.pins.iter().find(active).map(pin))
+            .or(spot.map(|_| Item::Spot))
+            .or_else(|| self.initial_row())
+            .or_else(|| self.pins.first().map(pin))
+    }
+
+    fn initial_row(&self) -> Option<Item> {
+        let rows = self.rows();
+        let active = rows.iter().find(|row| row.tab.is_some_and(|tab| self.leads(tab.id)));
+        active.or(rows.first()).map(|row| row.item.clone())
+    }
+
+    fn select(&mut self, item: Option<Item>) {
+        if item.is_some() {
+            self.selected = item;
+            self.reveal = true;
+            self.bring_out_bead();
+        }
+    }
+
+    /// While Alt is held, the selected pin's, if it's open.
+    fn bring_out_bead(&mut self) {
+        let selected = match &self.selected {
+            Some(Item::Pin(id)) if self.numbered => Some(id),
+            _ => None,
+        };
+        let is_open = |id: &&String| self.pins.iter().any(|it| it.id == **id && it.tab.is_some());
+        if let Some(id) = selected.filter(is_open).cloned() {
+            (self.bead, self.has_bead_for_alt) = (Some(id), true);
+        } else if std::mem::take(&mut self.has_bead_for_alt) {
+            self.bead = None;
+        }
+    }
+
+    /// Switches to its tab, or opens it.
+    pub fn pick(&mut self, item: &Item) {
+        let tab = self.tab_of(item);
+        self.events.push_back(match (tab, item) {
+            (Some(tab), _) if self.is_settled_on(tab) => Event::Dismiss,
+            (None, Item::Spot) => Event::Dismiss,
+            (_, Item::Pin(id)) | (None, Item::Page(id)) => Event::OpenPin(id.clone()),
+            (Some(tab), _) => Event::Select(tab),
+            (None, Item::Tab(tab)) => Event::Select(*tab),
+        });
+    }
+
+    fn close_selected(&mut self) {
+        self.hold_panel();
+        let tab = self.selected.as_ref().and_then(|item| self.tab_of(item));
+        self.events.extend(tab.map(Event::Close));
+    }
+
+    fn remove_selected(&mut self) {
+        if let Some(Item::Page(id)) = &self.selected {
+            self.events.push_back(Event::Unpin(id.clone()));
+            self.hold_panel();
+        } else {
+            self.events.push_back(Event::Refuse);
+        }
+    }
+
+    /// A row's close button: a tab closes, a shelf's page keeping its row, and a page without a
+    /// tab is removed.
+    pub fn press_close(&mut self, item: &Item) {
+        self.hold_panel();
+        match (self.tab_of(item), item) {
+            (Some(tab), _) => {
+                if let Item::Page(id) = item {
+                    self.disarmed = Some(id.clone());
+                }
+                self.events.push_back(Event::Close(tab));
+            }
+            (None, Item::Page(id)) if self.disarmed.as_ref() != Some(id) => {
+                self.events.push_back(Event::Unpin(id.clone()));
+            }
+            _ => {}
+        }
+    }
+
+    /// The bead takes the pin's tab back to the pinned page, and once it's there, closes it.
+    pub fn press_bead(&mut self, id: &str) {
+        let pin = self.pins.iter().find(|pin| pin.id == id);
+        self.events.extend(pin.and_then(|pin| match pin.tab {
+            Some(tab) if pin.at_pinned_url => Some(Event::Close(tab)),
+            Some(_) => Some(Event::ResetPin(pin.id.clone())),
+            None => None,
+        }));
+    }
+
+    /// An open pin the pointer rests on brings out its bead, which goes as the pointer leaves both.
+    pub fn rest_on_pin(&mut self, id: &str, resting: bool) {
+        if resting {
+            let open = self.pins.iter().any(|pin| pin.id == id && pin.tab.is_some());
+            self.bead = (open && self.dragged.is_none()).then(|| id.into());
+            self.has_bead_for_alt = false;
+            self.rests = (true, false);
+        } else if self.bead.as_deref() == Some(id) {
+            self.rests.0 = false;
+            self.leave_bead();
+        }
+    }
+
+    pub fn rest_on_bead(&mut self, id: &str, resting: bool) {
+        if self.bead.as_deref() == Some(id) {
+            self.rests.1 = resting;
+            self.leave_bead();
+        }
+    }
+
+    fn leave_bead(&mut self) {
+        if self.rests == (false, false) && !self.has_bead_for_alt {
+            self.bead = None;
+        }
+    }
+
+    pub fn hover(&mut self, item: &Item, pointer: (f32, f32)) -> bool {
+        self.pointer = pointer;
+        if self.resting.is_some_and(|resting| resting == pointer) || self.dragged.is_some() {
+            return false;
+        }
+        self.resting = None;
+        let changes = !self.is_selected(item);
+        if changes {
+            self.selected = Some(item.clone());
+        }
+        changes
+    }
+
+    /// The pointer is near a row's close button, or on it, or for none not near any.
+    pub fn near_close(&mut self, near: Option<(Item, bool)>) -> bool {
+        let near = near.filter(|_| self.dragged.is_none());
+        let changes = self.near_close != near;
+        self.near_close = near;
+        let on = |id: &String| self.near_close == Some((Item::Page(id.clone()), true));
+        self.disarmed = self.disarmed.take().filter(on);
+        changes
+    }
+
+    /// The pointer moved with nothing of the overlay's under it.
+    pub fn pointed(&mut self, pointer: (f32, f32)) -> bool {
+        self.pointer = pointer;
+        self.near_close(None)
+    }
+
+    /// Whether the key was the tabs'.
+    pub fn key(&mut self, event: &KeyEvent) -> bool {
+        match &event.key {
+            Key::Text(text) if event.mods.alt => {
+                if let Some(digit) = text.chars().next().and_then(|c| c.to_digit(10)) {
+                    self.type_digit(digit as usize);
+                }
+                return true;
+            }
+            Key::Up => self.step((0, 1)),
+            Key::Down => self.step((0, -1)),
+            Key::Left if self.selects_in_list() => self.step_shelf(-1),
+            Key::Right if self.selects_in_list() => self.step_shelf(1),
+            Key::Left => self.step((-1, 0)),
+            Key::Right => self.step((1, 0)),
+            Key::Tab => self.step_through(if event.mods.shift { -1 } else { 1 }),
+            Key::Enter if event.mods.alt && self.has_bead_for_alt => {
+                if let Some(id) = self.bead.clone() {
+                    self.press_bead(&id);
+                }
+            }
+            Key::Enter => match self.selected.clone() {
+                Some(item) => self.pick(&item),
+                None => self.events.push_back(Event::Dismiss),
+            },
+            Key::Escape if self.downloads_open => self.show_downloads(false),
+            Key::Escape if self.extensions_open => self.show_extensions(false),
+            Key::Escape | Key::Command('s') => self.events.push_back(Event::Dismiss),
+            Key::Command('w') if !event.mods.shift => self.close_selected(),
+            Key::Command('z') if !event.mods.shift => self.undo_deletion(),
+            Key::Backspace | Key::Delete => self.remove_selected(),
+            _ => return false,
+        }
+        self.typed = None;
+        true
+    }
+
+    fn selects_in_list(&self) -> bool {
+        !matches!(self.selected, Some(Item::Pin(_) | Item::Spot))
+    }
+
+    /// Alt shows the rows' numbers. Letting go of it takes the one typed so far.
+    pub fn set_alt(&mut self, held: bool) {
+        self.numbered = self.open && held;
+        self.bring_out_bead();
+        if !held {
+            self.pick_typed();
+        }
+    }
+
+    fn type_digit(&mut self, digit: usize) {
+        let rows = self.rows();
+        let count = rows.len();
+        let number = self.typed.map_or(0, |(number, _)| number) * 10 + digit;
+        let item = number.checked_sub(1).and_then(|index| rows.get(index));
+        let Some(item) = item.map(|row| row.item.clone()) else {
+            self.typed = None;
+            self.events.push_back(Event::Refuse);
+            return;
+        };
+        self.select(Some(item));
+        self.typed = Some((number, self.now + NUMBER_TIMEOUT));
+        if number * 10 > count {
+            self.pick_typed();
+        }
+    }
+
+    fn pick_typed(&mut self) {
+        let typed = self.typed.take();
+        let item =
+            typed.and_then(|(number, _)| self.rows().get(number - 1).map(|row| row.item.clone()));
+        if let Some(item) = item {
+            self.pick(&item);
+        }
+    }
+
+    pub fn tick(&mut self) {
+        if self.typed.is_some_and(|(_, due)| self.now >= due) {
+            self.pick_typed();
+        }
+        if self.deleted.as_ref().is_some_and(|(_, due)| self.now >= *due) {
+            self.commit_deletion();
+        }
+        self.finished_until = self.finished_until.filter(|until| self.now < *until);
+    }
+
+    /// When `tick` next has something to do.
+    pub fn due(&self) -> Option<f64> {
+        let typed = self.typed.map(|(_, due)| due);
+        let deleted = self.deleted.as_ref().map(|(_, due)| *due);
+        [typed, deleted, self.finished_until].into_iter().flatten().min_by(f64::total_cmp)
+    }
+
+    /// Through the pins as a grid whose rows rise from the list, then the list as a column.
+    fn step(&mut self, (across, up): (isize, isize)) {
+        let rows = self.rows();
+        let columns = self.layout().columns as isize;
+        let row = |index: isize| {
+            let index = usize::try_from(index).ok()?;
+            rows.get(index).map(|row| row.item.clone())
+        };
+        let pin = |index: isize| {
+            usize::try_from(index)
+                .ok()
+                .and_then(|index| self.pins.get(index))
+                .map(|pin| Item::Pin(pin.id.clone()))
+        };
+        let last = self.pins.len() as isize - 1;
+        let next = match &self.selected {
+            Some(Item::Pin(id)) => {
+                let index = self.pins.iter().position(|pin| pin.id == *id).unwrap_or(0) as isize;
+                match (across, up) {
+                    (0, 1) if index / columns == last / columns => None,
+                    (0, 1) => pin((index + columns).min(last)),
+                    (0, _) if index < columns => row(0),
+                    (0, _) => pin(index - columns),
+                    _ => pin(index + across),
+                }
+            }
+            Some(Item::Spot) => match (across, up) {
+                (0, 1) => pin(0),
+                (1, _) => None,
+                _ => row(0),
+            },
+            Some(item) => {
+                let index = rows.iter().position(|row| row.item == *item).unwrap_or(0) as isize;
+                match up {
+                    0 => None,
+                    1 if index == 0 => pin(0),
+                    _ => row(index - up),
+                }
+            }
+            None => self.initial_selection(),
+        };
+        self.select(next);
+    }
+
+    /// Through the pins, the split's spot, then the rows.
+    fn step_through(&mut self, by: isize) {
+        let pins = self.pins.iter().map(|pin| Item::Pin(pin.id.clone()));
+        let spot = self.split.map(|_| Item::Spot);
+        let items: Vec<Item> =
+            pins.chain(spot).chain(self.rows().into_iter().map(|row| row.item)).collect();
+        let next = match items.iter().position(|item| self.is_selected(item)) {
+            Some(index) => index.checked_add_signed(by).and_then(|next| items.get(next).cloned()),
+            None => self.initial_selection(),
+        };
+        self.select(next);
+    }
+}

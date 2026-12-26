@@ -1,0 +1,38 @@
+diff --git a/ui/gfx/animation/animation_linux.cc b/ui/gfx/animation/animation_linux.cc
+index 8b3afc6584..a9248a9929 100644
+--- a/ui/gfx/animation/animation_linux.cc
++++ b/ui/gfx/animation/animation_linux.cc
+@@ -4,17 +4,16 @@
+ 
+ #include "ui/gfx/animation/animation.h"
+ 
+-#include "ui/linux/linux_ui.h"
+-
+ namespace gfx {
+ 
+ namespace {
+ 
+ // Linux toolkits only have a global setting for whether animations should be
+ // enabled.  So use it for all of the specific settings that Chrome needs.
++// Fiber: set by SetAnimationsEnabled().
++bool g_animations_enabled = true;
+ bool AnimationsEnabled() {
+-  auto* linux_ui = ui::LinuxUi::instance();
+-  return !linux_ui || linux_ui->AnimationsEnabled();
++  return g_animations_enabled;
+ }
+ 
+ }  // namespace
+@@ -29,6 +28,12 @@ bool Animation::ScrollAnimationsEnabledBySystem() {
+   return AnimationsEnabled();
+ }
+ 
++// static
++void Animation::SetAnimationsEnabled(bool enabled) {
++  g_animations_enabled = enabled;
++  UpdatePrefersReducedMotion();
++}
++
+ // static
+ void Animation::UpdatePrefersReducedMotion() {
+   prefers_reduced_motion_ = !AnimationsEnabled();

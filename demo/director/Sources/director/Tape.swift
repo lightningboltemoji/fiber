@@ -71,9 +71,9 @@ enum Target: CustomStringConvertible {
   static let aliases: [String: Target] = [
     "omnibar": .element(role: "AXTextField", label: nil, index: 0),
     "palette": .element(role: "AXTextField", label: nil, index: 0),
-    "results": .element(role: "AXScrollArea", label: nil, index: 1),
-    "overlay": .element(role: "AXGroup", label: "Tabs", index: 0),
-    "pins": .element(role: "AXGroup", label: "Pinned", index: 0),
+    "results": .element(role: "AXList", label: "Results", index: 0),
+    "overlay": .element(role: "AXList", label: "Tabs", index: 0),
+    "pins": .element(role: "AXButton", label: "Pinned", index: 0),
   ]
 
   var description: String {

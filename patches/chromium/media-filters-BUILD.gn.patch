@@ -1,14 +1,30 @@
 diff --git a/media/filters/BUILD.gn b/media/filters/BUILD.gn
-index dd70020466..2b13b73beb 100644
+index dd70020466..2521ef2b56 100644
 --- a/media/filters/BUILD.gn
 +++ b/media/filters/BUILD.gn
-@@ -294,6 +294,9 @@ source_set("filters") {
+@@ -2,6 +2,7 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++import("//fiber/media/system_ffmpeg.gni")
+ import("//media/gpu/args.gni")
+ import("//media/media_options.gni")
+ 
+@@ -294,6 +295,17 @@ source_set("filters") {
        "mac/audio_toolbox_audio_encoder.h",
      ]
      deps += [ "//media/base/mac" ]
 +
 +    # Fiber: Fiber's AAC decoding hooks (see audio_toolbox_audio_decoder.cc).
 +    deps += [ "//fiber/media" ]
++  }
++  if (is_linux) {
++    # Fiber: H.264 and AAC, through the system's ffmpeg.
++    sources += fiber_system_decoder_sources
++    deps += [
++      "//fiber/media:aac",
++      "//fiber/media:system_ffmpeg",
++    ]
    }
    if (is_win && enable_platform_dts_audio) {
      sources += [

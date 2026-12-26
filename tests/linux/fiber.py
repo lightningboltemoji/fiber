@@ -1,0 +1,1704 @@
+#!/usr/bin/env python3
+"""Drives out/Release's Fiber on Hyprland, with its keys and a mouse, and checks what Chrome says
+is open. It takes over the keyboard and mouse. Pictures and logs go to out/, with the profile.
+
+Usage: make test-linux ONLY="part...", each a `go_` below, or else it's all of it.
+"""
+
+import hashlib
+import json
+import os
+import pathlib
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+
+try:
+    import gi
+except ImportError:
+    gi = None
+
+from checks import DEVTOOLS, check, close_page, failed, pages, until
+from desktop import CONFIG, DOWNLOADS, OUT, PROFILE, ROOT
+from desktop import key, pixel, shot, title, type_text, wanted, watch_windows, window, windows
+from input_method import InputMethod
+from pointer import MIDDLE, RIGHT, Pointer
+from portal import Portal
+from web_pages import PORT, heights, let_go, serve, widths
+
+# By name, in the order they run.
+parts = {}
+NEED_GI = ["screen-reader", "appearance"]
+
+
+def part(run):
+    parts[run.__name__.removeprefix("go_").replace("_", "-")] = run
+    return run
+
+
+@part
+def go_omnibar(pointer):
+    """With only the tab hix."""
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/second")
+    key("Return")
+    until(title, "Second page")
+    (left, top), (width, height) = window()["at"], window()["size"]
+    # Its panel is a fifth of the way down, with rows 38 high below the field.
+    row = lambda i: top + round(height * 0.2) + 6 + 57 + 6 + 38 * i + 19
+
+    key("l", "CTRL")
+    type_text("firs")
+    time.sleep(0.6)
+    shot("28-parts")
+    pointer.click(left + width / 2 - 200, row(1), MIDDLE)
+    both = ["first", "first", "second"]
+    check("a middle click opens a suggestion in a tab", until(pages, both) == both, pages())
+    check("behind this one", title() == "Second page", title())
+    close_page("first")
+    until(pages, ["second"])
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/first")
+    key("Return")
+    until(title, "First page")
+
+    key("l", "CTRL")
+    type_text("secon")
+    time.sleep(0.6)
+    shot("29-switch")
+    key("Tab")
+    key("Tab")
+    time.sleep(0.2)
+    shot("30-switch-selected")
+    key("Return")
+    check("one that's open can be switched to", until(title, "Second page") == "Second page", title())
+    check("which opens nothing", pages() == ["first", "second"], pages())
+
+    key("l", "CTRL")
+    type_text("firs")
+    time.sleep(0.6)
+    shot("31-to-remove")
+    # Within the panel only while it has two rows.
+    lowest = lambda: pixel(width // 2, round(height * 0.2) + 181 - 12)
+    before = lowest()
+    key("Delete", "SHIFT")
+    time.sleep(0.5)
+    shot("32-removed")
+    after = lowest()
+    changes = max(abs(a - b) for a, b in zip(before, after))
+    check("Shift+Delete removes one", changes > 12, (before, after))
+    key("Escape")
+    key("w", "CTRL")
+    until(pages, ["first"])
+    type_text("hix")
+    until(title, "hix")
+
+
+@part
+def go_page(pointer):
+    """With only the tab hix."""
+    blue = (0x3D, 0x8B, 0xFF)
+    is_bar = lambda: all(abs(a - b) < 16 for a, b in zip(pixel(24, 1), blue))
+    check("no load bar over a page that's loaded", not is_bar())
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/slow")
+    key("Return")
+    check("a slow page has one", until(is_bar, True, 2.5))
+    shot("25-loading")
+    check("until it's loaded", not until(is_bar, False))
+
+    (left, top), (width, height) = window()["at"], window()["size"]
+    corners = lambda: (pixel(24, -24), pixel(-25, -24))
+    pointer.move(left + width / 2, top + height * 0.3)
+    time.sleep(0.5)
+    before = corners()
+    pointer.move(left + width / 2, top + height * 0.8)
+    time.sleep(0.6)
+    now = corners()
+    same = lambda one, other: all(abs(a - b) < 6 for a, b in zip(one, other))
+    is_left = not same(now[0], before[0]) and same(now[1], before[1])
+    check("a link's URL shows in the left corner", is_left, (before, now))
+    shot("26-link")
+    pointer.move(left + 60, top + height - 20)
+    time.sleep(0.6)
+    now = corners()
+    check("or the right, out of the pointer's way", not same(now[1], before[1]), now)
+    shot("27-link-right")
+    pointer.move(left + width / 2, top + height * 0.3)
+    goes = lambda: all(same(*pair) for pair in zip(corners(), before))
+    check("and goes", until(goes, True), (before, corners()))
+    key("w", "CTRL")
+    until(pages, ["first"])
+
+
+def downloads_at(count):
+    """Where the downloads are with one tab and two pins: their capsule, and with it open their
+    list's buttons and those of its rows, by which it is from the right."""
+    x, y = place(1, 2, bar=640)
+    right, bottom = x + 14, y + 28
+    top = bottom - 40 - 20 - 54 * min(count, 6) + 2
+
+    def at(row=None, button=None, all=False, clear=False):
+        if row is not None:
+            across = right - 200 if button is None else right - 32 - 28 * button
+            return across, top + 10 + 54 * row + 26
+        if all or clear:
+            return right - 360 + (43 if all else 108), bottom - 20
+        return x - 24, y
+
+    return at
+
+
+def download(name):
+    key("l", "CTRL")
+    type_text(f"127.0.0.1:{PORT}/file/{name}")
+    key("Return")
+
+
+@part
+def go_downloads(pointer):
+    """With only the tab hix."""
+    files = lambda: sorted(file.name for file in DOWNLOADS.glob("*"))
+    going = lambda: len([name for name in files() if name.endswith(".crdownload")])
+    whole = lambda *names: until(lambda: [n for n in files() if ".crd" not in n], [*names], 8)
+    download("done.pdf")
+    check("a file downloads", whole("done.pdf") == ["done.pdf"], files())
+    download("slow.iso")
+    download("slow.zip")
+    check("two more start", until(going, 2) == 2, files())
+    time.sleep(1)
+    open_tabs(1)
+    shot("29-downloads")
+    at = downloads_at(3)
+    pointer.click(*at())
+    time.sleep(0.6)
+    shot("30-downloads-open")
+    pointer.click(*at(row=0, button=0))
+    check("a row's button cancels one", until(going, 1) == 1, files())
+    time.sleep(0.6)
+    # It goes after the other, being done with.
+    pointer.click(*at(row=1, button=1))
+    check("and gets it again", until(going, 2) == 2, files())
+    key("Escape")
+    key("Escape")
+    type_text("d")
+    check("Escape closes the list and then the tabs", until(title, "hixd") == "hixd", title())
+    key("BackSpace")
+    until(title, "hix")
+
+    key("w", "CTRL|SHIFT")
+    time.sleep(1.5)
+    shot("31-downloads-closing")
+    check("closing the window waits for its downloads", len(windows()) == 1)
+    key("Escape")
+    time.sleep(0.5)
+    type_text("d")
+    check("or doesn't", until(title, "hixd") == "hixd", title())
+    check("and opens no page of Chrome's", pages() == ["first"], pages())
+    key("BackSpace")
+    let_go.set()
+    names = ["done.pdf", "slow.iso", "slow.zip"]
+    check("and they finish", whole(*names) == names, files())
+    open_tabs(1)
+    at = downloads_at(4)
+    pointer.click(*at())
+    time.sleep(0.6)
+    shot("32-downloads-finished")
+    pointer.click(*at(all=True))
+    page = ["chrome://downloads/", "first"]
+    check("Show all opens Chrome's page", until(pages, page) == page, pages())
+    key("w", "CTRL")
+    until(pages, ["first"])
+    open_tabs(1)
+    pointer.click(*at())
+    time.sleep(0.6)
+    pointer.click(*at(clear=True))
+    time.sleep(0.6)
+    shot("33-downloads-cleared")
+    key("Escape")
+    type_text("d")
+    check("and Clear takes them all off", until(title, "hixd") == "hixd", title())
+    key("BackSpace")
+    until(title, "hix")
+
+
+def blue_button():
+    """The middle of the tinted one, or None. The page has another blue."""
+    (left, top), (width, height) = window()["at"], window()["size"]
+    size = f"{left},{top} {width}x{height}"
+    data = subprocess.check_output(["grim", "-s", "1", "-g", size, "-t", "ppm", "-"])
+    _, across, down, _ = data[:32].split()[:4]
+    across, pixels = int(across), data[-3 * int(across) * int(down) :]
+    found = [
+        i // 3 for i in range(0, len(pixels), 3) if pixels[i : i + 3] == bytes((0x3D, 0x8B, 0xFF))
+    ]
+    if len(found) < 200:
+        return None
+    xs, ys = sorted(i % across for i in found), sorted(i // across for i in found)
+    # Near its left end, clear of its name.
+    return left + xs[len(xs) // 50] + 4, top + ys[len(ys) // 2]
+
+
+@part
+def go_prompts(pointer):
+    """With only the tab hix."""
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/ask")
+    key("Return")
+    until(title, "Ask page")
+    told = lambda wanted: until(title, f"told {wanted}", 3) == f"told {wanted}"
+
+    def ask(what):
+        type_text(what)
+        time.sleep(1.8)
+
+    ask("c")
+    shot("34-confirm")
+    key("Return")
+    check("Enter answers a page's confirm()", told("true"), title())
+    ask("c")
+    key("Escape")
+    check("and Escape says no", told("false"), title())
+    ask("p")
+    type_text("new")
+    shot("35-prompt")
+    key("Return")
+    check("a page's prompt() gets what's typed", told("new"), title())
+    ask("p")
+    pointer.click(*blue_button())
+    check("or what it had, by a click", told("old"), title())
+
+    ask("n")
+    shot("36-permission")
+    key("Return")
+    time.sleep(0.3)
+    check("Enter doesn't allow a permission", title() == "told old", title())
+    key("1", "CTRL")
+    until(title, "hix")
+    time.sleep(0.6)
+    check("it goes with its tab", blue_button() is None)
+    type_text("d")
+    check("which leaves the other's keys alone", until(title, "hixd") == "hixd", title())
+    key("BackSpace")
+    until(title, "hix")
+    key("2", "CTRL")
+    time.sleep(2.2)
+    check("and comes back with it", blue_button() is not None)
+    pointer.click(*blue_button())
+    check("a click allows it", told("granted"), title())
+    ask("g")
+    key("Escape")
+    check("Escape dismisses one", told("1"), title())
+    ask("m")
+    shot("37-open-app")
+    key("Escape")
+    ask("u")
+    check("the page has the keyboard again", told("ready"), title())
+    key("w", "CTRL")
+    time.sleep(1.4)
+    shot("38-leave")
+    key("Escape")
+    time.sleep(0.4)
+    check("a page can have you stay", pages() == ["ask", "first"], pages())
+    key("w", "CTRL")
+    time.sleep(1.4)
+    key("Return")
+    check("or leave", until(pages, ["first"]) == ["first"], pages())
+
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/secret")
+    key("Return")
+    time.sleep(2)
+    type_text("ada")
+    key("Tab")
+    type_text("love lace")
+    shot("39-sign-in")
+    key("Return")
+    check("signing in to a site", until(title, "Secret page") == "Secret page", title())
+    key("w", "CTRL")
+    until(pages, ["first"])
+
+
+@part
+def go_find(pointer):
+    """With only the tab hix."""
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/words")
+    key("Return")
+    until(title, "Words page")
+    key("f", "CTRL")
+    time.sleep(0.4)
+    type_text("fiber")
+    time.sleep(0.8)
+    shot("40-find")
+    key("Return")
+    time.sleep(0.4)
+    shot("41-find-next")
+    key("Escape")
+    # What's found stays selected, for the page to say which it is.
+    type_text("s")
+    check("find goes to the next match", until(title, "at 2") == "at 2", title())
+    key("g", "CTRL")
+    time.sleep(0.4)
+    key("Escape")
+    type_text("s")
+    check("Ctrl+G goes on from there", until(title, "at 3") == "at 3", title())
+    key("f", "CTRL")
+    time.sleep(0.4)
+    type_text("nowhere")
+    time.sleep(0.5)
+    shot("42-find-none")
+    key("Escape")
+    key("w", "CTRL")
+    until(pages, ["first"])
+
+
+@part
+def go_menu(pointer):
+    """With only the tab hix."""
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/slow")
+    key("Return")
+    until(title, "Slow page")
+    time.sleep(1)
+    (left, top), (width, height) = window()["at"], window()["size"]
+    link = left + width / 2, top + height * 0.8
+    pointer.click(*link, RIGHT)
+    time.sleep(0.5)
+    shot("43-link-menu")
+    key("Down")
+    key("Return")
+    both = ["first", "second", "slow"]
+    check("a link's menu opens it in a tab", until(pages, both) == both, pages())
+    field = left + 200, top + 230
+    for name, close in [
+        ("Escape", lambda: key("Escape")),
+        ("a click off it", lambda: pointer.click(left + 700, top + 300)),
+    ]:
+        pointer.click(*field, RIGHT)
+        time.sleep(1.5)
+        shot("44-field-menu")
+        before = title()
+        close()
+        time.sleep(0.3)
+        type_text("k")
+        after = until(title, before + "k" if before != "Slow page" else "k")
+        check(f"{name} closes a page's menu", after.endswith("k") and after != before, after)
+    key("w", "CTRL")
+    until(pages, ["first", "second"])
+    key("w", "CTRL")
+    until(pages, ["first"])
+
+
+@part
+def go_notices(pointer):
+    """With only the tab hix."""
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/slow")
+    key("Return")
+    until(title, "Slow page")
+    time.sleep(1)
+    (left, top), (width, height) = window()["at"], window()["size"]
+    pointer.click(left + width / 2, top + height * 0.8, MIDDLE)
+    pointer.move(left + width / 2, top + height * 0.3)
+    time.sleep(1.2)
+    shot("45-opened-tab")
+    row = left + width - 16 - 200, top + 16 + 10 + 36 + 17
+    glass = lambda: pixel(width - 16 - 132, 16 + 10 + 17)
+    noticed = glass()
+    pointer.move(*row)
+    pointer.fingers(-90, 0)
+    time.sleep(0.8)
+    check("two fingers swipe a notice away", glass() != noticed, noticed)
+    pointer.click(left + width / 2, top + height * 0.8, MIDDLE)
+    pointer.move(left + width / 2, top + height * 0.3)
+    time.sleep(1.2)
+    # Its second row.
+    pointer.click(*row)
+    check("the notice of a tab goes to it", until(title, "Second page") == "Second page", title())
+    # Both of them.
+    close_page("second")
+    until(pages, ["first", "slow"])
+    key("w", "CTRL")
+    until(pages, ["first"])
+
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text("chrome://kill")
+    key("Return")
+    time.sleep(1.5)
+    shot("46-crashed")
+    check("a page that crashed offers to reload", blue_button() is not None)
+    key("w", "CTRL")
+    until(pages, ["first"])
+
+    key("n", "CTRL")
+    until(lambda: len(windows()), 2)
+    time.sleep(1)
+    key("Escape")
+    time.sleep(0.4)
+    shot("47-mark")
+    key("w", "CTRL")
+    time.sleep(0.6)
+    shot("48-again")
+    check("Ctrl+W on a window's last New Tab page asks", len(windows()) == 2)
+    key("w", "CTRL")
+    check("and again closes the window", until(lambda: len(windows()), 1) == 1)
+
+
+def middle_of(color):
+    """Where that color is in the window, in the middle of it, or None."""
+    (left, top), (width, height) = window()["at"], window()["size"]
+    size = f"{left},{top} {width}x{height}"
+    data = subprocess.check_output(["grim", "-s", "1", "-g", size, "-t", "ppm", "-"])
+    _, across, down, _ = data[:32].split()[:4]
+    across, pixels = int(across), data[-3 * int(across) * int(down) :]
+    found = [i // 3 for i in range(0, len(pixels), 3) if pixels[i : i + 3] == color]
+    if len(found) < 5000:
+        return None
+    xs, ys = [i % across for i in found], [i // across for i in found]
+    return left + (min(xs) + max(xs)) / 2, top + (min(ys) + max(ys)) / 2
+
+
+@part
+def go_extensions(pointer):
+    """With only the tab hix."""
+    x, y = place(1, 2, row=0)
+    (left, _), (width, _) = window()["at"], window()["size"]
+    panel, top = left + (width - 640) / 2, y - 10 - 17
+    puzzle = panel - 12 - 7 - 14, top + 48 + 20
+    row = lambda n: (puzzle[0] - 60, top + 48 + 40 + 8 + 8 + 28 + 32 * n + 16)
+
+    popup = lambda: middle_of(bytes((0xFF, 0xCC, 0x33)))
+    told = OUT / "app.txt"
+    check("an extension talks to an app of Chrome's", until(told.exists, True), told)
+    open_tabs(1)
+    shot("60-extensions")
+    pointer.click(*puzzle)
+    time.sleep(0.5)
+    shot("61-extensions-menu")
+    pointer.click(*row(0))
+    time.sleep(1.2)
+    shot("62-popup")
+    check("an extension's popup opens", popup() is not None)
+    type_text("hi")
+    time.sleep(0.4)
+    shot("63-popup-typed")
+    key("Escape")
+    time.sleep(0.5)
+    check("Escape closes it", popup() is None)
+    pointer.click(*puzzle)
+    time.sleep(0.5)
+    # Its pin.
+    pointer.click(puzzle[0] + 150 - 8 - 8 - 12, row(0)[1])
+    time.sleep(0.6)
+    key("Escape")
+    time.sleep(0.4)
+    shot("64-pinned")
+    button = puzzle[0] - 30, puzzle[1]
+    pointer.click(*button)
+    time.sleep(1.2)
+    check("its pinned button opens it too", popup() is not None)
+    pointer.click(*button)
+    time.sleep(0.6)
+    check("and closes it", popup() is None)
+    pointer.click(*button)
+    time.sleep(1.2)
+    pointer.click(x, y + 300)
+    time.sleep(0.6)
+    check("so does a click elsewhere", popup() is None)
+    open_tabs(1)
+    pointer.click(*button, RIGHT)
+    time.sleep(0.6)
+    shot("65-extension-menu")
+    key("Escape")
+    key("Escape")
+    type_text("d")
+    check("the page has the keyboard after", until(title, "hixd") == "hixd", title())
+    key("BackSpace")
+    until(title, "hix")
+
+
+@part
+def go_windows(pointer):
+    """With only the tab hix."""
+    (left, top), (width, height) = window()["at"], window()["size"]
+    x, y = place(1, 2, row=0)
+    panel = left + (width - 640) / 2
+    puzzle = panel - 12 - 7 - 14, y - 27 + 48 + 20
+    page = lambda: middle_of(bytes((0x33, 0xCC, 0x99)))
+    bubble = left + width - 38, top + 86
+    open_tabs(1)
+    pointer.click(*puzzle)
+    time.sleep(0.5)
+    pointer.click(puzzle[0] - 60, y - 27 + 48 + 40 + 8 + 8 + 28 + 16)
+    time.sleep(1.2)
+    type_text("w")
+    time.sleep(1.5)
+    shot("66-extension-window")
+    check("an extension's window is a bubble in this one", len(windows()) == 1 and page() is not None)
+    pointer.click(*page())
+    type_text("ok")
+    time.sleep(0.4)
+    shot("67-extension-window-typed")
+    check("which has the keyboard, not the page", title() == "hix", title())
+    key("s", "CTRL")
+    check("Ctrl+S opens the tabs over it", until(page, None) is None, page())
+    key("Escape")
+    check("and Escape leaves it", until(lambda: page() is not None, True))
+    pointer.click(*bubble)
+    time.sleep(0.6)
+    check("a click on the bubble closes its panel", page() is None)
+    type_text("d")
+    check("and the page has the keyboard again", until(title, "hixd") == "hixd", title())
+    key("BackSpace")
+    pointer.click(*bubble)
+    time.sleep(0.6)
+    there = page()
+    check("another opens it", there is not None)
+    key("l", "CTRL")
+    time.sleep(0.5)
+    shot("68-omnibar-over-it")
+    check("the omnibar goes over it", page() is None)
+    key("Escape")
+    time.sleep(0.6)
+    check("and it's back after", page() == there, (page(), there))
+    pointer.drag(bubble, (left + 60, top + height - 100))
+    time.sleep(0.8)
+    shot("69-extension-window-moved")
+    moved = page()
+    check("it's dragged to another corner", moved and moved[0] < left + width / 2, moved)
+    pointer.click(left + 60, top + height - 100 - 32)
+    time.sleep(0.8)
+    check("its button closes it", page() is None)
+    type_text("d")
+    check("leaving the page the keyboard", until(title, "hixd") == "hixd", title())
+    key("BackSpace")
+    until(title, "hix")
+
+    open_tabs(1)
+    pointer.click(*puzzle)
+    time.sleep(0.5)
+    pointer.click(puzzle[0] - 60, y - 27 + 48 + 40 + 8 + 8 + 28 + 16)
+    time.sleep(1.2)
+    type_text("w")
+    time.sleep(1.5)
+    across, down = page()
+    # Its field.
+    pointer.click(across + 40, down - 92)
+    type_text("r")
+    check("it goes with its extension", until(page, None, 3) is None, page())
+    time.sleep(1)
+    shot("69-extension-gone")
+    type_text("d")
+    check("which leaves the page the keyboard too", until(title, "hixd") == "hixd", title())
+    key("BackSpace")
+    until(title, "hix")
+
+
+@part
+def go_swipe(pointer):
+    """With only the tab hix."""
+    key("t", "CTRL")
+    time.sleep(0.5)
+    for name in ("second", "third"):
+        type_text(f"127.0.0.1:{PORT}/{name}")
+        key("Return")
+        until(title, f"{name.capitalize()} page")
+        time.sleep(0.5)
+        if name == "second":
+            key("l", "CTRL")
+            time.sleep(0.4)
+    (left, top), (width, height) = window()["at"], window()["size"]
+    pointer.move(left + width / 2, top + height * 0.6)
+    # 2.5 times as far as the fingers.
+    across = width / 2.5
+    pointer.fingers(-0.6 * across, 0, 30, lift=False)
+    time.sleep(0.3)
+    shot("103-swiping-back")
+    check("the page follows two fingers", title() == "Third page", title())
+    pointer.lift()
+    check("and once they lift, goes back", until(title, "Second page") == "Second page", title())
+    time.sleep(0.6)
+    pointer.fingers(0.3 * across, 0, 5)
+    check("a flick the other way goes forward", until(title, "Third page") == "Third page", title())
+    time.sleep(0.6)
+    pointer.fingers(-0.7 * across, 0, 20, lift=False)
+    pointer.fingers(0.6 * across, 0, 20)
+    time.sleep(1)
+    check("one that goes back itself doesn't", title() == "Third page", title())
+    pointer.fingers(-0.2 * across, 0, 20, lift=False)
+    time.sleep(0.2)
+    pointer.lift()
+    time.sleep(1)
+    check("nor does a short one", title() == "Third page", title())
+
+    key("l", "CTRL")
+    time.sleep(0.4)
+    type_text(f"127.0.0.1:{PORT}/wheel")
+    key("Return")
+    until(title, "Slow wheel")
+    time.sleep(0.5)
+    pointer.fingers(-0.3 * across, 0, 2)
+    check("a flick that's over before its page hears of it does", until(title, "Third page") == "Third page", title())
+    key("w", "CTRL")
+    until(pages, ["first"])
+
+
+@part
+def go_commands(pointer):
+    """With only the tab hix: what the Mac has in its menu bar."""
+    def run(name):
+        key("p", "CTRL")
+        time.sleep(0.4)
+        type_text(name)
+        time.sleep(0.4)
+
+    run("settings")
+    shot("105-settings-command")
+    key("Return")
+    there = lambda: "Settings" in (title() or "")
+    check("the palette opens the settings", until(there, True), title())
+    key("w", "CTRL")
+    until(pages, ["first"])
+    key("comma", "CTRL")
+    check("as does Ctrl+comma", until(there, True), title())
+    key("w", "CTRL")
+    until(pages, ["first"])
+    run("extensions")
+    key("Return")
+    check("and the extensions", until(lambda: "Extensions" in (title() or ""), True), title())
+    key("w", "CTRL")
+    until(pages, ["first"])
+
+    run("incognito")
+    key("Return")
+    check("and an Incognito window", until(lambda: len(windows()), 2) == 2)
+    time.sleep(1)
+    key("Escape")
+    time.sleep(0.3)
+    key("s", "CTRL")
+    time.sleep(0.8)
+    shot("106-incognito-tabs")
+    key("Escape")
+    key("w", "CTRL|SHIFT")
+    until(lambda: len(windows()), 1)
+
+
+@part
+def go_sessions(pointer):
+    """With a profile of its own, which it quits, kills, and opens from other apps."""
+    env = os.environ | {"PROFILE": str(OUT / "session-profile")}
+    home = window()["address"]
+    ours = lambda: [w for w in windows() if w["address"] != home]
+    titles = lambda: sorted(w["title"] for w in ours())
+    log = open(OUT / "session.log", "w")
+
+    def start(*args):
+        return subprocess.Popen([ROOT / "scripts/run.sh", *args], stdout=log, stderr=log, env=env)
+
+    app = start(f"http://127.0.0.1:{PORT}/first")
+    try:
+        check("a page opens from the command line", until(titles, ["First page"], 15) == ["First page"], titles())
+        start("--new-window", f"http://127.0.0.1:{PORT}/second").wait(15)
+        both = ["First page", "Second page"]
+        check("the launcher's New Window opens one in it", until(titles, both) == both, titles())
+        start(f"http://127.0.0.1:{PORT}/third").wait(15)
+        both = ["First page", "Third page"]
+        check("and a link goes to the window last used", until(titles, both) == both, titles())
+        # For Chrome to have written it down.
+        time.sleep(4)
+        for end, how in ((signal.SIGTERM, "quitting"), (signal.SIGKILL, "a crash")):
+            app.send_signal(end)
+            app.wait(15)
+            until(titles, [])
+            app = start()
+            check(f"its windows come back after {how}", until(titles, both, 15) == both, titles())
+            time.sleep(4)
+        app.send_signal(signal.SIGTERM)
+        app.wait(15)
+    finally:
+        if app.poll() is None:
+            app.kill()
+        log.close()
+    until(lambda: len(windows()), 1)
+
+
+@part
+def go_appearance(pointer):
+    """With a profile of its own, on a desktop whose settings are ours to change."""
+    home = window()["address"]
+    portal = Portal(OUT)
+    env = os.environ | portal.env | {"PROFILE": str(OUT / "looks-profile")}
+    with open(OUT / "looks.log", "w") as log:
+        app = subprocess.Popen([ROOT / "scripts/run.sh", f"http://127.0.0.1:{PORT}/looks"], stdout=log, stderr=log, env=env)
+        try:
+            until(lambda: len(windows()), 2, 15)
+            until(lambda: window()["address"] != home, True)
+            check("pages are light on a light desktop", until(title, "Light", 10) == "Light", title())
+            portal.set("dark")
+            check("and go dark with it", until(title, "Dark") == "Dark", title())
+            portal.set("still")
+            check("and still, if it is", until(title, "Dark and still") == "Dark and still", title())
+            key("t", "CTRL")
+            time.sleep(0.5)
+            key("Escape")
+            time.sleep(0.1)
+            shot("107-dark-and-still")
+            portal.set("light")
+            portal.set("moving")
+            key("w", "CTRL")
+            check("and back", until(title, "Light") == "Light", title())
+            key("w", "CTRL|SHIFT")
+            check("which quits as ever", app.wait(15) == 0, app.returncode)
+        finally:
+            if app.poll() is None:
+                app.kill()
+            portal.close()
+
+
+@part
+def go_desktop(pointer):
+    """What the rest of the desktop is told, with only the tab hix."""
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/sound")
+    key("Return")
+    until(title, "Sound page")
+    time.sleep(0.5)
+    for x in (100, 390, 400):
+        pointer.move(window()["at"][0] + x, window()["at"][1] + 300)
+        time.sleep(0.2)
+    time.sleep(1.5)
+    shot("104-tooltip")
+    # Beside the pointer, before the words start.
+    found = {pixel(400 + x, 300 + y) for x in range(8, 20) for y in range(12, 24, 2)}
+    check("a page's tooltip looks like Fiber's", (0x2B, 0x2B, 0x2B) in found, sorted(found)[:4])
+    pointer.click(window()["at"][0] + 400, window()["at"][1] + 300)
+    until(title, "Playing")
+    players = lambda: "org.mpris.MediaPlayer2.fiber." in subprocess.check_output(["busctl", "--user", "list"], text=True)
+    check("and what plays can be controlled, by Fiber's name", until(players, True))
+    key("w", "CTRL")
+    until(pages, ["first"])
+
+
+@part
+def go_devtools(pointer):
+    """With only the tab hix."""
+    whole = heights["first"]
+    key("i", "CTRL|SHIFT")
+    shorter = until(lambda: heights["first"] < whole, True, 8)
+    check("DevTools dock under the page", shorter and len(windows()) == 1, heights["first"])
+    time.sleep(1)
+    shot("70-devtools")
+    key("i", "CTRL|SHIFT")
+    check("and undock from it", until(lambda: heights["first"], whole) == whole, whole)
+    time.sleep(0.5)
+    type_text("d")
+    check("leaving the page the keyboard", until(title, "hixd") == "hixd", title())
+    key("BackSpace")
+    until(title, "hix")
+
+
+@part
+def go_peek(pointer):
+    """With only the tab hix."""
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/out")
+    key("Return")
+    until(title, "Out page")
+    time.sleep(0.5)
+    (left, top), (width, height) = window()["at"], window()["size"]
+    red = lambda x, y: abs(pixel(x, y)[0] - 0xAA) < 6 and pixel(x, y)[1] < 0x40
+    pointer.click(left + width * 0.3, top + height * 0.6)
+    time.sleep(0.12)
+    subprocess.run(["grim", OUT / "71-peek-opening.png"])
+    both = ["first", "out", "words"]
+    check("a link that asks for a tab peeks", until(title, "Words page") == "Words page", title())
+    time.sleep(1)
+    shot("72-peek")
+    around, inside = pixel(20, 300), pixel(300, 300)
+    check("the page behind is darker around it", 0x40 < around[0] < 0xA0, around)
+    check("its own is as it is", inside == (255, 255, 255), inside)
+    open_tabs(2)
+    shot("73-peek-in-tabs")
+    key("Escape")
+    time.sleep(0.4)
+    key("1", "CTRL")
+    until(title, "hix")
+    key("2", "CTRL")
+    check("going back to its tab shows it", until(title, "Words page") == "Words page", title())
+    time.sleep(0.4)
+    pointer.click(left + 20, top + 400)
+    check("a click beside it closes it", until(pages, both[:2]) == both[:2], pages())
+    time.sleep(0.6)
+    shot("74-peek-closed")
+    check("and its page is back", until(title, "Out page") == "Out page" and red(20, 300), title())
+    pointer.click(left + width * 0.3, top + height * 0.6)
+    until(title, "Words page")
+    time.sleep(1)
+    key("1", "CTRL")
+    until(title, "hix")
+    close_page("words")
+    until(pages, both[:2])
+    key("2", "CTRL")
+    until(title, "Out page")
+    time.sleep(0.5)
+    check("one closed from elsewhere leaves its page clear", red(20, 300), pixel(20, 300))
+    pointer.click(left + width * 0.3, top + height * 0.6)
+    until(title, "Words page")
+    time.sleep(1)
+    # Expand, under Close.
+    pointer.click(left + width - 25, top + 50 + 32 + 8 + 16)
+    time.sleep(0.15)
+    subprocess.run(["grim", OUT / "75-peek-expanding.png"])
+    time.sleep(1)
+    shot("76-peek-expanded")
+    check("expanded, it fills the window", pixel(4, 300) == (255, 255, 255), pixel(4, 300))
+    key("w", "CTRL")
+    until(pages, both[:2])
+    key("w", "CTRL")
+    check("and is a tab like any other", until(pages, ["first"]) == ["first"], pages())
+
+
+@part
+def go_profiles(pointer):
+    """With only the tab hix."""
+    home = window()["address"]
+    before = pixel(20, 300)
+    key("m", "CTRL|SHIFT")
+    time.sleep(0.15)
+    subprocess.run(["grim", OUT / "80-profiles-coming.png"])
+    time.sleep(1.2)
+    shot("81-profiles")
+    after = pixel(20, 300)
+    check("the profiles are over a dark page", sum(after) < 0.7 * sum(before), (before, after))
+    key("t", "CTRL")
+    check("where shortcuts wait", pages() == ["first"], pages())
+    key("Escape")
+    until(lambda: pixel(20, 300), before)
+    type_text("d")
+    check("Escape gives the page the keyboard", until(title, "hixd") == "hixd", title())
+    key("BackSpace")
+
+    key("m", "CTRL|SHIFT")
+    time.sleep(1)
+    key("Left")
+    key("Left")
+    time.sleep(0.3)
+    shot("82-profile-selected")
+    key("Return")
+    time.sleep(0.8)
+    type_text("play")
+    shot("83-new-profile")
+    key("Return")
+    check("a new profile has a window", until(lambda: len(windows()), 2, 15) == 2)
+    until(lambda: window()["address"] != home, True)
+    time.sleep(2)
+    shot("84-its-window")
+    key("Escape")
+    time.sleep(0.3)
+    key("m", "CTRL|SHIFT")
+    time.sleep(1.2)
+    shot("85-both")
+    key("p")
+    key("Return")
+    time.sleep(0.5)
+    check("picking its own only closes them", len(windows()) == 2)
+    key("w", "CTRL|SHIFT")
+    check("and it closes", until(lambda: len(windows()), 1) == 1)
+    until(title, "hix")
+
+
+@part
+def go_palette(pointer):
+    """With only the tab hix."""
+    home = window()["address"]
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/words")
+    key("Return")
+    until(title, "Words page")
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/second")
+    key("Return")
+    until(title, "Second page")
+    # Until the pages' text is read.
+    time.sleep(1.5)
+    key("p", "CTRL")
+    time.sleep(0.4)
+    shot("90-palette")
+    key("Return")
+    check("Enter goes back to the last tab", until(title, "Words page") == "Words page", title())
+    key("p", "CTRL")
+    type_text("secon")
+    time.sleep(0.3)
+    key("Return")
+    check("a tab by its name", until(title, "Second page") == "Second page", title())
+
+    key("p", "CTRL")
+    type_text("third fiber")
+    time.sleep(0.8)
+    shot("91-page-text")
+    key("Return")
+    check("a page by its text", until(title, "Words page") == "Words page", title())
+    time.sleep(1)
+    key("s")
+    check("which is found in it", until(title, "at 3") == "at 3", title())
+    key("p", "CTRL")
+    type_text("new tab")
+    time.sleep(0.3)
+    shot("92-command")
+    key("Return")
+    check("a command", until(title, "New Tab") == "New Tab", title())
+    key("Escape")
+    key("w", "CTRL")
+    until(title, "at 3")
+
+    key("n", "CTRL")
+    until(lambda: len(windows()), 2)
+    time.sleep(1)
+    type_text(f"127.0.0.1:{PORT}/ask")
+    key("Return")
+    until(title, "Ask page")
+    time.sleep(0.5)
+    wanted.clear()
+    key("p", "CTRL")
+    type_text("words")
+    time.sleep(0.3)
+    shot("93-other-window")
+    key("Return")
+    # Hyprland only marks it urgent, unless misc:focus_on_activate is on.
+    asks = lambda: home.removeprefix("0x") in wanted
+    check("a tab in another window, which asks to come forward", until(asks, True), wanted)
+    key("p", "CTRL")
+    type_text("ask")
+    time.sleep(0.3)
+    key("Return")
+    until(title, "Ask page")
+    key("w", "CTRL|SHIFT")
+    until(lambda: len(windows()), 1)
+    time.sleep(0.5)
+    key("p", "CTRL")
+    type_text("ask page")
+    time.sleep(0.5)
+    shot("94-closed-window")
+    key("Return")
+    check("a closed window", until(lambda: len(windows()), 2) == 2, len(windows()))
+    until(title, "Ask page")
+    key("w", "CTRL|SHIFT")
+    until(lambda: len(windows()), 1)
+    for name in ("words", "second"):
+        close_page(name)
+    check("leaving the first page", until(pages, ["first"]) == ["first"], pages())
+    until(title, "hix")
+
+
+@part
+def go_passthrough(pointer):
+    """With only the tab hix."""
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/keys")
+    key("Return")
+    until(title, "Keys page")
+    time.sleep(0.5)
+    key("s", "CTRL")
+    check("the page doesn't get Ctrl+S", title() == "Keys page", title())
+    time.sleep(0.3)
+    key("Escape")
+    time.sleep(0.3)
+    key("p", "CTRL")
+    type_text("passthrough")
+    time.sleep(0.4)
+    key("Return")
+    time.sleep(0.8)
+    shot("95-passthrough")
+    key("s", "CTRL")
+    check("but does with key passthrough", until(title, "got s") == "got s", title())
+    key("p", "CTRL")
+    check("and Ctrl+P", until(title, "got p") == "got p", title())
+    (left, top), (width, _) = window()["at"], window()["size"]
+    pointer.click(left + width - 38, top + 118)
+    time.sleep(0.6)
+    key("p", "CTRL")
+    time.sleep(0.4)
+    shot("96-after-passthrough")
+    key("Escape")
+    check("until its button ends it", title() == "got p", title())
+    key("w", "CTRL")
+    until(title, "hix")
+
+
+@part
+def go_drag(pointer):
+    """With only the tab hix."""
+    home = window()["address"]
+    key("n", "CTRL")
+    until(lambda: len(windows()), 2)
+    time.sleep(1)
+    type_text(f"127.0.0.1:{PORT}/drag")
+    key("Return")
+    until(title, "Drag page")
+    time.sleep(1)
+    (left, top), (width, height) = window()["at"], window()["size"]
+    drop = left + width // 2, top + height * 3 // 4
+    pointer.drag((left + 60, top + 45), drop)
+    link = f"got http://127.0.0.1:{PORT}/second"
+    check("a link is dragged in a page", until(title, link) == link, title())
+
+    first = next(w for w in windows() if w["address"] == home)
+    pointer.click(first["at"][0] + 20, first["at"][1] + first["size"][1] - 20)
+    until(lambda: window()["address"], home)
+    download("dragged.pdf")
+    until(lambda: (DOWNLOADS / "dragged.pdf").exists(), True)
+    time.sleep(1)
+    open_tabs(1)
+    at = downloads_at(1)
+    # In half the screen the split's spot is at its right, and the address is over the panel.
+    x, y = at()
+    pointer.click(x - 60, y + 21)
+    time.sleep(0.6)
+    shot("96-to-drag")
+    x, y = at(row=0)
+    pointer.drag((x, y + 21), drop)
+    title_there = lambda: next(w["title"] for w in windows() if w["address"] != home)
+    file = "got dragged.pdf 4000000"
+    check("a download is dragged into another window", until(title_there, file) == file, title_there())
+    shot("97-dragged")
+    (DOWNLOADS / "dragged.pdf").unlink()
+    pointer.click(*drop)
+    until(lambda: window()["address"] != home, True)
+    key("w", "CTRL|SHIFT")
+    check("which closes", until(lambda: len(windows()), 1) == 1)
+    until(title, "hix")
+    key("t", "CTRL|SHIFT")
+    check("Ctrl+Shift is the browser's with the tabs open", until(lambda: len(windows()), 2) == 2)
+    key("w", "CTRL|SHIFT")
+    until(lambda: len(windows()), 1)
+    key("Escape")
+    key("Escape")
+    # The click on the page took the focus from its field.
+    pointer.click(first["at"][0] + 300, first["at"][1] + 224)
+    until(title, "hix")
+
+
+def gpu_process():
+    """The Fiber's that this started."""
+    is_gpu = lambda path: b"--type=gpu-process" in (path / "cmdline").read_bytes()
+    parent = lambda pid: int(pathlib.Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+    for path in pathlib.Path("/proc").glob("[0-9]*"):
+        try:
+            pid = int(path.name) if is_gpu(path) else 0
+            ancestor = pid
+            while ancestor > 1:
+                ancestor = parent(ancestor)
+                if ancestor == os.getpid():
+                    return pid
+        except OSError:
+            continue
+
+
+@part
+def go_gpu(pointer):
+    """With only the tab hix."""
+    lost = gpu_process()
+    os.kill(lost, signal.SIGKILL)
+    found = until(lambda: gpu_process() not in (None, lost), True, 8)
+    check("the GPU process comes back once it's gone", found)
+    time.sleep(1.5)
+    before = pixel(20, 300)
+    check("and the page with it", before != (255, 255, 255), before)
+    key("l", "CTRL")
+    time.sleep(0.6)
+    shot("98-new-gpu")
+    after = pixel(20, 300)
+    check("and the UI, which dims it", sum(after) < 0.8 * sum(before), (before, after))
+    key("Escape")
+    type_text("d")
+    check("which goes on as before", until(title, "hixd") == "hixd", title())
+    key("BackSpace")
+    until(title, "hix")
+
+
+def make_chromium():
+    """A profile for Chromium, made with Fiber, which keeps it the same way."""
+    home = window()["address"]
+    other = CONFIG / "chromium"
+    run = [ROOT / "scripts/run.sh", f"http://127.0.0.1:{PORT}/cookie"]
+    with open(OUT / "chromium.log", "w") as log:
+        app = subprocess.Popen(run, stdout=log, stderr=log, env=os.environ | {"PROFILE": str(other)})
+        until(lambda: len(windows()), 2, 15)
+        until(lambda: window()["address"] != home, True)
+        until(title, "had none")
+        time.sleep(1)
+        key("w", "CTRL|SHIFT")
+        app.wait(15)
+    mark = {"type": "url", "name": "Kept", "url": "https://example.com/kept", "id": "4"}
+    folder = lambda number, name, children: {
+        "type": "folder", "name": name, "id": number, "children": children
+    }
+    roots = {
+        "bookmark_bar": folder("1", "Bookmarks bar", [mark]),
+        "other": folder("2", "Other bookmarks", []),
+        "synced": folder("3", "Mobile bookmarks", []),
+    }
+    (other / "Default/Bookmarks").write_text(json.dumps({"version": 1, "roots": roots}))
+
+
+@part
+def go_screen_reader(pointer):
+    """With a profile of its own, as Chromium is only this slow for those who need it."""
+    from screen_reader import ScreenReader
+
+    home = window()["address"]
+    run = [ROOT / "scripts/run.sh", "--force-renderer-accessibility"]
+    run.append(f"http://127.0.0.1:{PORT}/first")
+    # Which starting a screen reader sets for all of the desktop.
+    other = {"PROFILE": str(OUT / "read-profile"), "ACCESSIBILITY_ENABLED": "1"}
+    with open(OUT / "read.log", "w") as log:
+        app = subprocess.Popen(run, stdout=log, stderr=log, env=os.environ | other)
+        try:
+            until(lambda: len(windows()), 2, 15)
+            until(lambda: window()["address"] != home, True)
+            until(title, "First page")
+            reader = ScreenReader(window()["pid"])
+            list(reader.all())
+            heading = lambda: reader.find("First page", "heading") is not None
+            check("a screen reader is told of the page", until(heading, True))
+
+            key("t", "CTRL")
+            field = ("entry", "Search or enter address")
+            check("and of the omnibar's field", until(reader.focused, field) == field, reader.focused())
+            type_text("fir")
+            time.sleep(1)
+            text = reader.text_in(field[1])
+            check("with what's in it", text.startswith("fir"), text)
+            key("Down")
+            row = lambda: (reader.focused() or ("",))[0]
+            check("and of a suggestion as it's selected", until(row, "list item") == "list item", reader.focused())
+            key("Escape")
+            key("Escape")
+
+            key("s", "CTRL")
+            tab = ("list item", "New Tab, fiber://newtab")
+            check("and of the selected tab", until(reader.focused, tab) == tab, reader.focused())
+            key("Up")
+            tab = ("list item", "First page, 127.0.0.1:8123")
+            check("and the next", until(reader.focused, tab) == tab, reader.focused())
+            key("Down")
+            time.sleep(0.4)
+            reader.press(tab[1], tab[0])
+            check("which it can press", until(title, "First page") == "First page", title())
+
+            key("f", "CTRL")
+            time.sleep(0.4)
+            type_text("second")
+            heard = lambda: reader.catch_up() or "1 of 1" in reader.heard
+            check("it reads out what's found", until(heard, True), reader.heard)
+            key("Escape")
+            key("w", "CTRL|SHIFT")
+            check("and all of that ends well", app.wait(15) == 0, app.returncode)
+        finally:
+            if app.poll() is None:
+                app.kill()
+
+
+@part
+def go_import(pointer):
+    """With only the tab hix, and after go_profiles(), as it leaves another profile."""
+    make_chromium()
+    home = window()["address"]
+    key("m", "CTRL|SHIFT")
+    time.sleep(1.2)
+    shot("99-import-offered")
+    key("Left")
+    key("Left")
+    key("Return")
+    time.sleep(0.8)
+    shot("99-import")
+    key("Return")
+    check("another browser's profile is imported", until(lambda: len(windows()), 2, 20) == 2)
+    until(lambda: window()["address"] != home, True)
+    time.sleep(1.5)
+    type_text(f"127.0.0.1:{PORT}/cookie")
+    key("Return")
+    check("with its cookies", until(title, "had flavor=oat") == "had flavor=oat", title())
+    kept = [str(path) for path in PROFILE.glob("*/Bookmarks") if "example.com/kept" in path.read_text()]
+    check("and its bookmarks", len(kept) == 1, kept)
+    key("w", "CTRL|SHIFT")
+    until(lambda: len(windows()), 1)
+    check("which leaves it as it was", (CONFIG / "chromium/Default/Cookies").exists())
+    shutil.rmtree(CONFIG)
+    until(title, "hix")
+
+
+@part
+def go_typing(pointer):
+    """With only the tab hix, as with an input method."""
+    method = InputMethod()
+    check("the page's field has an input method", until(lambda: method.is_active, True), method.around)
+    method.compose("\u306b")
+    time.sleep(0.2)
+    method.commit("\u65e5")
+    check("which writes in it", until(title, "hix\u65e5") == "hix\u65e5", title())
+    key("BackSpace")
+    until(title, "hix")
+
+    key("t", "CTRL")
+    time.sleep(0.6)
+    check("so has the omnibar", until(lambda: method.is_active, True))
+    method.compose("\u306b\u307b\u3093")
+    time.sleep(0.4)
+    shot("100-composing")
+    method.commit("\u65e5\u672c")
+    time.sleep(0.6)
+    shot("101-composed")
+    key("Return")
+    searched = lambda: any("%E6%97%A5%E6%9C%AC" in page for page in pages())
+    check("and what it writes is searched for", until(searched, True, 8), pages())
+    key("l", "CTRL")
+    time.sleep(0.6)
+    type_text(f"127.0.0.1:{PORT}/second")
+    for name in "axv":
+        key(name, "CTRL")
+        time.sleep(0.2)
+    key("BackSpace")
+    type_text("d")
+    key("Return")
+    check("Ctrl+X and Ctrl+V move what's written", until(lambda: "second" in pages(), True), pages())
+    key("w", "CTRL")
+    until(pages, ["first"])
+
+    key("s", "CTRL")
+    time.sleep(0.6)
+    check("the tabs, with no field, have none", until(lambda: method.is_active, False) is False)
+    key("Escape")
+    check("and the page's has again", until(lambda: method.is_active, True))
+
+    # Not where the prompts are tested, as a site signed in to doesn't ask again.
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"localhost:{PORT}/secret")
+    key("Return")
+    time.sleep(2)
+    method.commit("ada")
+    time.sleep(0.3)
+    key("Tab")
+    time.sleep(0.3)
+    PASSWORD = 8
+    is_secret = lambda: method.purpose == PASSWORD and not method.around
+    check("a password's field says so, and not what's in it", until(is_secret, True), method.purpose)
+    method.commit("love lace")
+    time.sleep(0.3)
+    shot("102-password")
+    key("Return")
+    check("but takes what it writes", until(title, "Secret page") == "Secret page", title())
+    method.close()
+    key("w", "CTRL")
+    until(pages, ["first"])
+
+
+def go_tabs():
+    """With two tabs open, the second one active."""
+    both = ["first", "second"]
+    key("s", "CTRL")
+    shot("9-tabs")
+    type_text("z")
+    check("the page gets no keys under the tabs", title() == "Second page", title())
+    key("Up")
+    key("Return")
+    check("Ctrl+S, Up and Enter go to the first tab", until(title, "hix") == "hix", title())
+    type_text("ho")
+    check("the page gets keys once the tabs close", until(title, "hixho") == "hixho", title())
+    key("s", "CTRL")
+    key("2", "ALT")
+    check("Alt+2 goes to the second", until(title, "Second page") == "Second page", title())
+    key("s", "CTRL")
+    key("s", "CTRL")
+    type_text("q")
+    check("Ctrl+S closes the tabs too", until(title, "q") == "q", title())
+
+    key("s", "CTRL")
+    key("w", "CTRL")
+    check("Ctrl+W closes the selected tab", until(pages, ["first"]) == ["first"], pages())
+    shot("10-tab-closed")
+    type_text("y")
+    check("and the tabs stay open", title() == "hixho", title())
+    key("Escape")
+    type_text("y")
+    check("until Escape", until(title, "hixhoy") == "hixhoy", title())
+    key("t", "CTRL|SHIFT")
+    check("and Ctrl+Shift+T brings it back", until(pages, both) == both, pages())
+
+    key("s", "CTRL")
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/third")
+    shot("11-new-tab-from-tabs")
+    key("Return")
+    three = [*both, "third"]
+    check("Ctrl+T from the tabs opens one", until(pages, three) == three, pages())
+    key("w", "CTRL")
+    until(pages, both)
+
+
+def place(rows, pins, row=None, pin=None, bar=None, spot=False):
+    """The middle of a row, by its index, or of a pin, or `bar` points along the shelf bar, or the
+    split's spot, as core/frontend/src/tabs/layout.rs has them."""
+    (left, top), (width, height) = window()["at"], window()["size"]
+    list_height = 18 + 36 * rows
+    above = 44 if pins else 0
+    panel = round((height - above - 84 - list_height) * 0.45) + above
+    x = left + round((width - 640) / 2)
+    if pin is not None:
+        return x + pin * 44 + 18, top + panel - 26
+    if spot:
+        return x + 672, top + panel + 20
+    if bar is not None:
+        return x + bar, top + panel + list_height + 64
+    return x + 320, top + panel + 27 + 36 * row
+
+
+def open_tabs(rows, pins=2):
+    key("s", "CTRL")
+    time.sleep(0.6)
+    return lambda **at: place(rows, pins, **at)
+
+
+def kept():
+    """The pins' pages, those on shelves with the shelf's name, and the shelves, as saved."""
+    saved = json.loads((PROFILE / "Default/Preferences").read_text())["fiber"]
+    shelves = {shelf["id"]: shelf["name"] for shelf in saved.get("shelves", [])}
+    pins = [(pin["url"].split("/")[-1], shelves.get(pin.get("shelf"))) for pin in saved["pins"]]
+    return pins, list(shelves.values())
+
+
+def go_mouse(pointer):
+    """With the tabs hixhoy and Second page open, the second one active, and two pins."""
+    both = ["first", "second"]
+    at = open_tabs(2)
+    pointer.click(*at(row=0))
+    check("a click on a row goes to its tab", until(title, "hixhoy") == "hixhoy", title())
+    type_text("a")
+    check("and the page gets keys", until(title, "hixhoya") == "hixhoya", title())
+
+    at = open_tabs(2)
+    pointer.drag(at(row=0), at(row=1))
+    shot("12-dragged")
+    key("Escape")
+    key("1", "CTRL")
+    check("dragging a tab down moves it", until(title, "Second page") == "Second page", title())
+
+    at = open_tabs(2)
+    x, y = at(row=1)
+    pointer.move(x + 290, y)
+    shot("13-close-button")
+    pointer.click(x + 293, y)
+    check("a row's close button closes its tab", until(pages, ["second"]) == ["second"], pages())
+    pointer.click(x, y + 300)
+    type_text("b")
+    check("a click outside closes the tabs", until(title, "b") == "b", title())
+
+    at = open_tabs(1)
+    pointer.move(*at(pin=0))
+    time.sleep(0.5)
+    shot("14-pins")
+    pointer.click(*at(pin=1))
+    opened = ["pin-two", "second"]
+    check("a click on a pin opens its page", until(pages, opened) == opened, pages())
+    check("and goes to it", until(title, "Pin-two page") == "Pin-two page", title())
+
+    at = open_tabs(1)
+    # The pointer is still there from the last time.
+    x, y = at(pin=1)
+    pointer.move(x + 2, y)
+    time.sleep(0.6)
+    shot("15-bead")
+    pointer.click(x + 17, y - 17)
+    check("its bead closes its tab", until(pages, ["second"]) == ["second"], pages())
+    x, y = at(row=0)
+    pointer.click(x - 400, y - 7)
+    time.sleep(0.4)
+    shot("16-address")
+    type_text(f"127.0.0.1:{PORT}/first")
+    key("Return")
+    check("the address opens the omnibar", until(pages, ["first"]) == ["first"], pages())
+
+
+def pick_in_menu(pointer, at, across, down):
+    """Right-clicks at `at`, and then clicks that far from there, which is the menu's corner."""
+    pointer.click(*at, button=RIGHT)
+    time.sleep(0.3)
+    pointer.move(at[0] + 40, at[1] + down)
+    time.sleep(0.5)
+    shot(f"21-menu-{across}-{down}")
+    pointer.click(at[0] + across, at[1] + down)
+    time.sleep(0.4)
+
+
+def go_split(pointer):
+    """With one tab, First page, and two pins that aren't open."""
+    both = ["first", "second"]
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/second")
+    key("Return")
+    until(pages, both)
+    at = open_tabs(2)
+    pointer.drag(at(row=0), at(spot=True))
+    shot("23-split-tabs")
+    key("Escape")
+    (left, top), (width, height) = window()["at"], window()["size"]
+    halves = lambda: [round(widths.get(page, 0) / width, 1) for page in both]
+    check("a tab dropped on the spot shows beside", until(halves, [0.5, 0.5]) == [0.5, 0.5], widths)
+    shot("24-split")
+    middle, y = left + width / 2, top + height * 0.5
+    pointer.drag((middle, y), (left + width * 0.3, y))
+    check("dragging the gap resizes them", until(halves, [0.7, 0.3]) == [0.7, 0.3], widths)
+    shot("28-split-dragged")
+    check("the gap is drawn", pixel(round(width * 0.3), 3) == (0x1C, 0x1C, 0x20))
+    pointer.drag((left + width * 0.3, y), (left + 5, y))
+    least = lambda: widths["second"]
+    check("to no less than 280", until(least, 280) == 280, widths)
+    pointer.click(left + 285, y)
+    pointer.click(left + 285, y)
+    check("and a double click evens them", until(halves, [0.5, 0.5]) == [0.5, 0.5], widths)
+    for x, name in [(0.9, "First page"), (0.1, "Second page")]:
+        pointer.click(left + width * x, top + height * 0.9)
+        check(f"a click on {name} goes to it", until(title, name) == name, title())
+    at = open_tabs(1)
+    pick_in_menu(pointer, at(spot=True), 40, 47)
+    key("Escape")
+    whole = lambda: halves()[1]
+    check("its menu separates them", until(whole, 1.0) == 1.0 and pages() == both, widths)
+    key("w", "CTRL")
+    until(pages, ["first"])
+
+
+def go_shelves(pointer):
+    """With one tab, First page, and two pins that aren't open. Leaves First page pinned."""
+    both = ["first", "second"]
+    # Along the bar: its button while there's only Home, and then the first shelf.
+    button, shelf = 78, 70
+
+    def menu(at, across, down):
+        pick_in_menu(pointer, at, across, down)
+
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/second")
+    key("Return")
+    until(pages, both)
+    at = open_tabs(2)
+    pointer.click(*at(bar=button))
+    time.sleep(0.5)
+    type_text("read")
+    shot("19-naming")
+    key("Return")
+    key("Escape")
+
+    at = open_tabs(2)
+    pointer.drag(at(row=0), at(bar=shelf))
+    time.sleep(0.5)
+    key("Right")
+    shot("20-shelf")
+    key("w", "CTRL")
+    check("a page on a shelf closes", until(pages, ["second"]) == ["second"], pages())
+    key("Return")
+    check("and opens again from there", until(pages, both) == both, pages())
+    check("and is gone to", until(title, "First page") == "First page", title())
+
+    # They open on the shelf that the active tab is on.
+    at = open_tabs(1)
+    menu(at(row=0), 215, 75)
+    key("Escape")
+    at = open_tabs(2)
+    # Home, it's an ordinary tab, and the first.
+    menu(at(row=0), 40, 58)
+    key("Escape")
+    at = open_tabs(1, 3)
+    menu(at(bar=shelf), 40, 58)
+    key("z", "CTRL")
+    time.sleep(0.4)
+    key("Escape")
+    at = open_tabs(1, 3)
+    menu(at(bar=shelf), 40, 19)
+    type_text("kept")
+    key("Return")
+    key("Escape")
+    check("moving a page Home and pinning it leaves its tab", pages() == both, pages())
+    wanted = ([("pin-one", None), ("pin-two", None), ("first", None)], ["kept"])
+    check("the pins and shelves are saved", until(kept, wanted, 20) == wanted, kept())
+
+    at = open_tabs(1, 3)
+    menu(at(bar=shelf), 40, 58)
+    shot("22-deleted")
+    key("Escape")
+    wanted = (wanted[0], [])
+    check("a deleted shelf goes as the tabs close", until(kept, wanted, 20) == wanted, kept())
+    # The keys count the tabs that aren't pins'.
+    key("1", "CTRL")
+    until(title, "Second page")
+    key("w", "CTRL")
+    left = ["chrome://newtab/", "first"]
+    check("closing the last tab but a pin's leaves a new one", until(pages, left) == left, pages())
+
+
+def go_many(pointer):
+    """With a new tab, and the tab First page, pinned."""
+    many = sorted(["chrome://newtab/", "first", *(f"p{i}" for i in range(30))])
+    for i in range(30):
+        url = f"http://127.0.0.1:{DEVTOOLS}/json/new?http://127.0.0.1:{PORT}/p{i}"
+        urllib.request.urlopen(urllib.request.Request(url, method="PUT")).close()
+    check("30 more tabs open", until(pages, many, 10) == many, pages())
+    key("1", "CTRL")
+    time.sleep(0.5)
+    key("s", "CTRL")
+    time.sleep(0.6)
+    (left, top), (width, height) = window()["at"], window()["size"]
+    pointer.move(left + width / 2, top + height / 2)
+    shot("17-many")
+    pointer.wheel(8)
+    time.sleep(0.6)
+    shot("18-scrolled")
+    corner = left + round((width - 640) / 2) + 40, top + round(height * 0.3)
+    size = f"{corner[0]},{corner[1]} 300x300"
+    listed = lambda: subprocess.check_output(["grim", "-g", size, "-t", "ppm", "-"])
+    before = listed()
+    pointer.fingers(0, -60, 4)
+    time.sleep(0.1)
+    lifted = listed()
+    check("fingers scroll the tabs", lifted != before)
+    time.sleep(0.8)
+    check("which coast after them", listed() != lifted)
+    key("Escape")
+
+
+def go():
+    monitor = json.loads(subprocess.check_output(["hyprctl", "monitors", "-j"]))[0]
+    pointer = Pointer(*(round(monitor[side] / monitor["scale"]) for side in ("width", "height")))
+    check("a Fiber window opens", until(lambda: window() is not None, True, 15))
+    time.sleep(1.5)
+    shot("1-new-tab")
+    type_text(f"127.0.0.1:{PORT}/first")
+    shot("2-typed")
+    key("Return")
+    check("Enter opens the address", until(pages, ["first"]) == ["first"], pages())
+    check("the window has the page's title", until(title, "First page") == "First page", title())
+    type_text("hi")
+    check("the page gets keys once the omnibar closes", until(title, "hi") == "hi", title())
+    shot("3-page")
+
+    key("l", "CTRL")
+    shot("4-address")
+    type_text("firs")
+    shot("5-suggestions")
+    key("Escape")
+    type_text("x")
+    check("and again after Escape", until(title, "hix") == "hix", title())
+
+    only = sys.argv[1:]
+    for name in only or parts:
+        if name in NEED_GI and not gi:
+            print("--  ", name, "needs Python's gi")
+        else:
+            parts[name](pointer)
+    if only:
+        return
+    key("t", "CTRL")
+    time.sleep(0.5)
+    shot("6-second-tab")
+    type_text(f"127.0.0.1:{PORT}/second")
+    key("Return")
+    both = ["first", "second"]
+    check("Ctrl+T opens a tab", until(pages, both) == both, pages())
+    key("1", "CTRL")
+    check("Ctrl+1 goes to the first tab", until(title, "hix") == "hix", title())
+    key("2", "CTRL")
+    until(title, "Second page")
+    key("w", "CTRL")
+    check("Ctrl+W closes the tab", until(pages, ["first"]) == ["first"], pages())
+    key("t", "CTRL|SHIFT")
+    check("Ctrl+Shift+T brings it back", until(pages, both) == both, pages())
+
+    go_tabs()
+    go_mouse(pointer)
+    go_split(pointer)
+    go_shelves(pointer)
+    go_many(pointer)
+
+    key("F11")
+    full = until(lambda: window()["fullscreen"] > 0, True)
+    check("F11 fills the screen", full)
+    shot("7-fullscreen")
+    key("F11")
+    check("and lets go of it", until(lambda: window()["fullscreen"], 0) == 0)
+
+    for mods, name in [("CTRL", "Ctrl+N"), ("CTRL|SHIFT", "Ctrl+Shift+N")]:
+        key("n", mods)
+        check(f"{name} opens a window", until(lambda: len(windows()), 2) == 2)
+        time.sleep(1)
+        type_text(f"127.0.0.1:{PORT}/{name[-3:-2]}")
+        shot(f"8-{name}")
+        key("w", "CTRL|SHIFT")
+        check("and closing it leaves the first", until(lambda: len(windows()), 1) == 1)
+
+
+def register_app():
+    """An app that the extension can talk to, with Chrome alone."""
+    extension = ROOT / "tests/extension"
+    digest = hashlib.sha256(str(extension).encode()).hexdigest()[:32]
+    name = "".join(chr(ord("a") + int(digit, 16)) for digit in digest)
+    app = OUT / "app.py"
+    shutil.copy(ROOT / "tests/linux/native_host.py", app)
+    hosts = CONFIG / "google-chrome/NativeMessagingHosts"
+    hosts.mkdir(parents=True)
+    host = {"name": "fiber.test", "description": "A test", "path": str(app), "type": "stdio"}
+    host["allowed_origins"] = [f"chrome-extension://{name}/"]
+    (hosts / "fiber.test.json").write_text(json.dumps(host))
+
+
+def main():
+    shutil.rmtree(OUT, ignore_errors=True)
+    pins = [
+        {"id": name, "url": f"http://127.0.0.1:{PORT}/pin-{name}", "title": f"Pin {name}"}
+        for name in ("one", "two")
+    ]
+    (PROFILE / "Default").mkdir(parents=True)
+    register_app()
+    # Into the folder, as asking where would open a window of the desktop's.
+    download = {"prompt_for_download": False, "default_directory": str(DOWNLOADS)}
+    preferences = {"fiber": {"pins": pins}, "download": download}
+    (PROFILE / "Default/Preferences").write_text(json.dumps(preferences))
+    serve()
+    threading.Thread(target=watch_windows, daemon=True).start()
+    with open(OUT / "fiber.log", "w") as log:
+        run = [ROOT / "scripts/run.sh", f"--remote-debugging-port={DEVTOOLS}"]
+        run.append(f"--load-extension={ROOT / 'tests/extension'}")
+        app = subprocess.Popen(run, stdout=log, stderr=log)
+        try:
+            go()
+            key("w", "CTRL|SHIFT")
+            check("closing the window quits", app.wait(10) == 0, app.returncode)
+        finally:
+            if app.poll() is None:
+                app.kill()
+    print("all passed" if not failed else f"{len(failed)} failed")
+
+
+main()

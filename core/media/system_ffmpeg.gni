@@ -1,0 +1,9 @@
+# H.264, HEVC and AAC through the system's ffmpeg, on Linux: compiled into
+# //media/filters, whose headers they include (see
+# patches/chromium/media-filters-BUILD.gn.patch).
+fiber_system_decoder_sources = [
+  "//fiber/media/system_ffmpeg/system_audio_decoder.cc",
+  "//fiber/media/system_ffmpeg/system_audio_decoder.h",
+  "//fiber/media/system_ffmpeg/system_video_decoder.cc",
+  "//fiber/media/system_ffmpeg/system_video_decoder.h",
+]

@@ -1,12 +1,12 @@
 diff --git a/components/sessions/core/command_storage_backend.cc b/components/sessions/core/command_storage_backend.cc
-index 9a35140762..ead01ea7a7 100644
+index 9a35140762..436c85215a 100644
 --- a/components/sessions/core/command_storage_backend.cc
 +++ b/components/sessions/core/command_storage_backend.cc
 @@ -37,6 +37,10 @@
  #include "components/sessions/core/session_service_commands.h"
  #include "third_party/abseil-cpp/absl/strings/str_format.h"
  
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +#include "fiber/browser/hooks/previous_session.h"
 +#endif
 +
@@ -17,7 +17,7 @@ index 9a35140762..ead01ea7a7 100644
    return result;
  }
  
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +// static
 +CommandStorageBackend::ReadCommandsResult
 +CommandStorageBackend::ReadCommandsFromFile(const base::FilePath& path) {
@@ -37,7 +37,7 @@ index 9a35140762..ead01ea7a7 100644
    } else {
      last_session_info_ = base::unexpected(CommandStorageReadStatus::kNoFile);
    }
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: kept as one of the profile's previous sessions too.
 +  if (last_session_info_) {
 +    fiber::KeepPreviousSession(type_, is_encrypted(), last_session_info_->path);
@@ -50,7 +50,7 @@ index 9a35140762..ead01ea7a7 100644
  
    // TODO(sky): this is expensive. See if it can be delayed.
    last_session_info_ = FindLastSessionFile();
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: kept as one of the profile's previous sessions too.
 +  if (last_session_info_) {
 +    fiber::KeepPreviousSession(type_, is_encrypted(), last_session_info_->path);

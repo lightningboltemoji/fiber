@@ -213,9 +213,8 @@ since a page moved out of the window hides and shows again:
   window may have put its page on screen, so the window shows the pages it
   has beside the active one again (`RevealPagesBeside()`), a split's too.
 
-Expanding is `expandPeekWithTabID:`. Closing is `closeTabWithID:`, which on a
-lower tab closes its peek too. The harness's `MockBrowser` has peeks (its
-`--peek`, and Peek in its controls), for working on the look.
+Closing a lower tab closes its peek too. `cargo run --features check --bin check peek` has
+peeks, for working on the look.
 
 ## Open questions
 
@@ -231,18 +230,17 @@ lower tab closes its peek too. The harness's `MockBrowser` has peeks (its
   show the lower tab's address, with the omnibar still acting on the peek.
 - **How the card sits:** for now, inset 50pt all round, narrowing to 20pt as
   the page area's shorter side goes from 1000pt to 480pt, as narrow as a
-  window gets (`PeekLayout`), with
+  window gets (`peek.rs`), with
   the buttons centered in the right margin, shrinking from 32pt to 22pt as it
   narrows below 40pt, which leaves them about 5pt over the card's edge in the
-  narrowest, and the traffic lights over the card's corner. Easiest to tune
-  in the harness.
+  narrowest, and the traffic lights over the card's corner.
 - **Escape** goes to the peek's page first. One it doesn't use closes the
   peek. One it does (a keydown listener on its way, `preventDefault()` or
   not, as `renderer/page_keys.h` has Blink count it, or Blink's own, closing
   a `<dialog>`) leaves the peek, and the window says, as for ⌘W on a lone New
   Tab page, that another closes it; one while that's up closes the peek
   without reaching the page (`FiberBrowserWindow::PreHandleKeyboardEvent()`,
-  `PressAgainNotice.swift`). Not with key passthrough, which holding Escape
+  `notice.rs`). Not with key passthrough, which holding Escape
   ends. A page with a keydown listener for its shortcuts, as many apps have,
   takes two presses.
 - **⇧⌘T after closing the pair's row** takes two presses, the tab and then

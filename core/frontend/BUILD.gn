@@ -1,0 +1,5 @@
+# Fiber's UI in Rust is built by Cargo, into a library the browser loads (see
+# scripts/build_frontend.sh). This is its C interface.
+source_set("frontend") {
+  sources = [ "fiber_ui.h" ]
+}

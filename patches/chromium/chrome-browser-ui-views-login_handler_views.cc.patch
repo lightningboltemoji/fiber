@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/login_handler_views.cc b/chrome/browser/ui/views/login_handler_views.cc
-index 7a372a032e..2f101125dc 100644
+index 7a372a032e..0c54184d27 100644
 --- a/chrome/browser/ui/views/login_handler_views.cc
 +++ b/chrome/browser/ui/views/login_handler_views.cc
 @@ -9,6 +9,7 @@
@@ -23,7 +23,7 @@ index 7a372a032e..2f101125dc 100644
      const net::AuthChallengeInfo& auth_info,
      content::WebContents* web_contents,
      content::LoginDelegate::LoginAuthRequiredCallback auth_required_callback) {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: Fiber windows can't host views dialogs; Fiber asks instead.
 +  if (fiber::IsInFiberWindow(web_contents)) {
 +    return fiber::CreateLoginHandler(auth_info, web_contents,

@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>no ffmpeg</title>
+<script type="module">
+// On Linux with no ffmpeg (FIBER_LIBAVCODEC=/nowhere), sites have to be told
+// that H.264, HEVC and AAC won't play, and everything else has to.
+const video = document.createElement('video');
+const says = async (type, codec) => ({
+  canPlayType: video.canPlayType(type) != '',
+  mse: MediaSource.isTypeSupported(type),
+  capabilities: (await navigator.mediaCapabilities.decodingInfo(type.startsWith('video')
+    ? {type: 'media-source', video: {contentType: type, width: 1280, height: 720, bitrate: 1e6, framerate: 30}}
+    : {type: 'media-source', audio: {contentType: type}})).supported,
+  webcodecs: (await (type.startsWith('video')
+    ? VideoDecoder.isConfigSupported({codec})
+    : AudioDecoder.isConfigSupported({codec, sampleRate: 48000, numberOfChannels: 2}))).supported,
+});
+const tests = {
+  h264: ['video/mp4; codecs="avc1.64001f"', 'avc1.64001f', false],
+  hevc: ['video/mp4; codecs="hvc1.1.6.L93.B0"', 'hvc1.1.6.L93.B0', false],
+  aac: ['audio/mp4; codecs="mp4a.40.2"', 'mp4a.40.2', false],
+  vp9: ['video/webm; codecs="vp09.00.10.08"', 'vp09.00.10.08', true],
+  av1: ['video/mp4; codecs="av01.0.04M.08"', 'av01.0.04M.08', true],
+  opus: ['audio/webm; codecs="opus"', 'opus', true],
+};
+const failed = [];
+for (const [name, [type, codec, wanted]] of Object.entries(tests)) {
+  const got = await says(type, codec);
+  const ok = Object.values(got).every(x => x == wanted);
+  if (!ok) failed.push(name);
+  await fetch('/log', {method: 'POST', body: `${ok ? 'PASS' : 'FAIL'} ${name} ${JSON.stringify(got)}`});
+}
+await fetch('/report', {method: 'POST', body: JSON.stringify({passed: Object.keys(tests).length - failed.length, failed})});
+</script>

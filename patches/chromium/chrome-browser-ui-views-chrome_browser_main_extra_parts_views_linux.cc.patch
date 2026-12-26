@@ -1,0 +1,23 @@
+diff --git a/chrome/browser/ui/views/chrome_browser_main_extra_parts_views_linux.cc b/chrome/browser/ui/views/chrome_browser_main_extra_parts_views_linux.cc
+index 0537a4d144..98fe99d275 100644
+--- a/chrome/browser/ui/views/chrome_browser_main_extra_parts_views_linux.cc
++++ b/chrome/browser/ui/views/chrome_browser_main_extra_parts_views_linux.cc
+@@ -24,7 +24,7 @@
+ #include "ui/views/controls/menu/menu_config.h"
+ 
+ #if BUILDFLAG(USE_DBUS)
+-#include "ui/linux/portal_settings_linux.h"
++#include "fiber/browser/hooks/desktop_settings_linux.h"
+ #endif
+ 
+ #if BUILDFLAG(ENABLE_PRINTING)
+@@ -86,7 +86,8 @@ void ChromeBrowserMainExtraPartsViewsLinux::ToolkitInitialized() {
+ #endif
+ 
+ #if BUILDFLAG(USE_DBUS)
+-  portal_settings_ = std::make_unique<ui::PortalSettingsLinux>();
++  // Fiber: in place of Chrome's, which only tells GTK and Qt.
++  fiber::FollowDesktopSettings();
+ #endif
+ }
+ 

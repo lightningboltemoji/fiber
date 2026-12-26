@@ -4,9 +4,9 @@
 
 #include <vector>
 
-#import "FiberBridge/FiberWindow.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "fiber/browser/sessions/previous_sessions_menu.h"
+#import "fiber/browser/window/fiber_window_mac.h"
 
 namespace fiber {
 

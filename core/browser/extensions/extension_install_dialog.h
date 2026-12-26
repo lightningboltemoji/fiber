@@ -27,9 +27,10 @@ void ShowExtensionInstallDialog(
 
 // Tells the user `extension` was added, in `browser`'s window, in place of
 // Chrome's dialog, and offers to pin it to the toolbar.
-void ShowExtensionInstalled(BrowserWindowInterface* browser,
-                            scoped_refptr<const extensions::Extension> extension,
-                            const SkBitmap* icon);
+void ShowExtensionInstalled(
+    BrowserWindowInterface* browser,
+    scoped_refptr<const extensions::Extension> extension,
+    const SkBitmap* icon);
 
 }  // namespace fiber
 

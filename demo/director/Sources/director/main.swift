@@ -235,7 +235,7 @@ final class Director {
           return [...lists.defaults, ...lists.actives, ...lists.others].find((e) => e.name === name);
         };
         if (!await find()) {
-          chrome.send('searchEngineEditStarted', [0]);
+          chrome.send('searchEngineEditStarted', [null]);
           chrome.send('searchEngineEditCompleted', [name, keyword, url]);
         }
         for (let tries = 0; tries < 50; tries++) {
@@ -252,7 +252,7 @@ final class Director {
     var problem = "it never listed it"
     for _ in 0..<50 {
       do {
-        if try await devTools.evaluate(script, inPageAt: settings) as? Int != nil {
+        if try await devTools.evaluate(script, inPageAt: settings) as? String != nil {
           return
         }
       } catch {

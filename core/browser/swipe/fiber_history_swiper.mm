@@ -2,7 +2,10 @@
 
 #include <cmath>
 
+#include "base/apple/scoped_cftyperef.h"
+#include "content/public/browser/web_contents.h"
 #include "fiber/browser/window/fiber_browser_window.h"
+#include "fiber/browser/window/window_ui.h"
 #include "third_party/blink/public/common/input/web_gesture_event.h"
 #include "ui/events/blink/did_overscroll_params.h"
 #include "ui/gfx/native_ui_types.h"
@@ -12,6 +15,23 @@ namespace {
 // Scrolling this far up or down before the gesture turns horizontal makes it a
 // scroll, not a swipe.
 constexpr CGFloat kVerticalScrollDistance = 10;
+
+// Tells whoever has had the gesture so far that it's over.
+NSEvent* Cancelled(NSEvent* event) {
+  base::apple::ScopedCFTypeRef<CGEventRef> cancelled(
+      CGEventCreateCopy(event.CGEvent));
+  CGEventSetIntegerValueField(cancelled.get(), kCGScrollWheelEventScrollPhase,
+                              kCGScrollPhaseCancelled);
+  for (const CGEventField delta :
+       {kCGScrollWheelEventDeltaAxis1, kCGScrollWheelEventDeltaAxis2,
+        kCGScrollWheelEventFixedPtDeltaAxis1,
+        kCGScrollWheelEventFixedPtDeltaAxis2,
+        kCGScrollWheelEventPointDeltaAxis1,
+        kCGScrollWheelEventPointDeltaAxis2}) {
+    CGEventSetIntegerValueField(cancelled.get(), delta, 0);
+  }
+  return [NSEvent eventWithCGEvent:cancelled.get()];
+}
 
 }  // namespace
 
@@ -27,8 +47,6 @@ constexpr CGFloat kVerticalScrollDistance = 10;
   NSSize _scrollDelta;
   // The gesture can't become a swipe.
   BOOL _ruledOut;
-  // AppKit is tracking the gesture as a swipe.
-  BOOL _swiping;
 }
 
 @synthesize delegate = _delegate;
@@ -49,9 +67,6 @@ constexpr CGFloat kVerticalScrollDistance = 10;
     _ruledOut = NO;
     _firstScrollUnconsumed = NO;
     _overscrollTriggeredByRenderer = NO;
-  }
-  if (_swiping) {
-    return YES;
   }
   // Only a gesture's own scrolls start a swipe: not a mouse wheel's (no
   // phase), nor momentum after the fingers lift.
@@ -76,104 +91,33 @@ constexpr CGFloat kVerticalScrollDistance = 10;
   history_swiper::NavigationDirection direction =
       _scrollDelta.width > 0 ? history_swiper::kBackwards
                              : history_swiper::kForwards;
+  if (![_delegate canNavigateInDirection:direction onWindow:event.window]) {
+    _ruledOut = YES;
+    return NO;
+  }
   // Only the window's page swipes, not an extension window's over it.
   fiber::FiberBrowserWindow* window =
       fiber::FiberBrowserWindow::FromNativeWindow(
           gfx::NativeWindow(event.window));
-  if (![_delegate canNavigateInDirection:direction onWindow:event.window] ||
-      !window ||
-      !window->IsInActivePage([_delegate viewThatWantsHistoryOverlay])) {
+  content::WebContents* contents =
+      window ? window->GetActiveWebContents() : nullptr;
+  const bool back = direction == history_swiper::kBackwards;
+  if (!contents ||
+      ![[_delegate viewThatWantsHistoryOverlay]
+          isDescendantOf:contents->GetNativeView().GetNativeNSView()] ||
+      !window->ui()->BeginHistorySwipe(contents, back)) {
     _ruledOut = YES;
     return NO;
   }
-  [self trackSwipe:event direction:direction];
-  return YES;
-}
-
-- (void)trackSwipe:(NSEvent*)event
-         direction:(history_swiper::NavigationDirection)direction {
-  _swiping = YES;
-  const bool back = direction == history_swiper::kBackwards;
+  // The rest of the gesture is the UI's, which hears of it before the page
+  // does.
+  _ruledOut = YES;
+  // Or the page would stay as far past its edge as it has scrolled.
+  [[_delegate viewThatWantsHistoryOverlay] scrollWheel:Cancelled(event)];
   if (back) {
     [_delegate backwardsSwipeNavigationLikely];
   }
-
-  NSWindow* nsWindow = event.window;
-  __weak FiberHistorySwiper* weakSelf = self;
-  __block BOOL began = NO;
-  // Once the user lets go, the UI decides whether the swipe lands: AppKit's
-  // call often backs out of a swipe slowed to a stop near the end. AppKit's
-  // tracking carries on unheeded, keeping the momentum off the page.
-  __block BOOL released = NO;
-  __block BOOL settled = NO;
-  __block BOOL tracked = NO;
-  // The swipe is done: going now, once it's carried the page off, so the page
-  // doesn't change under the fingers.
-  void (^end)(BOOL) = ^(BOOL landed) {
-    FiberHistorySwiper* strongSelf = weakSelf;
-    fiber::FiberBrowserWindow* window =
-        fiber::FiberBrowserWindow::FromNativeWindow(
-            gfx::NativeWindow(nsWindow));
-    const bool navigating = landed && strongSelf && window;
-    if (window) {
-      window->EndHistorySwipe(navigating);
-    }
-    if (navigating) {
-      [strongSelf.delegate navigateInDirection:direction onWindow:nsWindow];
-    }
-  };
-  void (^done)(void) = ^{
-    FiberHistorySwiper* strongSelf = weakSelf;
-    if (strongSelf && tracked && (settled || !released)) {
-      strongSelf->_swiping = NO;
-    }
-  };
-  // Locked to the direction it starts in, so swiping back past the start
-  // doesn't turn it around.
-  [event trackSwipeEventWithOptions:NSEventSwipeTrackingLockDirection
-           dampenAmountThresholdMin:-1
-                                max:1
-                       usingHandler:^(CGFloat gestureAmount, NSEventPhase phase,
-                                      BOOL isComplete, BOOL* stop) {
-                         FiberHistorySwiper* strongSelf = weakSelf;
-                         fiber::FiberBrowserWindow* window =
-                             fiber::FiberBrowserWindow::FromNativeWindow(
-                                 gfx::NativeWindow(nsWindow));
-                         if (!window) {
-                           *stop = YES;
-                           tracked = YES;
-                           settled = YES;
-                           done();
-                           return;
-                         }
-                         if (!began) {
-                           began = YES;
-                           window->BeginHistorySwipe(back);
-                         }
-                         if (!released) {
-                           window->UpdateHistorySwipe(std::abs(gestureAmount));
-                           if (phase == NSEventPhaseEnded ||
-                               phase == NSEventPhaseCancelled) {
-                             released = YES;
-                             window->ReleaseHistorySwipe(^(BOOL landed) {
-                               settled = YES;
-                               end(landed);
-                               done();
-                             });
-                           }
-                         }
-                         if (!isComplete && strongSelf) {
-                           return;
-                         }
-                         *stop = YES;
-                         tracked = YES;
-                         // The page is gone (a crash, say) before the user
-                         // let go.
-                         if (!released) {
-                           end(NO);
-                         }
-                         done();
-                       }];
+  return YES;
 }
 
 - (void)rendererHandledGestureScrollEvent:(const blink::WebGestureEvent&)event

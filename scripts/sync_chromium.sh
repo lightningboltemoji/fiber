@@ -33,6 +33,10 @@ solutions = [
   },
 ]
 EOF
+  # On Linux, the sysroots for both, to build for ARM too (build_chromium.sh).
+  if [[ "$(uname)" == Linux ]]; then
+    echo 'target_cpus = ["x64", "arm64"]' >> .gclient
+  fi
 fi
 
 # Fetches, without history, what the dependencies checked out under <dir> are

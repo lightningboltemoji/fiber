@@ -8,15 +8,16 @@
 #include "base/callback_list.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/scoped_observation.h"
 #include "chrome/browser/ui/browser_window.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_context.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "extensions/browser/extension_icon_image.h"
+#include "extensions/browser/extension_registry.h"
+#include "extensions/browser/extension_registry_observer.h"
+#include "fiber/browser/extensions/extension_window_ui.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/base/window_open_disposition.h"
-
-@class FiberExtensionWindowActionsBridge;
-@protocol FiberExtensionWindow;
 
 namespace fiber {
 
@@ -27,21 +28,20 @@ class FiberBrowserWindow;
 // (chrome.windows.create): a bubble over a browser window's page, which it
 // closes with. Extensions still see a window, minimized while collapsed.
 class FiberExtensionWindow : public BrowserWindow,
+                             public ExtensionWindowUI::Delegate,
                              public ExclusiveAccessContext,
                              public ui::AcceleratorProvider,
                              public extensions::IconImage::Observer,
+                             public extensions::ExtensionRegistryObserver,
                              public content::WebContentsObserver {
  public:
-  // Whether `browser` is a window an extension opened: a popup whose app is
-  // an extension.
-  static bool IsExtensionWindow(BrowserWindowInterface* browser);
-  // The browser window whose page such a window's bubble goes over: the last
-  // active one of its profile, if any.
-  static FiberBrowserWindow* HostFor(BrowserWindowInterface* browser);
   // `browser`'s window, if it's an extension's.
   static FiberExtensionWindow* FromBrowser(BrowserWindowInterface* browser);
-  // Whether an extension's window over `host` is the active one.
-  static bool IsActiveOver(const FiberBrowserWindow* host);
+  // The extension's window over `host` that's the active one, or null.
+  static FiberExtensionWindow* GetActiveOver(const FiberBrowserWindow* host);
+  static bool IsActiveOver(const FiberBrowserWindow* host) {
+    return GetActiveOver(host) != nullptr;
+  }
 
   FiberExtensionWindow(BrowserWindowInterface* browser,
                        FiberBrowserWindow* host);
@@ -51,14 +51,13 @@ class FiberExtensionWindow : public BrowserWindow,
   // Null once the browser window it's over is gone.
   FiberBrowserWindow* host() const { return host_.get(); }
 
-  // Called by its actions.
-  void OnCloseRequested();
-  void OnExpanded();
-  void OnActivationChanged(bool active);
-  // Commands for its page run on its browser; the rest on the browser
-  // window's.
-  void ExecuteCommand(int command, WindowOpenDisposition disposition);
-  bool IsCommandEnabled(int command) const;
+  // ExtensionWindowUI::Delegate. Commands for its page run on its browser; the
+  // rest on the browser window's.
+  void OnCloseRequested() override;
+  void OnExpanded() override;
+  void OnActivationChanged(bool active) override;
+  void ExecuteCommand(int command, WindowOpenDisposition disposition) override;
+  bool IsCommandEnabled(int command) const override;
 
   // BrowserWindow:
   gfx::NativeWindow GetNativeWindow() const override;
@@ -208,6 +207,11 @@ class FiberExtensionWindow : public BrowserWindow,
   // extensions::IconImage::Observer:
   void OnExtensionIconImageChanged(extensions::IconImage* image) override;
 
+  // extensions::ExtensionRegistryObserver:
+  void OnExtensionUnloaded(content::BrowserContext* browser_context,
+                           const extensions::Extension* extension,
+                           extensions::UnloadedExtensionReason reason) override;
+
   // content::WebContentsObserver (observes its page):
   void PrimaryPageChanged(content::Page& page) override;
 
@@ -220,6 +224,8 @@ class FiberExtensionWindow : public BrowserWindow,
 
   content::WebContents* GetActiveWebContents() const;
   void OnHostDidClose(BrowserWindowInterface* host);
+  // Whether its page is one of the extension's own.
+  bool ShowsOwnPage() const;
   // Shows the page's site above it unless it's one of the extension's own.
   void UpdateSite();
   void FocusPage();
@@ -227,8 +233,7 @@ class FiberExtensionWindow : public BrowserWindow,
   const raw_ptr<BrowserWindowInterface> browser_;
   const std::string extension_id_;
   base::WeakPtr<FiberBrowserWindow> host_;
-  FiberExtensionWindowActionsBridge* __strong actions_;
-  id<FiberExtensionWindow> __strong ui_;
+  std::unique_ptr<ExtensionWindowUI> ui_;
   std::unique_ptr<ExtensionWindowLocationBar> location_bar_;
   std::unique_ptr<extensions::IconImage> icon_;
   // The page's size, as the extension asked.
@@ -238,6 +243,9 @@ class FiberExtensionWindow : public BrowserWindow,
   // The browser counts it as active: its page has focus in the main window.
   bool active_ = false;
   base::CallbackListSubscription host_did_close_subscription_;
+  base::ScopedObservation<extensions::ExtensionRegistry,
+                          extensions::ExtensionRegistryObserver>
+      registry_observation_{this};
 };
 
 }  // namespace fiber

@@ -10,56 +10,15 @@ Fiber is usually running alongside, often frontmost.
 Fiber rather than the build under test, so ⌘S, ⌘T or Esc land there. Drive the
 build with a temporary hook in its code instead, and remove it afterwards.
 
-## The harness
+## The UI by itself
 
-`FiberUIHarness` runs `core/ui` against a mock browser (`make harness`). Its
-launch flags, which open states like the command palette or an Incognito
-window, are listed at the top of `FiberUIHarness/main.swift`.
-
-The mock stands in for `//fiber/browser` and nothing else: it calls the bridge
-as `browser/` does and sends what `browser/` sends (each sample in
-`MockPrompts.swift` names the builder it copies), so what the harness shows is
-what the app shows. A change to the bridge lands in `browser/` and the mock
-together, never in the mock alone.
-
-1. `swift build --package-path core/ui --product FiberUIHarness`, then start
-   the binary from `--show-bin-path` in the background, in a subshell
-   (`(… &)`): started with a bare `&` from an agent's shell, it runs but never
-   gets its windows.
-2. Find its window with a small Swift script over `CGWindowListCopyWindowInfo`:
-   owner name `FiberUIHarness`, layer 0. (JXA can't unwrap the window list.)
-3. `screencapture -x -o -l <window ID>`. Crop with `CGImage.cropping(to:)` in
-   Swift; `sips` crops from an unexpected origin. While the screen is locked,
-   every capture fails ("could not create image from window").
-
-- **Its controls:** a panel beside the window last used (View › Harness
-  Controls, ⇧⌘H, if closed) sets that window's tabs and the profile's pins,
-  shows any prompt the app asks, on its active tab or as the window's (also
-  `--prompt KIND`), opens a tab from a link on it, in front or behind (as
-  ⇧⌘- or ⌘-clicking one does), and plays animations slower. It floats
-  (layer 3), so step 2 still finds only browser windows.
-- **States without a flag** (omnibar open): a temporary hook after
-  `NSApp.activate()` in `main.swift`, e.g. `openLocation(nil)`.
-- **Keys and clicks:** from the same hook, made with `NSEvent.keyEvent` or
-  `mouseEvent` and sent with the window's `sendEvent(_:)`, so they go through
-  its real key bindings and hit testing. Post a click's mouse-up first
-  (`NSApp.postEvent`), for a button's tracking loop to end on. Menu shortcuts
-  don't reach a background app's menu; call their actions instead.
-- **Light appearance:** pass `-NSRequiresAquaSystemAppearance YES`; the system
-  is usually dark.
-- **Hover** can't be driven from outside: the harness stays in the background
-  while another app is frontmost, and SwiftUI only tracks hover in the active
-  app, so even mouse events posted to its process do nothing. Set the hover
-  state from a hook (a model's `hoveredID`). An inactive harness also dims
-  glass buttons and drops prominent tints.
-- **Animations:** `--slow-motion 10`, with `screencapture -t jpg` in a tight
-  loop, about 7 fps (`CGWindowListCreateImage` is unavailable). Open what
-  animates from a delayed hook, once the window has settled.
-- **A resize at launch:** a window manager can resize the harness just as
-  `--overlay` opens. That one jump animates things a resize by hand doesn't, so
-  film it on the host: a VM's window keeps its size.
-- **Vibrant text:** sample pixels with `NSBitmapImageRep` to tell it apart
-  from flat gray on glass.
+- `make frontend-check` runs the UI without a browser, says what isn't as it
+  should be, and saves a picture of each state to `core/frontend/out`, with what a
+  screen reader is told of it beside it. On the Mac it draws the panels' own fill,
+  where the browser has Liquid Glass.
+- `make frontend-preview` opens it in a window.
+- To try a change in a browser that's built, `make frontend` puts the library in it,
+  or `--fiber-ui=<path>` runs another one.
 
 ## The real app
 
@@ -82,13 +41,10 @@ run it on a throwaway profile:
   a hidden 500×500 one and several 39pt-high ones.
 - Capture again a few seconds later before concluding anything: an overlay
   (the profile switcher) can show after the first capture.
-- **Driving it:** a temporary hook in `BrowserWindowController.init`, gated on
-  a `FIBER_TEST_*` environment variable and the first window only. Run a
-  Chrome command with
-  `(actions as AnyObject).perform(Selector(("commandDispatch:")), with: item)`,
-  where `item.tag` is its `IDC_` value, or a main menu item with
-  `menu.performActionForItem(at:)`. For the tab overlay, a delayed
-  `toggleTabOverlay()`.
+- **Driving it:** in a VM ([below](#in-a-vm)), with real keys and clicks. Where that
+  won't do, a temporary hook in `WindowUIMac`'s constructor, gated on a
+  `FIBER_TEST_*` environment variable, which runs a Chrome command with
+  `chrome::ExecuteCommand()`.
 - **Driving it without a hook:** with `--remote-debugging-port`, DevTools reads
   state (`/json`, `Runtime.evaluate`) and navigates (`Page.navigate`: a script's
   navigation with no user gesture leaves Back disabled), and clicks as the
@@ -108,34 +64,32 @@ run it on a throwaway profile:
   through `NSApp.sendEvent(_:)`. AppKit's menu search matches an
   `NSEvent.keyEvent` Command-S to Shift-Command-S's item. A local page that
   writes the keys it gets into its title shows what reached it (`window.title`).
-- **Light appearance:** a temporary
-  `NSApp.appearance = NSAppearance(named: .aqua)` in the same place. Don't pass
+- **Light appearance:** a temporary `NSApp.appearance` in the same place. Don't pass
   `-NSRequiresAquaSystemAppearance YES`: Chrome opens `YES` as a URL.
 
-## On macOS 26
+## In a VM
 
-Glass differs between macOS releases, so check it on the oldest one too, in a
-Tart VM. Keystrokes are safe there, unlike on the host.
+Keystrokes are safe in a Tart VM, unlike on the host. Glass differs between macOS
+releases, so if Fiber supports more than one, check it on the oldest there.
 
+- **The browser's test:** `make test-mac VM=<name>` copies `out/Release`'s app into a
+  running VM and drives it with its keys and mouse, on the same pages as Linux's. It
+  saves pictures to `tests/mac/out`. `ONLY="prompts tabs"` runs only those parts, each
+  a `go_` in `tests/mac/fiber.py`. It gets in over ssh, as `<name>.tart`, and needs
+  `drive` there, which the `tart-vm` skill sets up. It reads the UI as VoiceOver would,
+  which has a window that isn't on screen too, so also take a picture of what matters.
 - **Getting in:** `tart exec <vm> bash -lc '…'` runs in its login session, so
   GUI launches and `screencapture -x` work. `tart exec -i` takes stdin, so
   `tar -cf - Fiber.app | tart exec -i <vm> tar -xf -` copies the app, and
   `tart exec <vm> cat shot.png > shot.png` brings a capture back.
 - **Launching:** with `open -n -a`, or clicks don't bring the app forward.
-- **The harness's `--demo-sites`** shows no pages in a VM: WebKit's snapshots
-  of them come back blank there. Render the pages on the host and show them
-  through a temporary hook in `DemoSites.image(for:)`.
 - **Keys and clicks:** a small tool posting `CGEvent`s, built on the host with
-  `-target arm64-apple-macos26.0`. The guest agent has Accessibility but not
+  `-target arm64-apple-macos27.0`. The guest agent has Accessibility but not
   Automation, so `osascript` hangs on a prompt nobody sees.
 - **Dark appearance:** `SLSSetAppearanceThemeLegacy` from SkyLight.
   `defaults write -g AppleInterfaceStyle` doesn't reach the window server.
 - **Trying a fix without a build:** a dylib of the same hook, with
   `open --env DYLD_INSERT_LIBRARIES=…`.
-- **Adaptive glass:** a window's pieces sample one at a time, seconds apart, so
-  one that's still light may just not have flipped yet. Put a piece alone over
-  black, and read `_adaptationDebugDescription` on an `NSGlassEffectView` for its
-  `contentColorScheme`.
 
 ## Restoring windows
 
@@ -152,7 +106,7 @@ what a crash or power cut does.
   its `AXURL`, is a Dock click. That brings the build forward.
 - **Closing a window:** neither AppKit's `performClose:` nor the close button
   closes it while the build is in the background. A temporary hook (see
-  "Driving it" above) calls its actions' `windowShouldClose()` instead.
+  "Driving it" above) closes it instead.
 
 | Do | Then |
 |---|---|
@@ -183,8 +137,10 @@ Typed keys that don't show right away mean the main thread is busy.
 - **Where the time goes:** `xcrun xctrace record --template 'Time Profiler'
   --attach <pid>`, then `xctrace export` its `time-profile` table and sum the
   main thread's samples by frame.
-- The command palette with `--tabs 300` in a release build of the harness
-  (`swift build -c release`).
+- **The UI's own part:** `make frontend-check` ends with how long a key and a frame
+  take, with 60 tabs.
+- **A slow GPU:** something else that keeps it busy, such as a loop of compute
+  shaders, shows what waits for it. The main thread shouldn't.
 
 ## Catching a one-frame flash
 

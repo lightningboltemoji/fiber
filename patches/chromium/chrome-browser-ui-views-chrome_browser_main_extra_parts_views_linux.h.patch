@@ -1,0 +1,27 @@
+diff --git a/chrome/browser/ui/views/chrome_browser_main_extra_parts_views_linux.h b/chrome/browser/ui/views/chrome_browser_main_extra_parts_views_linux.h
+index f3c664f7eb..7463ab5076 100644
+--- a/chrome/browser/ui/views/chrome_browser_main_extra_parts_views_linux.h
++++ b/chrome/browser/ui/views/chrome_browser_main_extra_parts_views_linux.h
+@@ -21,12 +21,6 @@
+ 
+ class ChromeLinuxUiGetter;
+ 
+-namespace ui {
+-#if BUILDFLAG(USE_DBUS)
+-class PortalSettingsLinux;
+-#endif
+-}  // namespace ui
+-
+ // Extra parts, which are used by both Ozone/X11/Wayland and inherited by the
+ // non-ozone X11 extra parts.
+ class ChromeBrowserMainExtraPartsViewsLinux
+@@ -55,9 +49,6 @@ class ChromeBrowserMainExtraPartsViewsLinux
+ 
+   std::unique_ptr<ChromeLinuxUiGetter> linux_ui_getter_;
+   base::CallbackListSubscription default_font_changed_subscription_;
+-#if BUILDFLAG(USE_DBUS)
+-  std::unique_ptr<ui::PortalSettingsLinux> portal_settings_;
+-#endif
+ #if BUILDFLAG(ENABLE_PRINTING)
+   std::unique_ptr<printing::PrintingContextLinux::PrintDialogFactory>
+       print_dialog_factory_;

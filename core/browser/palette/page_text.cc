@@ -78,7 +78,7 @@ void PageText::OnInnerText(
     return;
   }
   // The page's text is untrusted: it's only cut to size here, and read by the
-  // UI, in Swift.
+  // UI, in Rust.
   std::string text;
   base::TruncateUTF8ToByteSize(result->inner_text, kMaxTextBytes, &text);
   on_text_.Run(text);

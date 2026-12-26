@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "base/memory/raw_span.h"
+#include "build/build_config.h"
 
 namespace fiber {
 
@@ -92,7 +93,7 @@ std::optional<uint32_t> SampleRateIndex(int rate) {
 
 }  // namespace
 
-std::vector<uint8_t> AudioToolboxAudioSpecificConfig(
+std::vector<uint8_t> DecoderAudioSpecificConfig(
     base::span<const uint8_t> config) {
   const std::vector<uint8_t> as_is(config.begin(), config.end());
 
@@ -142,11 +143,10 @@ std::vector<uint8_t> AudioToolboxAudioSpecificConfig(
   return writer.Take();
 }
 
-std::optional<AudioToolboxOutput> AudioToolboxOutputFormat(
-    base::span<const uint8_t> config) {
-  const std::vector<uint8_t> audio_toolbox_config =
-      AudioToolboxAudioSpecificConfig(config);
-  BitReader reader(audio_toolbox_config);
+std::optional<DecodedAac> DecodedAacFormat(base::span<const uint8_t> config) {
+  const std::vector<uint8_t> decoder_config =
+      DecoderAudioSpecificConfig(config);
+  BitReader reader(decoder_config);
   uint32_t object_type, channel_configuration;
   if (!reader.Read(5, &object_type)) {
     return std::nullopt;
@@ -165,12 +165,14 @@ std::optional<AudioToolboxOutput> AudioToolboxOutputFormat(
     return std::nullopt;
   }
   // Channel configurations 1 to 6 have as many channels; 7 has eight.
-  AudioToolboxOutput output = {
+  DecodedAac output = {
       .sample_rate = *sample_rate,
-      .channels = channel_configuration == 7 ? 8
-                                             : static_cast<int>(
-                                                   channel_configuration)};
-  bool ps = false;
+      .channels = channel_configuration == 7
+                      ? 8
+                      : static_cast<int>(channel_configuration)};
+  [[maybe_unused]] bool sbr = false;
+  // Whether it says there's PS, or that there isn't.
+  std::optional<bool> ps;
 
   if (object_type == kSbr || object_type == kPs) {
     // Signaled hierarchically: SBR's rate comes next.
@@ -179,30 +181,43 @@ std::optional<AudioToolboxOutput> AudioToolboxOutputFormat(
       return std::nullopt;
     }
     output.sample_rate = *sample_rate;
-    ps = object_type == kPs;
+    sbr = true;
+    if (object_type == kPs) {
+      ps = true;
+    }
   } else if (object_type == kAacLc) {
     // Or backward-compatibly, after the GASpecificConfig.
     uint32_t frame_length, depends_on_core_coder, extension, sync_extension,
-        extension_object_type, sbr, ps_sync_extension, ps_present;
+        extension_object_type, sbr_present, ps_sync_extension, ps_present;
     if (reader.Read(1, &frame_length) &&
         reader.Read(1, &depends_on_core_coder) && !depends_on_core_coder &&
         reader.Read(1, &extension) && !extension && reader.remaining() >= 16 &&
         reader.Read(11, &sync_extension) &&
         sync_extension == kSyncExtensionType &&
         reader.Read(5, &extension_object_type) &&
-        extension_object_type == kSbr && reader.Read(1, &sbr) && sbr) {
+        extension_object_type == kSbr && reader.Read(1, &sbr_present) &&
+        sbr_present) {
       sample_rate = ReadSampleRate(reader);
       if (!sample_rate) {
         return std::nullopt;
       }
       output.sample_rate = *sample_rate;
-      ps = reader.remaining() >= 12 && reader.Read(11, &ps_sync_extension) &&
-           ps_sync_extension == kPsSyncExtensionType &&
-           reader.Read(1, &ps_present) && ps_present;
+      sbr = true;
+      if (reader.remaining() >= 12 && reader.Read(11, &ps_sync_extension) &&
+          ps_sync_extension == kPsSyncExtensionType &&
+          reader.Read(1, &ps_present)) {
+        ps = ps_present;
+      }
     }
   }
 
-  if (ps && output.channels == 1) {
+#if BUILDFLAG(IS_LINUX)
+  // Where SBR doesn't say, ffmpeg takes it that there may be PS.
+  if (sbr && !ps) {
+    ps = true;
+  }
+#endif
+  if (ps == true && output.channels == 1) {
     output.channels = 2;
   }
   return output;
@@ -237,14 +252,13 @@ std::vector<uint8_t> AdtsHeaderAudioSpecificConfig(
       !reader.Read(1, &id) || !reader.Read(2, &layer) || layer != 0 ||
       !reader.Read(1, &protection_absent) || !reader.Read(2, &profile) ||
       !reader.Read(4, &frequency_index) ||
-      frequency_index >= kSampleRates.size() ||
-      !reader.Read(1, &private_bit) || !reader.Read(3, &channel_configuration)) {
+      frequency_index >= kSampleRates.size() || !reader.Read(1, &private_bit) ||
+      !reader.Read(3, &channel_configuration)) {
     return {};
   }
   return AdtsAudioSpecificConfig(
       static_cast<int>(profile), kSampleRates[frequency_index],
-      channel_configuration == 7 ? 8
-                                 : static_cast<int>(channel_configuration));
+      channel_configuration == 7 ? 8 : static_cast<int>(channel_configuration));
 }
 
 }  // namespace fiber

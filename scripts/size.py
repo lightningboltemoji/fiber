@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Reports what Chrome's layer of Fiber costs, by source directory, and how
-much of it the linker leaves out.
+much of it the linker leaves out, and what the UI's library does.
 
 Relinks //chrome's library with a linker map, and attributes its symbols
 (linked and dead-stripped) and resource packs to source directories: only
@@ -10,6 +10,7 @@ Chrome's layer in a component build, everything in out/Release.
 """
 
 import argparse
+import glob
 import os
 import re
 import shlex
@@ -26,6 +27,7 @@ WATCHED = [
     "chrome/browser/ui/webui/new_tab_page",
     "chrome/browser/resources/new_tab_page",
     "fiber",
+    "fiber/frontend",
 ]
 
 SOURCE_EXTENSIONS = (".cc", ".mm", ".c", ".cpp", ".m", ".S", ".s", ".swift", ".rs")
@@ -170,6 +172,13 @@ def read_map(map_path, source_dir):
     return sizes
 
 
+def ui_library_size(out):
+    """The UI's library, which is linked by itself (scripts/build_frontend.sh)."""
+    places = ["libfiber_ui.so", "*.app/Contents/Frameworks/*/Libraries/libfiber_ui.dylib"]
+    libraries = [path for place in places for path in glob.glob(os.path.join(out, place))]
+    return sum(os.path.getsize(path) for path in libraries)
+
+
 def read_paks(out):
     """Resource pack sizes by the directory of the .grd each resource comes
     from: {dir: [size, 0]}."""
@@ -255,6 +264,8 @@ def main():
 
     binary, map_path = relink_with_map(out, scratch)
     code = read_map(map_path, SourceDirs(out))
+    linked, stripped = total(code, "")
+    code["fiber/frontend"] = [ui_library_size(out), 0]
     resources = read_paks(out)
 
     code_path = os.path.join(scratch, "code.tsv")
@@ -264,7 +275,6 @@ def main():
     save(code_path, code)
     save(resources_path, resources)
 
-    linked, stripped = total(code, "")
     print(f"\n{binary} (out/{args.out}): {mb(linked).strip()} of code and data "
           f"linked, {mb(stripped).strip()} dead-stripped")
     if args.out != "Release":

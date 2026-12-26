@@ -1,12 +1,12 @@
 diff --git a/chrome/browser/ui/startup/infobar_utils.cc b/chrome/browser/ui/startup/infobar_utils.cc
-index 94d977bdfc..28940263f3 100644
+index 94d977bdfc..f4dcc94abc 100644
 --- a/chrome/browser/ui/startup/infobar_utils.cc
 +++ b/chrome/browser/ui/startup/infobar_utils.cc
 @@ -50,6 +50,10 @@
  #include "chrome/browser/ui/startup/chrome_for_testing_infobar_delegate.h"
  #endif
  
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +#include "fiber/browser/hooks/crash_restore.h"
 +#endif
 +
@@ -17,7 +17,7 @@ index 94d977bdfc..28940263f3 100644
        !is_web_app && HasPendingUncleanExit(browser->GetProfile());
    base::UmaHistogramBoolean("Startup.CrashBubbleShown", should_display_bubble);
    if (should_display_bubble) {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +    // Fiber: Fiber's prompt, in place of Chrome's bubble.
 +    fiber::OfferRestoreAfterCrash(browser);
 +#else

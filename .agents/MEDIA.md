@@ -1,16 +1,18 @@
 # Fiber: media
 
-How Fiber plays H.264, HEVC and AAC with macOS doing the codec work. The code
-is in `core/media/` (`//fiber/media`); the hooks it needs are in
-`patches/chromium/media-*`, `content-renderer-*`,
-`third_party-blink-renderer-*` and `third_party-ffmpeg-*`.
+How Fiber plays H.264, HEVC and AAC with macOS doing the codec work, or on Linux
+the system's ffmpeg ([Linux](#linux-system_ffmpeg); the rest is the Mac's unless it
+says otherwise). The code is in `core/media/`
+(`//fiber/media`); the hooks it needs are in `patches/chromium/media-*`,
+`content-renderer-*`, `third_party-blink-renderer-*` and `third_party-ffmpeg-*`.
 
 ## The rule
 
 Fiber ships no code of its own that implements a patent-pool codec's decoding
 or encoding process. macOS decodes and encodes H.264, HEVC and AAC
 (VideoToolbox and AudioToolbox); Fiber's code parses containers, parameter
-sets and headers, and passes data through, as Firefox does on macOS.
+sets and headers, and passes data through, as Firefox does on macOS. On Linux
+that's the ffmpeg that's installed, as it is for Firefox.
 
 That means, against a plain `proprietary_codecs` Chromium build:
 
@@ -92,7 +94,7 @@ Chromium's `AudioToolboxAudioDecoder` (GPU process) takes all AAC
 (`patches/chromium/media-filters-mac-audio_toolbox_audio_decoder.*`):
 
 - **The format.** AudioToolbox is given the stream's AudioSpecificConfig as
-  `AudioToolboxAudioSpecificConfig()` rewrites it, and decodes the richest
+  `DecoderAudioSpecificConfig()` rewrites it, and decodes the richest
   layer it lists: HE-AAC's SBR at twice the core rate, HE-AAC v2's PS in
   stereo, AAC-LD and AAC-ELD under their own format IDs. Where an AAC-LC
   config doesn't signal SBR and its core runs at 24 kHz or less (ADTS never
@@ -117,7 +119,7 @@ Chromium's `AudioToolboxAudioDecoder` (GPU process) takes all AAC
 
 The renderer describes what will come out: `ffmpeg_common.cc` corrects the
 config ffmpeg reads (HE-AAC v2's mono, ADTS's core rate) with
-`AudioToolboxOutputFormat()`, as Chromium's MP4 parser does for MSE. Without
+`DecodedAacFormat()`, as Chromium's MP4 parser does for MSE. Without
 that, `src=` playback of HE-AAC in ADTS fails (it doesn't allow a mid-stream
 rate change) and Web Audio can't size its buffer.
 
@@ -154,7 +156,49 @@ no fallback (`patches/chromium/third_party-blink-renderer-platform-peerconnectio
 VideoToolbox's Baseline is its Constrained Baseline, which is what WebRTC
 endpoints ask for (`42e01f`), so Fiber offers that too.
 
+## Linux: `system_ffmpeg/`
+
+`SystemVideoDecoder` and `SystemAudioDecoder` are Chromium's `FFmpegVideoDecoder`
+and `FFmpegAudioDecoder` over the system's libavcodec instead of a built-in one.
+They're last in the renderer's list of decoders (`DefaultDecoderFactory`), so they
+cover `<video>`, MSE, HLS and WebCodecs, and `CreateWebAudioDecoder()` covers
+`decodeAudioData`. With no ffmpeg, `supported_types.cc` says that none of the codecs
+is supported, and sites that have another send that. Of HEVC's profiles it offers
+Main and Main 10.
+
+- **Loading.** They decode in the renderer, whose sandbox can't open files, so
+  `PreSandboxInit()` loads libavcodec in the zygote that renderers are forked from.
+  It takes about 10 ms and 4 MB, once. `FIBER_LIBAVCODEC=<path>` names another.
+- **Versions.** It's found by its soname, newest first. What Fiber reads of
+  ffmpeg's structs only moves between major versions, so `system_ffmpeg.cc` has a
+  row of offsets for each it knows, 6 to 9, and checks the row against a new frame
+  before trusting it. For a new major version, `layout.sh n10.0` prints the row.
+  No other file knows about ffmpeg's structs. A library that's missing something is
+  refused as it's loaded, since it would end a renderer later.
+- **The AAC config** is rewritten as it is for AudioToolbox (above), and the
+  demuxer patches are the same, for the same reasons. HE-AAC comes out 962 frames
+  late, which `SystemAudioDecoder` drops from the start; ffmpeg can't be asked for
+  the last 962 it holds back, so a stream without padding loses them. Mono HE-AAC
+  comes out in stereo, in case it has PS, and is described so.
+- **Frame order** isn't by timestamp, as it is on the Mac, but ffmpeg's. Where the
+  stream doesn't say how far frames are out of order, `strict` has ffmpeg wait as
+  long as its level allows rather than guess, which drops frames.
+- **No hardware decoding of H.264 or HEVC.** Chromium's goes through `H264Decoder`
+  and `H265Decoder`, so the VA-API patches leave both out, of encoding too; VP9 and
+  AV1 still use it. ffmpeg could decode with VA-API itself, but not from a
+  renderer's sandbox. `nm -C chrome` has neither class.
+- **HEVC with alpha** is only see-through from ffmpeg 9; earlier ones decode the
+  picture without it. Colors that were multiplied by their alpha aren't divided
+  again, so soft edges are a little dark.
+- **Neither H.264 nor HEVC in WebRTC.**
+
 ## Testing
+
+On Linux, what `tests/media/README.md` lists passes with ffmpeg 6, 7, 8 and 9, but
+for HEVC's alpha before 9: every frame is ffmpeg's, and AAC is Apple's but where the
+two decoders differ. So do
+YouTube with VP9 and AV1 hidden, CBS News's live HLS and Mux's test stream. The rest
+of this is the Mac's.
 
 What's been checked, frame by frame or sample by sample against ffmpeg's and
 Apple's own decodes (`tests/media/`, which says how to run it):

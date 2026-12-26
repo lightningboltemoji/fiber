@@ -1,0 +1,42 @@
+diff --git a/media/renderers/default_decoder_factory.cc b/media/renderers/default_decoder_factory.cc
+index 77c4e0cbf7..cc6886325d 100644
+--- a/media/renderers/default_decoder_factory.cc
++++ b/media/renderers/default_decoder_factory.cc
+@@ -56,6 +56,11 @@
+ #include "media/filters/iamf_audio_decoder.h"
+ #endif
+ 
++#if BUILDFLAG(IS_LINUX)
++#include "fiber/media/system_ffmpeg/system_audio_decoder.h"
++#include "fiber/media/system_ffmpeg/system_video_decoder.h"
++#endif
++
+ namespace media {
+ 
+ DefaultDecoderFactory::DefaultDecoderFactory(
+@@ -105,6 +110,12 @@ void DefaultDecoderFactory::CreateAudioDecoders(
+       std::make_unique<FFmpegAudioDecoder>(task_runner, media_log));
+ #endif
+ 
++#if BUILDFLAG(IS_LINUX)
++  // Fiber: AAC.
++  audio_decoders->push_back(
++      std::make_unique<fiber::SystemAudioDecoder>(media_log, /*async=*/true));
++#endif
++
+   if (external_decoder_factory_) {
+     external_decoder_factory_->CreateAudioDecoders(task_runner, media_log,
+                                                    audio_decoders);
+@@ -162,6 +173,12 @@ void DefaultDecoderFactory::CreateVideoDecoders(
+   video_decoders->push_back(
+       std::make_unique<FFmpegVideoDecoder>(media_log->Clone()));
+ #endif
++
++#if BUILDFLAG(IS_LINUX)
++  // Fiber: H.264.
++  video_decoders->push_back(
++      std::make_unique<fiber::SystemVideoDecoder>(media_log->Clone()));
++#endif
+ }
+ 
+ base::WeakPtr<DecoderFactory> DefaultDecoderFactory::GetWeakPtr() {

@@ -1,0 +1,15 @@
+diff --git a/ui/gfx/animation/animation.h b/ui/gfx/animation/animation.h
+index 7b0bdadb1d..364a6c887a 100644
+--- a/ui/gfx/animation/animation.h
++++ b/ui/gfx/animation/animation.h
+@@ -101,6 +101,10 @@ class ANIMATION_EXPORT Animation : public AnimationContainerElement {
+   // Should only be called from the browser process, on the UI thread.
+   static bool PrefersReducedMotion();
+   static void UpdatePrefersReducedMotion();
++#if BUILDFLAG(IS_LINUX)
++  // Fiber: which Chromium leaves to GTK and Qt.
++  static void SetAnimationsEnabled(bool enabled);
++#endif
+ #if BUILDFLAG(IS_CHROMEOS)
+   // This should only be used by the ChromeOS Accessibility system.
+   static void SetPrefersReducedMotionForA11y(bool prefers_reduced_motion);

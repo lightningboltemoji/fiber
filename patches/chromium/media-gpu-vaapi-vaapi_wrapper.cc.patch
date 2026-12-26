@@ -1,0 +1,30 @@
+diff --git a/media/gpu/vaapi/vaapi_wrapper.cc b/media/gpu/vaapi/vaapi_wrapper.cc
+index dbb178838f..3a08ff15a2 100644
+--- a/media/gpu/vaapi/vaapi_wrapper.cc
++++ b/media/gpu/vaapi/vaapi_wrapper.cc
+@@ -841,12 +841,16 @@ std::optional<base::AutoLock> AutoLockOnlyIfNeeded(base::Lock* lock) {
+ 
+ constexpr auto kMediaToVAProfileMap =
+     base::MakeFixedFlatMap<VideoCodecProfile, VAProfile>({
++#if !BUILDFLAG(IS_LINUX)
++        // Fiber: not H.264 or HEVC, which the system's ffmpeg decodes instead:
++        // here, H264Decoder and H265Decoder would do part of it.
+         // VAProfileH264Baseline is deprecated in <va/va.h> since libva 2.0.0.
+         {H264PROFILE_BASELINE, VAProfileH264ConstrainedBaseline},
+         {H264PROFILE_MAIN, VAProfileH264Main},
+         // TODO(posciak): See if we can/want to support other variants of
+         // H264PROFILE_HIGH*.
+         {H264PROFILE_HIGH, VAProfileH264High},
++#endif  // !BUILDFLAG(IS_LINUX)
+         {VP8PROFILE_ANY, VAProfileVP8Version0_3},
+         {VP9PROFILE_PROFILE0, VAProfileVP9Profile0},
+         // VaapiWrapper does not support VP9 Profile 1, see b/153680337.
+@@ -857,7 +861,7 @@ constexpr auto kMediaToVAProfileMap =
+         {AV1PROFILE_PROFILE_MAIN, VAProfileAV1Profile0},
+         // VaapiWrapper does not support AV1 Profile 1.
+         // {AV1PROFILE_PROFILE_HIGH, VAProfileAV1Profile1},
+-#if BUILDFLAG(ENABLE_HEVC_PARSER_AND_HW_DECODER)
++#if BUILDFLAG(ENABLE_HEVC_PARSER_AND_HW_DECODER) && !BUILDFLAG(IS_LINUX)
+         {HEVCPROFILE_MAIN, VAProfileHEVCMain},
+         {HEVCPROFILE_MAIN_STILL_PICTURE, VAProfileHEVCMain},
+         {HEVCPROFILE_MAIN10, VAProfileHEVCMain10},

@@ -1,0 +1,33 @@
+# GN args every Fiber build needs, on any platform.
+
+# Product name, bundle ID, and company. On the Mac, the app bundle, helpers and
+# framework are named after PRODUCT_FULLNAME.
+branding_file_path = "//fiber/branding/BRANDING"
+
+# H.264, AAC and MP4, decoded by the system: much of the web's video is only
+# served as those. Chromium's build of ffmpeg has no H.264 or AAC decoder, and
+# nothing else here brings one (see .agents/MEDIA.md).
+proprietary_codecs = true
+ffmpeg_branding = "Chromium"
+media_use_openh264 = false
+enable_ffmpeg_video_decoders = false
+
+# Chromium's default features, as it ships them. Otherwise builds that aren't
+# Chrome-branded turn on testing/variations/fieldtrial_testing_config.json's
+# experiments: dozens of in-progress Google features (Lens, AI Mode, Gemini).
+disable_fieldtrial_testing_config = true
+
+# On in builds that aren't official for upstream's test coverage, but it's
+# unfinished: Chrome doesn't ship it, and neither does Fiber, whose builds
+# aren't official.
+media_use_symphonia_demuxer = false
+
+# Bytecode for the side panels and WebUI toolbar, which Fiber doesn't register.
+enable_webui_generate_code_cache = false
+
+# The test locales (en-XA, ar-XB), which official builds leave out.
+enable_pseudolocales = false
+
+# PDFium's XFA forms, which Chrome builds but leaves off at runtime
+# (chrome_pdf::features::kPdfXfaSupport).
+pdf_enable_xfa = false

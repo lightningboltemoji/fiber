@@ -1,6 +1,6 @@
 # Media tests
 
-Checks that H.264, HEVC and AAC play through macOS's decoders as they did
+Checks that H.264, HEVC and AAC play through the system's decoders as they did
 through Chromium's (see [`.agents/MEDIA.md`](../../.agents/MEDIA.md)). Run them
 after changing `core/media/` or its patches, and after each Chromium rebase.
 
@@ -16,8 +16,27 @@ audio/gen.sh    # the audio files, and Apple's decode of each
 ./runner.py audio/webaudio.html # decodeAudioData and WebCodecs against afconvert, sample by sample; <audio>, MSE, HLS
 ```
 
+On Linux, copy the generated files over from a Mac, whose encoders they need:
+
+```sh
+./runner.py video/video.html                     # HEVC's alpha_ tests need ffmpeg 9
+./runner.py audio/webaudio.html                  # allows for where ffmpeg differs from Apple's
+FIBER_LIBAVCODEC=/nowhere ./runner.py none.html  # with no ffmpeg installed
+```
+
+For another version of ffmpeg, `./ffmpeg.sh n8.0` builds it, and then:
+
+```sh
+d=$PWD/ffmpeg/n8.0/lib
+LD_LIBRARY_PATH=$d FIBER_LIBAVCODEC=$d/libavcodec.so.62 ./runner.py audio/webaudio.html
+```
+
+Nothing opens on the screen; `-- --ozone-platform=wayland`
+does.
+
 `runner.py` serves this directory, opens the page in
-`chromium/src/out/Default`'s Fiber (`--out Release` for the other) with a
+`chromium/src/out/Default`'s Fiber (`--out Release` for the other, and the default
+on Linux) with a
 fresh profile, and prints each test as it finishes, then a summary. It exits
 1 if a test failed. `?only=<regex>` after the page runs some of it:
 `./runner.py 'video/video.html?only=^mse_'`. Fiber's log goes to `fiber.log`.

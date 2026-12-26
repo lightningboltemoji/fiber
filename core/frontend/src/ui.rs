@@ -1,0 +1,329 @@
+//! Everything Fiber's window shows over the page.
+
+use std::collections::VecDeque;
+
+use rune::{Cx, El, KeyEvent, TextEdit, Tx, el};
+
+use crate::{
+    bubbles::{self, Bubbles},
+    find::{self, Find},
+    menu::{self, Menu},
+    notice::{self, Notices},
+    omnibar::{self, Omnibar},
+    page::{self, Page},
+    palette::{self, Palette},
+    panel,
+    passthrough::{self, Passthrough},
+    peek::{self, Peek},
+    popup::{self, Popup},
+    profiles::{self, Profiles},
+    prompt::{self, Prompts},
+    rect::Rect,
+    stand_in::{self, StandIn},
+    style::place,
+    swipe::{self, Swipe},
+    tabs::{self, Tab, Tabs},
+};
+
+/// What has the keyboard while the UI does and neither the omnibar nor the tabs are open.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Keyboard {
+    #[default]
+    Prompt,
+    Find,
+}
+
+/// What the browser does to the text field that has the keyboard, as it has the clipboard. In
+/// fiber_ui.h's order.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Edit {
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+}
+
+/// What covers the window. In fiber_ui.h's order.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Front {
+    Nothing,
+    Omnibar,
+    Tabs,
+    Profiles,
+    Palette,
+}
+
+#[derive(Default)]
+pub struct Ui {
+    pub size: (f32, f32),
+    pub page: Page,
+    pub peek: Peek,
+    pub swipe: Swipe,
+    pub stand_in: StandIn,
+    /// Where a split's other page is, and what's in place of it.
+    pub beside: (Rect, StandIn),
+    pub stand_in_events: VecDeque<stand_in::Event>,
+    pub find: Find,
+    pub notices: Notices,
+    pub passthrough: Passthrough,
+    pub bubbles: Bubbles,
+    pub prompts: Prompts,
+    pub omnibar: Omnibar,
+    pub palette: Palette,
+    pub tabs: Tabs,
+    pub profiles: Profiles,
+    /// The extension's that's open.
+    pub popup: Option<Popup>,
+    /// Over everything else.
+    pub menu: Menu,
+    pub edits: VecDeque<Edit>,
+    /// Whether a page is in full screen by itself, with nothing of the window's over it but prompts.
+    pub is_alone: bool,
+    /// Whether the last key was left for the page.
+    pub passed: bool,
+    keyboard: Keyboard,
+    /// Whether the UI has the keyboard.
+    focused: bool,
+    /// The prompt that last took it.
+    prompt: Option<i32>,
+}
+
+impl Ui {
+    /// For the keys no text field used.
+    pub fn key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+        if self.menu.is_open() {
+            return true;
+        }
+        let used = match self.keyboard {
+            _ if self.profiles.open => {
+                self.profiles.key(event);
+                true
+            }
+            _ if self.tabs.open => self.tabs.key(event),
+            Keyboard::Prompt => self.prompts.key(event),
+            Keyboard::Find => false,
+        };
+        if !used {
+            self.passed = true;
+            return true;
+        }
+        if std::mem::take(&mut self.tabs.reveal)
+            && let Some(item) = &self.tabs.selected
+        {
+            tx.scroll_into_view(tabs::key(item));
+        }
+        true
+    }
+
+    pub fn shows_anything(&self) -> bool {
+        self.omnibar.open
+            || self.palette.open
+            || self.tabs.open
+            || self.profiles.is_shown()
+            || self.stand_in != StandIn::None
+            || self.find.open
+            || self.peek.shows_anything()
+            || self.swipe.is_shown()
+            || self.notices.shows_anything()
+            || self.passthrough.is_shown()
+            || self.bubbles.shows_anything()
+            || self.page.shows_anything()
+            || self.prompts.shows_anything()
+            || self.menu.is_open()
+            || self.popup.is_some()
+    }
+
+    /// Where what goes over the page is: all of the window, or a split's side or a peek's card.
+    pub fn over_page(&self) -> Rect {
+        let page = self.page.place().0;
+        let (w, h) = self.size;
+        if page.w > 0. && page.h > 0. { page } else { Rect { x: 0., y: 0., w, h } }
+    }
+
+    fn is_covered(&self) -> bool {
+        self.omnibar.open || self.palette.open || self.tabs.open || self.profiles.open
+    }
+
+    pub fn set_focused(&mut self, focused: bool) {
+        self.focused = focused;
+    }
+
+    pub fn take_keyboard(&mut self, keyboard: Keyboard) {
+        self.keyboard = keyboard;
+        self.settle();
+    }
+
+    pub fn finds(&self) -> bool {
+        self.focused && self.find.open && self.keyboard == Keyboard::Find && !self.is_covered()
+    }
+
+    /// After anything that may change what has the keyboard, which a prompt takes as it comes.
+    /// Returns whether that changed.
+    pub fn settle(&mut self) -> bool {
+        // Glass over glass isn't blurred by Chromium, so prompts wait while these are up.
+        self.prompts.set_covered(self.is_covered());
+        let prompt = self.prompts.shown();
+        if std::mem::replace(&mut self.prompt, prompt) != prompt || !self.find.open {
+            self.keyboard =
+                if prompt.is_some() || !self.find.open { Keyboard::Prompt } else { Keyboard::Find };
+        }
+        let (prompts, finds) = (self.focused && self.keyboard == Keyboard::Prompt, self.finds());
+        // Rune takes it from a field as something else is pressed.
+        let types = self.omnibar.open;
+        let changed = self.prompts.set_focused(prompts)
+            | (self.find.field.focused != finds)
+            | (self.omnibar.field.focused != types)
+            | (self.palette.field.focused != self.palette.open)
+            | (self.profiles.name.focused != self.profiles.is_naming());
+        (self.find.field.focused, self.omnibar.field.focused) = (finds, types);
+        self.palette.field.focused = self.palette.open;
+        let Rect { w, h, .. } = self.over_page();
+        let find = self.find.open.then(|| find::rect(w));
+        let passthrough = self.passthrough.is_shown().then(|| passthrough::rect(w));
+        let obstacles = find.into_iter().chain(passthrough).collect();
+        let changed = changed | self.bubbles.set_room((w, h), obstacles, self.is_covered());
+        self.profiles.name.focused = self.profiles.is_naming();
+        changed
+    }
+
+    /// The text field that has the keyboard, unless it's a password.
+    pub fn typed_in(&self) -> Option<&TextEdit> {
+        match self.keyboard {
+            _ if self.omnibar.open => Some(&self.omnibar.field),
+            _ if self.palette.open => Some(&self.palette.field),
+            _ if self.profiles.open => Some(&self.profiles.name),
+            _ if self.tabs.open => self.tabs.naming.as_ref().map(|_| &self.tabs.name),
+            Keyboard::Prompt => self.prompts.typed_in(),
+            Keyboard::Find => Some(&self.find.field),
+        }
+    }
+
+    pub fn typed_in_mut(&mut self) -> Option<&mut TextEdit> {
+        match self.keyboard {
+            _ if self.omnibar.open => Some(&mut self.omnibar.field),
+            _ if self.palette.open => Some(&mut self.palette.field),
+            _ if self.profiles.open => Some(&mut self.profiles.name),
+            _ if self.tabs.open => self.tabs.naming.is_some().then_some(&mut self.tabs.name),
+            Keyboard::Prompt => self.prompts.typed_in_mut(),
+            Keyboard::Find => Some(&mut self.find.field),
+        }
+    }
+
+    /// What a text field's own menu has, where the user pressed it.
+    pub fn show_field_menu(&mut self, at: (f32, f32)) {
+        let edit = |label, edit| menu::item(label, move |ui: &mut Self| ui.edits.push_back(edit));
+        let has_selection = !self.selected_text().is_empty();
+        let mut entries = vec![];
+        if has_selection {
+            entries.extend([edit("Cut", Edit::Cut), edit("Copy", Edit::Copy)]);
+        }
+        entries.extend([edit("Paste", Edit::Paste), edit("Select All", Edit::SelectAll)]);
+        self.menu.show(at, entries);
+    }
+
+    pub fn selected_text(&self) -> &str {
+        self.typed_in().map_or("", |field| {
+            &field.text[field.anchor.min(field.focus)..field.anchor.max(field.focus)]
+        })
+    }
+
+    pub fn set_active_tab(&mut self, tab: Option<i32>) {
+        self.prompts.set_active_tab(tab);
+        self.notices.set_active_tab(tab);
+        self.settle();
+    }
+
+    /// Whether something the pointer can be on is over the page, while neither the omnibar nor the
+    /// tabs are.
+    pub fn has_panel(&self) -> bool {
+        self.prompts.shown().is_some()
+            || self.find.open
+            || self.peek.shows_anything()
+            || self.menu.is_open()
+            || self.popup.is_some()
+            || self.notices.shows_opened()
+            || self.passthrough.is_shown()
+            || self.bubbles.shows_anything()
+            || self.stand_in != StandIn::None
+    }
+
+    pub fn show_find(&mut self, open: bool) {
+        self.find.open = open;
+        self.settle();
+    }
+
+    pub fn set_alone(&mut self, alone: bool) {
+        self.is_alone = alone;
+        self.bubbles.is_hidden = alone;
+        if alone {
+            self.notices.dismiss();
+        }
+        self.settle();
+    }
+
+    /// In place of what else covers the window.
+    pub fn show(&mut self, front: Front) {
+        self.menu.close();
+        self.page.hide_status();
+        self.notices.dismiss();
+        self.omnibar.open = front == Front::Omnibar;
+        self.tabs.set_open(front == Front::Tabs);
+        self.profiles.set_open(front == Front::Profiles);
+        self.palette.set_open(front == Front::Palette);
+        self.settle();
+    }
+
+    /// Asks the browser to close the omnibar or the palette.
+    pub fn dismiss(&mut self) {
+        if self.palette.open {
+            self.palette.events.push_back(palette::Event::Close);
+        } else {
+            self.omnibar.events.push_back(omnibar::Event::Close);
+        }
+    }
+
+    pub fn set_tabs(&mut self, tabs: Vec<Tab>, active: Option<i32>) {
+        self.notices.set_tabs(&tabs);
+        self.palette.set_window_tabs(tabs.iter().map(|tab| tab.id), active);
+        self.tabs.set_tabs(tabs, active);
+    }
+}
+
+pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
+    let page = ui.over_page();
+    let size = (page.w, page.h);
+    let over_page = place(el(), page)
+        .children(find::view(&ui.find, size))
+        .children(notice::view(&ui.notices, &ui.tabs.tabs, size.0, ui.find.open))
+        .children(passthrough::view(&ui.passthrough, size.0))
+        .children(bubbles::view(&ui.bubbles))
+        .children(prompt::view(&ui.prompts, size));
+    el().w_full()
+        .h_full()
+        .children(swipe::view(&ui.swipe, ui.page.place()))
+        .children(peek::view(&ui.peek))
+        // What the UI draws isn't blurred under the profiles.
+        .children(
+            (!ui.profiles.open)
+                .then(|| stand_in::view(&ui.stand_in, ui.page.place().0, ui.page.place().1))
+                .into_iter()
+                .flatten(),
+        )
+        .children(
+            (!ui.profiles.open).then(|| stand_in::beside(&ui.beside.1, ui.beside.0)).flatten(),
+        )
+        .children((!ui.is_covered()).then(|| page::grip(&ui.page)).flatten())
+        .children(page::view(&ui.page))
+        .child(over_page)
+        // One for all of them, so that going from one to another doesn't brighten the page.
+        .children(
+            (ui.omnibar.open || ui.palette.open || ui.tabs.open).then(|| panel::dimming(ui.size)),
+        )
+        .children(omnibar::view(&ui.omnibar, ui.size))
+        .children(omnibar::numbers(&ui.omnibar))
+        .children(palette::view(&ui.palette, ui.size))
+        .child(tabs::view(&ui.tabs))
+        .children(ui.popup.as_ref().map(|popup| popup::view(popup, &ui.tabs, ui.size)))
+        .children(profiles::view(&ui.profiles, ui.size))
+        .children(menu::view(&ui.menu))
+}

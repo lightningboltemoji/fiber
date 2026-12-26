@@ -143,8 +143,7 @@ tabs::TabInterface* LowerTabOf(const TabStripModel& model,
 bool ArePaired(const TabStripModel& model,
                tabs::TabInterface* a,
                tabs::TabInterface* b) {
-  return a && b &&
-         std::ranges::any_of(Peeks(model), [&](const PeekPair& pair) {
+  return a && b && std::ranges::any_of(Peeks(model), [&](const PeekPair& pair) {
            return (pair.lower == a && pair.peek == b) ||
                   (pair.lower == b && pair.peek == a);
          });
@@ -171,16 +170,14 @@ bool NeedsSettling(const TabStripModel& model) {
   for (int i = 0; i < model.count(); ++i) {
     tabs::TabInterface* tab = model.GetTabAtIndex(i);
     if (!PeekToken(tab->GetContents()).empty() &&
-        std::ranges::none_of(pairs, [tab](const PeekPair& pair) {
-          return pair.peek == tab;
-        })) {
+        std::ranges::none_of(
+            pairs, [tab](const PeekPair& pair) { return pair.peek == tab; })) {
       return true;
     }
   }
   tabs::TabInterface* active = model.GetActiveTab();
-  return std::ranges::any_of(pairs, [active](const PeekPair& pair) {
-    return pair.lower == active;
-  });
+  return std::ranges::any_of(
+      pairs, [active](const PeekPair& pair) { return pair.lower == active; });
 }
 
 void SettlePeeks(TabStripModel* model) {
@@ -188,9 +185,8 @@ void SettlePeeks(TabStripModel* model) {
   for (int i = 0; i < model->count(); ++i) {
     tabs::TabInterface* tab = model->GetTabAtIndex(i);
     if (!PeekToken(tab->GetContents()).empty() &&
-        std::ranges::none_of(pairs, [tab](const PeekPair& pair) {
-          return pair.peek == tab;
-        })) {
+        std::ranges::none_of(
+            pairs, [tab](const PeekPair& pair) { return pair.peek == tab; })) {
       SetPeekToken(tab->GetContents(), std::string());
     }
   }

@@ -1,0 +1,16 @@
+diff --git a/media/base/BUILD.gn b/media/base/BUILD.gn
+index 64956f9fe4..0f7c493f68 100644
+--- a/media/base/BUILD.gn
++++ b/media/base/BUILD.gn
+@@ -482,6 +482,11 @@ source_set("base") {
+     deps += [ "//ui/ozone" ]
+   }
+ 
++  if (is_linux) {
++    # Fiber: whether the system has an ffmpeg (see supported_types.cc).
++    deps += [ "//fiber/media:system_ffmpeg" ]
++  }
++
+   if (is_win) {
+     public_deps += [
+       "//media/base/win:dcomp_texture_wrapper",

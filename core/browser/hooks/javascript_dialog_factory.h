@@ -15,7 +15,7 @@ class WebContents;
 namespace fiber {
 
 // Shows a JavaScript alert, confirm, prompt, or beforeunload dialog for the tab
-// `web_contents` as a sheet on its Fiber window. See
+// `web_contents` in its Fiber window. See
 // javascript_dialogs::TabModalDialogManagerDelegate::CreateNewDialog().
 base::WeakPtr<javascript_dialogs::TabModalDialogView> ShowJavaScriptDialog(
     content::WebContents* web_contents,

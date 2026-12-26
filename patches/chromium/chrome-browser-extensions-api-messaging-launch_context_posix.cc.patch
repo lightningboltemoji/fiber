@@ -1,12 +1,12 @@
 diff --git a/chrome/browser/extensions/api/messaging/launch_context_posix.cc b/chrome/browser/extensions/api/messaging/launch_context_posix.cc
-index 686da41336..1c0bec2e69 100644
+index 686da41336..a831369726 100644
 --- a/chrome/browser/extensions/api/messaging/launch_context_posix.cc
 +++ b/chrome/browser/extensions/api/messaging/launch_context_posix.cc
 @@ -20,10 +20,16 @@
  #include "chrome/common/chrome_paths.h"
  #include "net/base/file_stream.h"
  
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +#include "fiber/browser/hooks/native_messaging.h"
 +#endif
 +
@@ -15,7 +15,7 @@ index 686da41336..1c0bec2e69 100644
  namespace {
  
 +// Fiber: Fiber's search takes the place of this one (see FindManifest()).
-+#if !BUILDFLAG(IS_MAC)
++#if !BUILDFLAG(IS_MAC) && !BUILDFLAG(IS_LINUX)
  base::FilePath FindManifestInDir(int dir_key, const std::string& host_name) {
    base::FilePath base_path;
    if (base::PathService::Get(dir_key, &base_path)) {
@@ -23,7 +23,7 @@ index 686da41336..1c0bec2e69 100644
    }
    return base::FilePath();
  }
-+#endif  // !BUILDFLAG(IS_MAC)
++#endif  // !BUILDFLAG(IS_MAC) && !BUILDFLAG(IS_LINUX)
  
  }  // namespace
  
@@ -31,7 +31,7 @@ index 686da41336..1c0bec2e69 100644
  base::FilePath LaunchContext::FindManifest(const std::string& host_name,
                                             bool allow_user_level_hosts,
                                             std::string& error_message) {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: Chrome's hosts too, which is where apps register them.
 +  base::FilePath result =
 +      fiber::FindNativeMessagingManifest(host_name, allow_user_level_hosts);
@@ -43,7 +43,7 @@ index 686da41336..1c0bec2e69 100644
    if (result.empty()) {
      result = FindManifestInDir(chrome::DIR_NATIVE_MESSAGING, host_name);
    }
-+#endif  // BUILDFLAG(IS_MAC)
++#endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
  
    if (result.empty()) {
      error_message = "Can't find native messaging host " + host_name;

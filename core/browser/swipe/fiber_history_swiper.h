@@ -29,8 +29,8 @@ struct DidOverscrollParams;
                                  consumed:(BOOL)consumed;
 - (void)onOverscrolled:(const ui::DidOverscrollParams&)params;
 
-// Unused: AppKit's swipe tracking follows the gesture, where Chrome tracks
-// trackpad touches itself.
+// Unused: the UI follows the gesture's scrolls, where Chrome tracks trackpad
+// touches itself.
 - (void)touchesBeganWithEvent:(NSEvent*)event;
 - (void)touchesMovedWithEvent:(NSEvent*)event;
 - (void)touchesCancelledWithEvent:(NSEvent*)event;

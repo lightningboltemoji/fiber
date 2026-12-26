@@ -14,7 +14,7 @@ class WebContents;
 namespace fiber {
 
 // For SadTab::Create() in a Fiber window: Fiber's sad tab, which the window
-// draws over the page (SadTabView.swift), in place of Chrome's views one.
+// draws over the page (stand_in.rs), in place of Chrome's views one.
 std::unique_ptr<SadTab> CreateSadTab(content::WebContents* web_contents,
                                      SadTabKind kind);
 

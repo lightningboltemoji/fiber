@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/permissions/chooser_bubble_ui.cc b/chrome/browser/ui/views/permissions/chooser_bubble_ui.cc
-index d3672a73a2..9cae9fcb61 100644
+index d3672a73a2..7a6fe103ea 100644
 --- a/chrome/browser/ui/views/permissions/chooser_bubble_ui.cc
 +++ b/chrome/browser/ui/views/permissions/chooser_bubble_ui.cc
 @@ -7,6 +7,7 @@
@@ -22,7 +22,7 @@ index d3672a73a2..9cae9fcb61 100644
    content::WeakDocumentPtr weak_document = owner->GetWeakDocumentPtr();
    auto* contents = content::WebContents::FromRenderFrameHost(owner);
  
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: Fiber windows can't host views bubbles, and Fiber has no chooser
 +  // yet. Dropping `controller` gives the page no device.
 +  if (fiber::IsInFiberWindow(contents)) {

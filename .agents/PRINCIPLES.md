@@ -1,6 +1,6 @@
 # Fiber: principles
 
-Fiber is a Chromium-based browser for macOS with its own native UI. These are
+Fiber is a Chromium-based browser for macOS and Linux with its own UI. These are
 the rules the rest follows from. How it's built is in
 [IMPLEMENTATION.md](IMPLEMENTATION.md), and how to check UI changes by eye in
 [TESTING.md](TESTING.md).
@@ -25,13 +25,12 @@ the rules the rest follows from. How it's built is in
   replacement yet fails safe (cancels or denies, never grants) instead of
   falling back to views. The exception is Chrome's in-tab pages
   (`chrome://settings`, history, downloads, extensions), which stay.
-- **All visible UI is Swift.** AppKit for the window shell and anything that
-  needs precise control, SwiftUI for the rest.
+- **All visible UI is ours.**
 - **Keep the Chromium diff small.** Patches are hooks or cuts; the logic lives
   in `//fiber`. We rebase onto each Chromium stable release.
 - **Fix the pattern, not the symptom.** It's early. If something needs a
   workaround to behave, question the approach before adding the workaround.
-- **macOS 26 and later only.**
+- **macOS 27 and later, and Linux on Wayland.**
 
 ## Documentation sweep
 

@@ -1,0 +1,15 @@
+diff --git a/chrome/browser/ui/unload_controller.cc b/chrome/browser/ui/unload_controller.cc
+index e359e9cc62..8865fba638 100644
+--- a/chrome/browser/ui/unload_controller.cc
++++ b/chrome/browser/ui/unload_controller.cc
+@@ -1182,10 +1182,6 @@ void UnloadController::InProgressDownloadResponse(bool cancel_downloads) {
+   // close.
+   std::move(warn_before_closing_callback_)
+       .Run(WarnBeforeClosingResult::kDoNotClose);
+-
+-  // Show the download page so the user can figure-out what downloads are still
+-  // in-progress.
+-  chrome::ShowDownloads(browser_);
+ }
+ 
+ void UnloadController::FinishWarnBeforeClosing(WarnBeforeClosingResult result) {

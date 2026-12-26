@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_window_factory.cc b/chrome/browser/ui/views/frame/browser_window_factory.cc
-index ad579aa818..74cd074bbc 100644
+index ad579aa818..65e5801ba4 100644
 --- a/chrome/browser/ui/views/frame/browser_window_factory.cc
 +++ b/chrome/browser/ui/views/frame/browser_window_factory.cc
 @@ -13,6 +13,7 @@
@@ -14,7 +14,7 @@ index ad579aa818..74cd074bbc 100644
  BrowserWindow::CreateBrowserWindow(BrowserWindowInterface* browser,
                                     bool user_gesture,
                                     bool in_tab_dragging) {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: Fiber's own windows, for the browser types it handles.
 +  if (auto window = fiber::CreateBrowserWindow(browser)) {
 +    return window;

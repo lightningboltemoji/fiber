@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/webid/identity_dialog_controller.cc b/chrome/browser/ui/webid/identity_dialog_controller.cc
-index d8e83107a6..42f4cd9be1 100644
+index d8e83107a6..c16255cbb2 100644
 --- a/chrome/browser/ui/webid/identity_dialog_controller.cc
 +++ b/chrome/browser/ui/webid/identity_dialog_controller.cc
 @@ -49,6 +49,7 @@
@@ -14,7 +14,7 @@ index d8e83107a6..42f4cd9be1 100644
                    BrowserWindowInterface::Type::TYPE_DEVTOOLS) {
      return false;
    }
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: Fiber windows can't host FedCM's views UI, so it fails, as in
 +  // DevTools.
 +  if (fiber::IsInFiberWindow(rp_web_contents_)) {

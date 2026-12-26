@@ -12,11 +12,7 @@
 #include "chrome/browser/ui/extensions/extensions_toolbar_view_model.h"
 #include "extensions/browser/extension_action_icon_factory.h"
 #include "ui/base/unowned_user_data/scoped_unowned_user_data.h"
-
-@class FiberExtensionsActionsBridge;
-@class NSEvent;
-@class NSView;
-@protocol FiberExtensions;
+#include "ui/gfx/native_ui_types.h"
 
 class BrowserWindowInterface;
 
@@ -24,11 +20,16 @@ namespace extensions {
 class ExtensionViewHost;
 }  // namespace extensions
 
+namespace ui {
+class MenuModel;
+}
+
 namespace fiber {
 
+class ExtensionsUI;
 class FiberExtensionPopup;
 
-// A Fiber window's extensions toolbar and menu (FiberExtensions), over
+// A Fiber window's extensions toolbar and menu (ExtensionsUI), over
 // Chrome's ExtensionsToolbarViewModel, which decides what's there and runs
 // what the user clicks. Modeled on Android's ExtensionsToolbarAndroid.
 class FiberExtensionsToolbar
@@ -37,23 +38,23 @@ class FiberExtensionsToolbar
       public extensions::ExtensionActionIconFactory::Observer {
  public:
   FiberExtensionsToolbar(BrowserWindowInterface* browser,
-                         id<FiberExtensions> ui);
+                         std::unique_ptr<ExtensionsUI> ui);
   FiberExtensionsToolbar(const FiberExtensionsToolbar&) = delete;
   FiberExtensionsToolbar& operator=(const FiberExtensionsToolbar&) = delete;
   ~FiberExtensionsToolbar() override;
 
-  // Called by the UI's actions.
+  // From the UI.
   void RunAction(const std::string& action_id, bool from_menu);
   void SetActionPinned(const std::string& action_id, bool pinned);
-  void ShowActionMenu(const std::string& action_id,
-                      NSEvent* event,
-                      NSView* view);
+  // The extension's own menu (Options, Unpin, Remove…), if it has one. It can
+  // go away while it's open.
+  ui::MenuModel* GetActionMenu(const std::string& action_id);
   void ManageExtensions();
 
   // Called by each action's FiberExtensionActionDelegate.
   bool IsShowingPopup(const std::string& action_id) const;
   void HidePopup();
-  NSView* GetPopupNativeView() const;
+  gfx::NativeView GetPopupNativeView() const;
   void TriggerPopup(const std::string& action_id,
                     std::unique_ptr<extensions::ExtensionViewHost> host,
                     PopupShowAction show_action,
@@ -96,8 +97,7 @@ class FiberExtensionsToolbar
   void Update();
 
   const raw_ptr<BrowserWindowInterface> browser_;
-  id<FiberExtensions> __strong ui_;
-  FiberExtensionsActionsBridge* __strong actions_;
+  const std::unique_ptr<ExtensionsUI> ui_;
   std::unique_ptr<ExtensionsToolbarViewModel> view_model_;
   // Makes the view model the window's ExtensionsContainer, which
   // chrome.action.openPopup() and the like find.

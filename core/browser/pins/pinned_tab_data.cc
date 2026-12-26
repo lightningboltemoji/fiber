@@ -96,9 +96,8 @@ void AddPinExtraData(content::WebContents* contents,
   }
 }
 
-void RestorePinExtraData(
-    content::WebContents* contents,
-    const std::map<std::string, std::string>& extra_data) {
+void RestorePinExtraData(content::WebContents* contents,
+                         const std::map<std::string, std::string>& extra_data) {
   auto it = extra_data.find(kPinIDKey);
   if (it != extra_data.end()) {
     SetPinID(contents, it->second);

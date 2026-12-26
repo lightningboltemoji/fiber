@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/extensions/extension_install_ui_desktop.cc b/chrome/browser/ui/extensions/extension_install_ui_desktop.cc
-index 8214047a40..b8da95c504 100644
+index 8214047a40..3c474e49cf 100644
 --- a/chrome/browser/ui/extensions/extension_install_ui_desktop.cc
 +++ b/chrome/browser/ui/extensions/extension_install_ui_desktop.cc
 @@ -50,6 +50,7 @@
@@ -14,7 +14,7 @@ index 8214047a40..b8da95c504 100644
    CHECK(browser_window);
  
    if (!extension->is_app()) {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +    // Fiber: Fiber's notice, in place of Chrome's post-install dialog.
 +    fiber::OnExtensionInstalled(browser_window, extension, icon);
 +#else

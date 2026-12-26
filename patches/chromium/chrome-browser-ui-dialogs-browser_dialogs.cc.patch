@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/dialogs/browser_dialogs.cc b/chrome/browser/ui/dialogs/browser_dialogs.cc
-index 75e0992d6d..4963f503c1 100644
+index 75e0992d6d..dd5fc69222 100644
 --- a/chrome/browser/ui/dialogs/browser_dialogs.cc
 +++ b/chrome/browser/ui/dialogs/browser_dialogs.cc
 @@ -6,6 +6,9 @@
@@ -16,7 +16,7 @@ index 75e0992d6d..4963f503c1 100644
  #if defined(TOOLKIT_VIEWS)
  void ShowTabModal(std::unique_ptr<ui::DialogModel> dialog_model,
                    content::WebContents* web_contents) {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: Fiber windows can't host views dialogs; Fiber asks instead.
 +  if (fiber::IsInFiberWindow(web_contents)) {
 +    fiber::ShowTabModalDialog(std::move(dialog_model), web_contents);

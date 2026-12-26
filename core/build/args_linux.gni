@@ -1,0 +1,8 @@
+# GN args every Fiber build for Linux needs (see args.gni).
+import("//fiber/build/args_shared.gni")
+
+# Nothing of Fiber's is drawn by either, and file dialogs come from the
+# desktop's portal.
+use_gtk = false
+use_qt5 = false
+use_qt6 = false

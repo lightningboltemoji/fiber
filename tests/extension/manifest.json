@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Fiber Test",
+  "version": "1.0",
+  "permissions": ["contextMenus", "nativeMessaging"],
+  "action": { "default_popup": "popup.html", "default_title": "Opens a popup" },
+  "background": { "service_worker": "background.js" }
+}

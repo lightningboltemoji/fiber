@@ -1,7 +1,7 @@
 #ifndef FIBER_BROWSER_SWIPE_PAGE_SNAPSHOTS_H_
 #define FIBER_BROWSER_SWIPE_PAGE_SNAPSHOTS_H_
 
-@class NSImage;
+#include "third_party/skia/include/core/SkBitmap.h"
 
 namespace content {
 class WebContents;
@@ -17,8 +17,8 @@ namespace fiber {
 void CapturePageSnapshot(content::WebContents* web_contents);
 
 // The snapshot of `web_contents`' entry `offset` entries back (negative) or
-// forward from the current one, if there's one.
-NSImage* PageSnapshotAtOffset(content::WebContents* web_contents, int offset);
+// forward from the current one, or an empty one if there's none.
+SkBitmap PageSnapshotAtOffset(content::WebContents* web_contents, int offset);
 
 }  // namespace fiber
 

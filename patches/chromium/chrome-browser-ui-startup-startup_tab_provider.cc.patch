@@ -1,12 +1,12 @@
 diff --git a/chrome/browser/ui/startup/startup_tab_provider.cc b/chrome/browser/ui/startup/startup_tab_provider.cc
-index df5b77eccf..c84715cbf9 100644
+index df5b77eccf..de7f8b7ee0 100644
 --- a/chrome/browser/ui/startup/startup_tab_provider.cc
 +++ b/chrome/browser/ui/startup/startup_tab_provider.cc
 @@ -128,10 +128,15 @@ StartupTabs StartupTabProviderImpl::GetResetTriggerTabs(
  StartupTabs StartupTabProviderImpl::GetPinnedTabs(
      const base::CommandLine& command_line,
      Profile* profile) const {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: cut. Fiber's pins aren't opened at startup (fiber/browser/pins).
 +  return StartupTabs();
 +#else

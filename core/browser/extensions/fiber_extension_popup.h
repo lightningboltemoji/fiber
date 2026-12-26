@@ -8,17 +8,15 @@
 #include "chrome/browser/ui/extensions/extension_popup_types.h"
 #include "content/public/browser/web_contents_observer.h"
 
-@class FiberExtensionPopupActionsBridge;
-@class NSView;
-@protocol FiberExtensionPopup;
-@protocol FiberExtensions;
-
 namespace extensions {
 class ExtensionHost;
 class ExtensionViewHost;
 }  // namespace extensions
 
 namespace fiber {
+
+class ExtensionPopupUI;
+class ExtensionsUI;
 
 // An extension's popup page (`host`), shown from its toolbar button once
 // loaded and sized as the page asks. When it closes, it runs `closed` soon
@@ -27,7 +25,7 @@ class FiberExtensionPopup : public extensions::ExtensionView,
                             public content::WebContentsObserver {
  public:
   FiberExtensionPopup(std::unique_ptr<extensions::ExtensionViewHost> host,
-                      id<FiberExtensions> ui,
+                      ExtensionsUI* ui,
                       const std::string& action_id,
                       PopupShowAction show_action,
                       ShowPopupCallback shown_callback,
@@ -35,12 +33,6 @@ class FiberExtensionPopup : public extensions::ExtensionView,
   FiberExtensionPopup(const FiberExtensionPopup&) = delete;
   FiberExtensionPopup& operator=(const FiberExtensionPopup&) = delete;
   ~FiberExtensionPopup() override;
-
-  // The page's view.
-  NSView* GetContentsView() const;
-
-  // Called by the popup's actions.
-  void OnClosedByUser();
 
   // extensions::ExtensionView:
   gfx::NativeView GetNativeView() override;
@@ -56,6 +48,7 @@ class FiberExtensionPopup : public extensions::ExtensionView,
                               content::RenderFrameHost* new_host) override;
 
  private:
+  void OnClosedByUser();
   // Sizes the page to its content, within a popup's limits.
   void SetUpMainFrame(content::RenderFrameHost* render_frame_host);
   // The page called window.close(), or the user pressed Escape.
@@ -65,8 +58,7 @@ class FiberExtensionPopup : public extensions::ExtensionView,
   const bool inspect_;
   ShowPopupCallback shown_callback_;
   base::OnceClosure closed_;
-  FiberExtensionPopupActionsBridge* __strong actions_;
-  id<FiberExtensionPopup> __strong ui_;
+  std::unique_ptr<ExtensionPopupUI> ui_;
 };
 
 }  // namespace fiber
