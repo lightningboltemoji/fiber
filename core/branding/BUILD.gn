@@ -21,7 +21,33 @@ buildflag_header("version_buildflags") {
 
 if (is_mac) {
   import("//build/config/mac/mac_sdk.gni")
+}
 
+if (is_mac && host_os != "mac") {
+  # actool only runs on a Mac, so elsewhere these are what it made there
+  # (`make icon-compiled`).
+  copy("app_icon_files") {
+    sources = [
+      "icon/compiled/Assets.car",
+      "icon/compiled/app.icns",
+    ]
+    outputs = [ "$target_gen_dir/{{source_file_part}}" ]
+  }
+
+  copy("alert_helper_icon_files") {
+    sources = [ "icon/compiled/alert_helper/Assets.car" ]
+    outputs = [ "$target_gen_dir/alert_helper/{{source_file_part}}" ]
+  }
+
+  group("app_icon") {
+    public_deps = [
+      ":alert_helper_icon_files",
+      ":app_icon_files",
+    ]
+  }
+}
+
+if (is_mac && host_os == "mac") {
   # Fiber's app icon and document badge, as the Assets.car and app.icns the app
   # and its alert helpers bundle in place of Chromium's (see
   # patches/chromium/chrome-BUILD.gn.patch), and the alert helpers' own
@@ -51,7 +77,9 @@ if (is_mac) {
       rebase_path("icon/Assets.xcassets", root_build_dir),
     ]
   }
+}
 
+if (is_mac) {
   # The alert helpers only post notifications, so they bundle the icon alone.
   bundle_data("alert_helper_asset_catalog") {
     sources = [ "$target_gen_dir/alert_helper/Assets.car" ]

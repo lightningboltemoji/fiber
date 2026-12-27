@@ -1,0 +1,25 @@
+# What release.yml's build runs in (scripts/fiber-ci.sh): GitHub's runner, and what Chromium's build
+# takes from the system. It brings its own compilers.
+FROM docker.io/library/debian:trixie-slim
+
+RUN export DEBIAN_FRONTEND=noninteractive \
+    && apt-get update && apt-get install --yes --no-install-recommends \
+      bison bzip2 ca-certificates curl file git libicu76 libkrb5-3 libssl3t64 make perl pkg-config \
+      procps python3 rsync rustup unzip xz-utils zlib1g zstd \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN useradd --uid 1000 --create-home runner \
+    && install --directory --owner=runner --group=runner /ci /ci/home /ci/work /runner \
+    && ln -s /ci/work /runner/_work
+
+ARG RUNNER_VERSION RUNNER_SHA256
+USER runner
+ENV HOME=/ci/home
+WORKDIR /runner
+RUN curl --fail --silent --show-error --location --output /tmp/runner.tar.gz \
+      "https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/actions-runner-linux-x64-$RUNNER_VERSION.tar.gz" \
+    && echo "$RUNNER_SHA256  /tmp/runner.tar.gz" | sha256sum --check --quiet \
+    && tar -xzf /tmp/runner.tar.gz \
+    && rm /tmp/runner.tar.gz
+
+CMD ["./run.sh"]

@@ -433,9 +433,11 @@ everything up to the startup window shows only in Instruments.
   (`branding/version.gni`). `branding/BRANDING` sets the product name and
   bundle ID, and `make icon` regenerates the app icon's sources.
 - `.github/workflows/release.yml` publishes each push to `main` as the `tip`
-  prerelease, and a `v<VERSION>` tag as that release and its Homebrew cask. It
-  runs on a self-hosted runner that keeps its Chromium checkout and
-  `out/Release` between runs, so a build is usually a relink.
+  prerelease, and a `v<VERSION>` tag as that release and its Homebrew cask. A
+  Linux machine of ours builds the app, when `scripts/fiber-ci.sh` is run on it
+  ([LINUX.md](LINUX.md#releases)). It keeps its Chromium checkout and
+  `out/Release-mac` between runs, so a build is usually a relink. GitHub's Mac then
+  signs and publishes it.
 
 ## Upgrading
 

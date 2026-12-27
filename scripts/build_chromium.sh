@@ -3,7 +3,8 @@
 # Usage: [JOBS=n] scripts/build_chromium.sh [out_dir_name] [target]
 #   out/Release is the self-contained build `make app` packages; any other out
 #   dir (out/Default) gets the debugging config. On Linux, one whose name ends
-#   in -arm64 (out/Release-arm64) is built for ARM.
+#   in -arm64 (out/Release-arm64) is built for ARM, and in -mac
+#   (out/Release-mac) for the Mac (.agents/LINUX.md).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,6 +28,14 @@ if [[ "$(uname)" == Darwin ]]; then
   fi
 else
   ARGS=//fiber/build/args_linux.gni
+  if [[ "$OUT" == *-mac ]]; then
+    ARGS=//fiber/build/args.gni
+    SDK="$ROOT/chromium/src/build/mac_files/xcode_binaries/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+    if [[ ! -d "$SDK" ]]; then
+      echo "error: no macOS SDK in chromium/src/build/mac_files (see .agents/LINUX.md)" >&2
+      exit 1
+    fi
+  fi
   # If memory runs out, the kernel kills a compiler, not the desktop.
   echo 1000 > /proc/self/oom_score_adj
   # As many as there's 1.5 GB of RAM for, with 4 to spare: a run of Blink's files
@@ -60,6 +69,19 @@ if [[ ! -f "$OUT/args.gn" ]]; then
   if [[ "$OUT" == *-arm64 ]]; then
     config+='
     target_cpu = "arm64"'
+  elif [[ "$OUT" == *-mac && "$(uname)" == Linux ]]; then
+    # Chromium only looks for the SDK in build/mac_files on Google's machines,
+    # and only for the version Chrome is built with.
+    read -r sdk_version sdk_build <<< "$(python3 -c 'import plistlib, sys
+sdk = plistlib.load(open(sys.argv[1], "rb"))
+print(sdk["ProductVersion"], sdk["ProductBuildVersion"])' \
+      "$SDK/System/Library/CoreServices/SystemVersion.plist")"
+    config+="
+    target_os = \"mac\"
+    target_cpu = \"arm64\"
+    use_system_xcode = false
+    mac_sdk_official_version = \"$sdk_version\"
+    mac_sdk_official_build_version = \"$sdk_build\""
   fi
   gn gen "$OUT" --args="
     import(\"$ARGS\")

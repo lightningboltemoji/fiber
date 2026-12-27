@@ -33,9 +33,10 @@ solutions = [
   },
 ]
 EOF
-  # On Linux, the sysroots for both, to build for ARM too (build_chromium.sh).
+  # On Linux, what builds for ARM and for the Mac need too (build_chromium.sh).
   if [[ "$(uname)" == Linux ]]; then
     echo 'target_cpus = ["x64", "arm64"]' >> .gclient
+    echo 'target_os = ["mac"]' >> .gclient
   fi
 fi
 

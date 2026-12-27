@@ -38,6 +38,41 @@ On Linux, `make sync`, `make build` and `make run` work as they do on the Mac, w
   an input method, a screen reader, and the portal's settings.
 - `scripts/remote.sh <host> <command>` runs a command on another machine, with this
   checkout's work in progress: from a Mac, `scripts/remote.sh desktop.local make build`.
+  It leaves that machine on a temporary commit, off any branch. There,
+  `scripts/remote.sh --pick-up` makes it `main` with uncommitted edits, to carry on, and
+  `git switch main` drops it.
+
+## Building the Mac app
+
+`make build OUT=Release-mac` builds Fiber.app for Apple silicon, as CI does. A Mac
+then has to sign it (`make sign`). It needs, once:
+
+- `target_os = ["mac"]` in `chromium/.gclient`, which `make sync` writes in a new
+  checkout. Add it to an older one and sync again.
+- The macOS SDK and Xcode's `version.plist`, from a Mac whose SDK is at least the
+  `mac_sdk_official_version` in `chromium/src/build/config/mac/mac_sdk.gni`. They keep
+  their paths within Xcode.app, from `Contents/` down, in
+  `chromium/src/build/mac_files/xcode_binaries`.
+
+The icon it uses is compiled already, in `core/branding/icon/compiled`: after changing
+the icon, run `make icon-compiled` on a Mac.
+
+After a new SDK, delete `out/Release-mac/args.gn`, which names its version.
+
+ANGLE's own shaders are compiled as the browser runs, not ahead as on a Mac: Apple's
+Metal compiler doesn't run on Linux.
+
+### Releases
+
+A push to `main` or a version tag queues a build, which `scripts/fiber-ci.sh` then runs
+on this machine, in a container (`scripts/ci/`). It needs podman, and `gh` logged
+in as someone who can add runners to the repository.
+
+- Each job gets a new container and a runner registered for it alone. The checkout and
+  its build stay in the podman volume `fiber-ci`, so only the first build is a cold one.
+- The container can't reach the local network, Tailscale or this machine, and has none
+  of its files but the SDK, read-only.
+- `scripts/fiber-ci.sh bash` opens a shell in one, to look at or mend the volume.
 
 ## Not built yet
 

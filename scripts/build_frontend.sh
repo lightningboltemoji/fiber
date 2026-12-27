@@ -10,7 +10,7 @@ SRC="$ROOT/chromium/src"
 OUT="${1:-Release}"
 DIR="$SRC/out/$OUT"
 LIB=libfiber_ui.so
-if [[ "$(uname)" == Darwin ]]; then
+if [[ "$(uname)" == Darwin || "$OUT" == *-mac ]]; then
   LIB=libfiber_ui.dylib
   app="$(sed -n 's/^PRODUCT_FULLNAME=//p' "$ROOT/core/branding/BRANDING")"
   DIR="$DIR/$app.app/Contents/Frameworks/$app Framework.framework/Libraries"
@@ -32,6 +32,17 @@ if [[ "$OUT" == *-arm64 && "$(uname -sm)" == "Linux x86_64" ]]; then
   export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="$clang"
   export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-Clink-arg=--target=$target \
     -Clink-arg=--sysroot=$sysroot -Clink-arg=-fuse-ld=lld"
+  cargo build --release --lib --target "$target"
+  built="target/$target/release/$LIB"
+elif [[ "$OUT" == *-mac && "$(uname)" == Linux ]]; then
+  # With Chromium's clang and the SDK it builds with.
+  target=aarch64-apple-darwin
+  developer="$SRC/build/mac_files/xcode_binaries/Contents/Developer"
+  export SDKROOT="$developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+  rustup target add "$target" 2>/dev/null
+  export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="$SRC/third_party/llvm-build/Release+Asserts/bin/clang"
+  export CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS="-Clink-arg=--target=arm64-apple-macos$MACOSX_DEPLOYMENT_TARGET \
+    -Clink-arg=-isysroot -Clink-arg=$SDKROOT -Clink-arg=-fuse-ld=lld"
   cargo build --release --lib --target "$target"
   built="target/$target/release/$LIB"
 else

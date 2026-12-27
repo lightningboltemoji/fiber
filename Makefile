@@ -7,7 +7,7 @@ OUT      ?= Release
 SRC      := chromium/src
 
 .PHONY: sync patches build run size frontend frontend-check frontend-preview test-linux test-mac \
-        icon app zip dist install uninstall clean print-version \
+        icon icon-compiled app sign zip dist install uninstall clean print-version \
         demo demo-take demo-render demo-studio
 
 # --- Chromium and its builds ---------------------------------------------------------------------
@@ -65,6 +65,14 @@ test-mac:
 # dependencies from its inline script metadata.
 icon:
 	uv run core/branding/icon/build.py
+
+# On a Mac: compiles the icon into core/branding/icon/compiled, for builds of the Mac app on Linux,
+# which has no actool. Run it after `icon`.
+icon-compiled:
+	python3 core/branding/compile_icon.py --output-dir core/branding/icon/compiled \
+		--minimum-deployment-target \
+		$(shell sed -n 's/^mac_min_system_version = "\(.*\)"/\1/p' core/build/args.gni) \
+		--depfile /dev/null core/branding/icon/AppIcon.icon core/branding/icon/Assets.xcassets
 
 # --- The demo video ------------------------------------------------------------------------------
 # The director plays demo/tapes/$(TAPE).tape on out/Release's app (APP=… for another) and records
@@ -172,9 +180,13 @@ app:
 	rm -rf $(BUNDLE)
 	mkdir -p $(DIST)
 	ditto $(RELEASE)/$(APP_NAME).app $(BUNDLE)
+	$(MAKE) sign
+
+# On its own for CI, whose bundle comes from Linux.
+sign:
 	codesign --force --deep --timestamp=none --sign "$(CODESIGN_IDENTITY)" \
 		$(if $(CODESIGN_KEYCHAIN),--keychain "$(CODESIGN_KEYCHAIN)") $(BUNDLE)
-	@echo "built $(BUNDLE), version $$($(BUNDLE_VERSION))"
+	@echo "signed $(BUNDLE), version $$($(BUNDLE_VERSION))"
 
 # `ditto`, not `zip`: a bundle carries symlinks and xattrs that plain zip mangles. CI's tip build
 # sets ZIP_NAME, for an archive whose URL doesn't change.

@@ -1,11 +1,13 @@
-# Builds and publishes Fiber.app on air.local, a self-hosted runner (label `fiber`): a cold Release
-# build of Chromium takes hours, past a hosted runner's limit, so the runner keeps it warm.
+# Builds Fiber.app on a Linux machine of ours, then signs and publishes it on a hosted Mac. A cold
+# build of Chromium takes hours on a hosted runner, and ours keeps it warm. The build waits, for up
+# to a day, until scripts/fiber-ci.sh is run there.
 #
 #   push to main    →  the `tip` prerelease, at a fixed asset name so its URL never changes.
 #   push a `v*` tag →  that version, once, and its Homebrew cask. The tag is v<core/branding/VERSION>.
 #
-# The repository is public and the runner is a real machine: nothing a pull request can trigger
-# belongs on it, so no workflow here runs on `pull_request`.
+# The repository is public and the runner is a real machine. Nothing here runs on `pull_request`, but
+# a fork's pull request can add a workflow that does, so the repository's Actions settings have to
+# require approval for all external contributors.
 name: release
 
 on:
@@ -15,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 # Never cancel: a half-published release is worse than a queued one.
 concurrency:
@@ -23,30 +25,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    runs-on: [self-hosted, fiber]
-    # A new CHROMIUM_VERSION, or a patch to a widely included header, rebuilds most of Chromium.
-    timeout-minutes: 1440
-    # Its secrets reach only `main` and `v*` tags.
-    environment: production
+  # Everything that can reject this release happens before the build.
+  guard:
+    runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      HOMEBREW_NO_AUTO_UPDATE: '1'
-      TAP_APP_CLIENT_ID: ${{ secrets.TAP_APP_CLIENT_ID }}
-      # The self-signed `fiber` certificate, as local builds use. Absent, the build signs ad hoc.
-      MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-      MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
-
     steps:
-      # `clean: false` keeps what git ignores between runs: the Chromium checkout with its
-      # out/Release, and depot_tools. Full history for the tags.
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-          clean: false
 
-      # Everything that can reject this build happens before the build.
       - name: Guard the tag
         if: github.ref_type == 'tag'
         run: |
@@ -66,6 +54,20 @@ jobs:
             exit 1
           fi
 
+  # In scripts/fiber-ci.sh's container, without secrets.
+  build:
+    needs: guard
+    runs-on: [self-hosted, Linux, fiber]
+    # A new CHROMIUM_VERSION, or a patch to a widely included header, rebuilds most of Chromium.
+    timeout-minutes: 1440
+    steps:
+      # `clean: false` keeps what git ignores between runs: the Chromium checkout with its
+      # out/Release-mac and the macOS SDK, and depot_tools.
+      - uses: actions/checkout@v5
+        with:
+          clean: false
+          persist-credentials: false
+
       # Only when CHROMIUM_VERSION moves: a sync reverts and reapplies every patch, and so rebuilds
       # everything they touch.
       - name: Sync Chromium
@@ -77,11 +79,55 @@ jobs:
             make sync
           fi
 
-      # Chromium before the key arrives; `make app` then only packages and signs.
-      - name: Build
-        run: make build OUT=Release
+      # From the machine's own checkout, which the container has at /sdk.
+      - name: Copy the macOS SDK
+        run: rsync -a --delete /sdk/ chromium/src/build/mac_files/
 
-      # A throwaway keychain passed to codesign directly, never added to this real machine's search list.
+      - name: Build
+        run: make build OUT=Release-mac
+
+      # In a tar, as artifacts lose symlinks and permissions.
+      - name: Pack the app
+        run: tar -C chromium/src/out/Release-mac -cf "$RUNNER_TEMP/Fiber.app.tar" Fiber.app
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app
+          path: ${{ runner.temp }}/Fiber.app.tar
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    # Its secrets reach only `main` and `v*` tags.
+    environment: production
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      TAP_APP_CLIENT_ID: ${{ secrets.TAP_APP_CLIENT_ID }}
+      # The self-signed `fiber` certificate, as local builds use. Absent, the build signs ad hoc.
+      MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+
+    steps:
+      # Full history for the tags.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: app
+          path: ${{ runner.temp }}
+
+      - name: Unpack the app
+        run: mkdir -p dist && tar -C dist -xf "$RUNNER_TEMP/Fiber.app.tar"
+
       - name: Import the signing certificate
         if: env.MACOS_CERTIFICATE != ''
         run: |
@@ -99,10 +145,9 @@ jobs:
           echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
 
       # `${VAR:--}` is "$VAR, or `-` if it is unset or empty" — i.e. fall back to ad-hoc.
-      - name: Bundle and sign
+      - name: Sign
         run: |
-          rm -rf dist
-          make app CODESIGN_IDENTITY="${MACOS_SIGNING_IDENTITY:--}" CODESIGN_KEYCHAIN="${SIGNING_KEYCHAIN:-}"
+          make sign CODESIGN_IDENTITY="${MACOS_SIGNING_IDENTITY:--}" CODESIGN_KEYCHAIN="${SIGNING_KEYCHAIN:-}"
 
       - name: Delete the signing keychain
         if: always() && env.SIGNING_KEYCHAIN != ''
@@ -172,7 +217,6 @@ jobs:
           TAP_APP_SLUG: ${{ steps.tap.outputs.app-slug }}
         run: |
           set -euo pipefail
-          # This machine has the tap installed; the bump starts from the remote's main.
           brew tap lightningboltemoji/tap
           dir="$(brew --repository lightningboltemoji/tap)"
           git -C "$dir" fetch --quiet origin main
@@ -197,7 +241,7 @@ jobs:
           brew style --cask lightningboltemoji/tap/fiber
           brew audit --cask --online lightningboltemoji/tap/fiber
 
-          # No credential helper, or the token would land in this machine's keychain.
+          # No credential helper, or git may store the token.
           git -C "$dir" -c credential.helper= push \
             "https://x-access-token:$TAP_TOKEN@github.com/lightningboltemoji/homebrew-tap.git" HEAD:main
 
