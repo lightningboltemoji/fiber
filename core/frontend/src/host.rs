@@ -169,6 +169,10 @@ impl Host {
             self.rt.invalidate();
         }
         self.rt.frame(0.);
+        if self.rt.state.omnibar.finish_selecting() {
+            self.rt.invalidate();
+            self.rt.frame(0.);
+        }
         self.rt.state.omnibar.tell_text();
         self.rt.state.find.tell_text();
         self.rt.state.menu.tell_closed();

@@ -4,7 +4,9 @@ use std::time::Instant;
 
 use fiber_ui::{
     host::Host,
-    omnibar::{Event, Part, RichText, Suggestion, number_key, part_key, row_key},
+    omnibar::{
+        Event, FIELD_KEY, Part, RichText, Suggestion, number_key, part_key, row_key, text_width,
+    },
 };
 use rune::{Key, Mods, render::Offscreen};
 
@@ -121,6 +123,20 @@ pub fn check_omnibar(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     host.key(Key::Text("4".into()), Mods { shift: true, ..ALT });
     let rest = "action=history&offset=20260114&limit=500#mw-content-text";
     checks.check("or from them on", selected(host) == rest, selected(host));
+    let seen = |host: &Host, at: usize| {
+        let ([x, _, w, _], place) = (host.rect(FIELD_KEY)?, host.rt.state.omnibar.parts?);
+        let at = place.text_x + text_width(&url[..at]) - x;
+        Some((-1. ..=w + 1.).contains(&at))
+    };
+    host.key(Key::End, Mods::NONE);
+    checks.check("a long URL's start is out of sight at its end", seen(host, 0) == Some(false), ());
+    host.key(Key::Text("1".into()), ALT);
+    let whole = (seen(host, 0), seen(host, "https://en.wikipedia.org/w".len()));
+    checks.check("a part selected is all in sight", whole == (Some(true), Some(true)), whole);
+    host.key(Key::End, Mods::NONE);
+    host.key(Key::Text("1".into()), Mods { shift: true, ..ALT });
+    let from = seen(host, "https://en.wikipedia.org/".len());
+    checks.check("as is the start of it and the rest", from == Some(true), selected(host));
     host.key(Key::Home, Mods::NONE);
     let (x, y) = center(host, &number_key(1));
     host.pointer_down(x, y - 18.);

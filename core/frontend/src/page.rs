@@ -147,7 +147,9 @@ impl Page {
         let before = (self.status.on_right, self.status_width());
         let was_over_gap = self.is_over_gap();
         self.pointer = Some(at);
-        self.keep_clear();
+        if self.status.shown.is_some() {
+            self.keep_clear();
+        }
         was_over_gap != self.is_over_gap()
             || self.status.shown.is_some() && before != (self.status.on_right, self.status_width())
     }
@@ -237,6 +239,7 @@ fn status_view(page: &Page) -> Option<El> {
         )
         .child(text(shown.as_str()).font(STATUS_TEXT).color(rgba(0xffffffb3)).truncate_middle());
     let line = row()
+        .key("status")
         .absolute(page.place.x + INSET, page.place.bottom() - INSET - STATUS)
         .size((page.place.w - 2. * INSET).max(0.), STATUS);
     Some(if on_right { line.justify_end() } else { line }.child(capsule))

@@ -61,6 +61,14 @@ def go_omnibar():
     key("return", 0.8)
     check("an open page can be switched to", is_title("hix"), title())
     check("which opens nothing", are_pages("first", "second"), pages())
+    go_to("words/one/two", by="cmd+t")
+    key("cmd+l", 0.6)
+    numbered = lambda: has('value="2"')
+    check("a URL's parts have no numbers", not numbered())
+    hold("\\r", "option", 0.4)
+    time.sleep(1)
+    key("cmd+l", 0.6)
+    check("nor once Option+Return has let go of Option in the page", in_omnibar() and not numbered())
 
 
 @part
@@ -98,6 +106,21 @@ def go_tabs():
     key("escape", 0.6)
     shot("split")
     check("or shown beside another", has("First page", "Second page"))
+
+
+@part
+def go_idle():
+    start("first", "second")
+    tabs()
+    shot("idle-before")
+    key("escape")
+    # Past UiSurfaceMac's kIdleTime.
+    time.sleep(12)
+    tabs()
+    shot("idle-after")
+    # Accessibility has it all even while none of it's drawn.
+    before, after = ((OUT / f"idle-{when}.png").read_bytes() for when in ("before", "after"))
+    check("the tabs look the same once their memory has gone and come back", before == after)
 
 
 @part

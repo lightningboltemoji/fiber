@@ -289,12 +289,9 @@ void UiSurfaceMac::Hide() {
 }
 
 void UiSurfaceMac::FreeMemory() {
-  // The window server lets go of it once it next draws the window.
-  [CATransaction begin];
-  [CATransaction setDisableActions:YES];
+  // Not by clearing the layer's `contents`, where it keeps its queue of frames:
+  // it would never show another.
   Lib()->fiber_ui_clear(overlay_->ui());
-  view_.picture.contents = nil;
-  [CATransaction commit];
 }
 
 NSView* UiSurfaceMac::OverPageWithFocus() const {

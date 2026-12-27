@@ -292,7 +292,9 @@ impl Ui {
 pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
     let page = ui.over_page();
     let size = (page.w, page.h);
+    // Rune knows what has no key by its place among the others, and what's here comes and goes.
     let over_page = place(el(), page)
+        .key("over-page")
         .children(find::view(&ui.find, size))
         .children(notice::view(&ui.notices, &ui.tabs.tabs, size.0, ui.find.open))
         .children(passthrough::view(&ui.passthrough, size.0))

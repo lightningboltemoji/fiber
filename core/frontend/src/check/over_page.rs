@@ -1,6 +1,7 @@
 //! What's over the page, and in its place.
 
 use fiber_ui::{
+    find,
     host::{FORMAT, Host},
     sample,
 };
@@ -85,6 +86,29 @@ pub fn check_page(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     checks.check("then both go", gone && host.rect(BAR_KEY).is_none(), ends);
     let pixels = target.read(&host.gpu.device);
     checks.check("leaving nothing", pixels.iter().all(|byte| *byte == 0), ());
+
+    host.update_page(|page| page.point((100., 790.)));
+    host.update_page(|page| page.point((640., 400.)));
+    host.update_page(|page| page.set_loading(true, 0.4));
+    host.update_page(|page| page.set_status("https://example.com/"));
+    host.update(|ui| ui.show_find(true));
+    run(host, target, 1.);
+    let there = host.rt.presented(left);
+    checks.check("a corner the pointer has left is free", there.is_some(), there);
+    host.update_page(|page| page.set_loading(false, 1.));
+    let stays = !until(host, target, |host| host.rt.presented(left) != there);
+    checks.check("a load ending doesn't move it", stays, host.rt.presented(left));
+    host.update_page(|page| page.set_status(""));
+    let bar = host.rt.presented(find::KEY);
+    let mut lowest = f32::MAX;
+    let goes = until(host, target, |host| host.rt.presented(left) != there);
+    while let Some(([_, y, ..], _)) = host.rt.presented(left) {
+        lowest = lowest.min(y);
+        run(host, target, 0.01);
+    }
+    checks.check("it goes from where it is", goes && lowest >= 762., lowest);
+    let now = host.rt.presented(find::KEY);
+    checks.check("and what else is over the page stays", bar.is_some() && now == bar, now);
 }
 
 pub fn check_prompts(host: &mut Host, target: &Offscreen, checks: &mut Checks) {

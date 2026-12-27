@@ -114,6 +114,10 @@ has it when it next starts. It needs a rebuild only when `fiber_ui.h` changes.
   under them, and the window server waits for the GPU to be done. The layer does have
   whoever asks it for memory wait while the GPU is behind, so another thread asks
   (`layer.rs`), and a frame that can't be had at once comes later.
+- **After 10 seconds with nothing to show, that layer's memory goes**
+  (`UiSurfaceMac::FreeMemory()`), but never by clearing its `contents`. Core Animation
+  keeps the layer's queue of frames there, so it would show none from then on: glass with
+  nothing on it, though the UI still draws and answers.
 - **On Linux the UI allocates the buffers, not Chromium,** which only knows the
   layouts the Wayland compositor takes, and otherwise allocates one without saying
   what its layout is. Drawing into that hung a Radeon.
@@ -147,6 +151,11 @@ Rune:
   goes, `paint_count()`, for whether there's anything new to draw, and
   `release_surface_drawables()`, for a layer's memory.
 - Its colors are linear.
+- It knows an element without a key by its place among its siblings. What comes after
+  something that comes and goes needs one, or it's taken for whatever was in its place
+  before, and moves from there or comes in anew.
+- Its text field scrolls only as far as the caret, so a selection can be out of sight
+  (`Omnibar::show_part()`).
 - Its text field keeps shortcuts that are the browser's, such as Ctrl+W, so
   `Host::key()` only lets it have the ones that edit.
 - It ignores an empty insertion, so Cut presses Backspace.

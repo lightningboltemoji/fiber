@@ -1001,7 +1001,7 @@ void UiOverlay::OnFocusChanged(Focus gained, Focus lost) {
   if (lost != Focus::kUi) {
     return;
   }
-  if (shown_ == Shown::kTabs) {
+  if (ui_) {
     // Its release goes to what has the focus now.
     Lib()->fiber_ui_set_alt(ui_, false);
   }

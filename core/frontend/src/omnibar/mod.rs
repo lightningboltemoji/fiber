@@ -136,6 +136,8 @@ pub struct Omnibar {
     known: Contents,
     /// While Alt is held, where the URL's parts are, for their numbers.
     pub parts: Option<PartsPlace>,
+    /// The anchor and caret to have next.
+    selecting: Option<(usize, usize)>,
 }
 
 /// Where the field's text starts, which is out of sight if it has scrolled, and where the field is.
@@ -159,6 +161,7 @@ impl Default for Omnibar {
             events: VecDeque::new(),
             known: Contents::default(),
             parts: None,
+            selecting: None,
         }
     }
 }
@@ -178,10 +181,28 @@ impl Omnibar {
         }
     }
 
-    /// With `takes_rest`, it and what's after it, rather than what's before it.
-    fn select_part(&mut self, part: &Range<usize>, takes_rest: bool) {
-        let selected = parts::selection(part, &self.field.text, takes_rest);
-        self.field.set_selection(selected.start, selected.end);
+    /// The anchor and caret that select the URL up to the part, or with `takes_rest`, from it on.
+    /// The caret is by the part.
+    fn ends_of(&self, part: &Range<usize>, takes_rest: bool) -> (usize, usize) {
+        let Range { start, end } = parts::selection(part, &self.field.text, takes_rest);
+        if takes_rest { (end, start) } else { (start, end) }
+    }
+
+    /// The field only scrolls as far as its caret, which could leave all that's selected out of
+    /// sight. So the caret goes to one end of it for a frame, and then to the other.
+    fn show_part(&mut self, part: &Range<usize>, takes_rest: bool) {
+        let (anchor, caret) = self.ends_of(part, takes_rest);
+        self.field.set_selection(anchor, anchor);
+        self.selecting = Some((anchor, caret));
+    }
+
+    /// Whether there was more to select, now that a frame has been worked out.
+    pub fn finish_selecting(&mut self) -> bool {
+        let selecting = self.selecting.take();
+        if let Some((anchor, caret)) = selecting {
+            self.field.set_selection(anchor, caret);
+        }
+        selecting.is_some()
     }
 
     pub fn has_numbered_parts(&self) -> bool {
@@ -199,7 +220,8 @@ impl Omnibar {
         let mut under = ends.filter(|(_, end)| place.text_x + view::text_width(&text[..*end]) > x);
         let part = under.next().and_then(|(at, _)| parts::part_at(&text, at));
         if let Some(part) = &part {
-            self.select_part(part, takes_rest);
+            let (anchor, caret) = self.ends_of(part, takes_rest);
+            self.field.set_selection(anchor, caret);
         }
         part.is_some()
     }
@@ -210,7 +232,7 @@ impl Omnibar {
             && let Ok(number) = digit.parse::<usize>()
         {
             if let Some(part) = parts::numbered(&self.field.text).get(number.wrapping_sub(1)) {
-                self.select_part(part, ev.mods.shift);
+                self.show_part(part, ev.mods.shift);
             } else {
                 self.events.push_back(Event::Refuse);
             }
