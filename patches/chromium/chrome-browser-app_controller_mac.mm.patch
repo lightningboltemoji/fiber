@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
-index 448c4bbef8..8062b54ff5 100644
+index 4772cd2202..634d762417 100644
 --- a/chrome/browser/app_controller_mac.mm
 +++ b/chrome/browser/app_controller_mac.mm
 @@ -87,7 +87,6 @@
@@ -188,7 +188,7 @@ index 448c4bbef8..8062b54ff5 100644
    NSString* title = l10n_util::GetNSStringF(IDS_CONFIRM_TO_QUIT_OPTION,
        base::SysNSStringToUTF16(acceleratorString));
    [item setTitle:title];
-@@ -2611,13 +2525,6 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -2612,13 +2526,6 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
    });
  }
  
@@ -202,7 +202,7 @@ index 448c4bbef8..8062b54ff5 100644
  - (void)setCmdWMenuItemForTesting:(NSMenuItem*)menuItem {
    _cmdWMenuItemForTesting = menuItem;
  }
-@@ -2697,15 +2604,24 @@ void OpenStartupTabsInBrowserWithProfile(const StartupTabs& tabs,
+@@ -2698,15 +2605,24 @@ void OpenStartupTabsInBrowserWithProfile(const StartupTabs& tabs,
        first_run::IsChromeFirstRun() ? chrome::startup::IsFirstRun::kYes
                                      : chrome::startup::IsFirstRun::kNo;
    StartupBrowserCreatorImpl launch(base::FilePath(), dummy, first_run);

@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index b2a20a729e..7b74bf750a 100644
+index 24b6bb0671..42719c5433 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -4088,6 +4088,11 @@ source_set("browser") {
+@@ -4089,6 +4089,11 @@ source_set("browser") {
    } else {
      public_deps += [ "//chrome/browser/privacy:traffic_annotation_proto" ]
    }

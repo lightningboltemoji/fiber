@@ -52,10 +52,11 @@ A page's `known` tests are limitations `.agents/MEDIA.md` describes: they
 run, show as `KNOWN`, and don't fail the page. One that starts passing is
 listed under `fixed`.
 
-`mse_seek_h264_open` fails now and then, more often under load, with
-`outOfOrder: 1` and `wrong: 0`: one repeat at the first frame after the seek,
-which looks like `meta.mediaTime` and `new VideoFrame(video)` disagreeing about
-the current frame. Compare against the previous release before suspecting decode.
+`mse_seek_h264_open` and `mse_seek_h264_b5` fail now and then, more often under
+load, with `outOfOrder: 1` and `wrong: 0`: one repeat at the first frame after
+the seek, which looks like `meta.mediaTime` and `new VideoFrame(video)`
+disagreeing about the current frame. Compare against the previous release before
+suspecting decode.
 
 ## Real sites
 

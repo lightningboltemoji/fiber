@@ -33,8 +33,8 @@ RETRIES = 8
 # only bookkeeping (version bumps, PGO profiles, orderfiles, string
 # screenshots).
 OUT_OF_SCOPE = re.compile(r"""
-    (^|/)(android|ios|chromeos|ash|fuchsia|win|linux|lacros|ozone|wayland|x11)/
-  | _(android|ios|chromeos|ash|fuchsia|win|linux)\.
+    (^|/)(android|ios|chromeos|ash|fuchsia|win|lacros|x11)/
+  | _(android|ios|chromeos|ash|fuchsia|win)\.
   | ^(android_webview|clank|infra|docs|tools|testing)/
   | (^|/)(test|tests|test_support|testdata|test_data|fuzzers?|web_tests)/
   | _(unit|browser|interactive_ui|api|perf)?tests?\.

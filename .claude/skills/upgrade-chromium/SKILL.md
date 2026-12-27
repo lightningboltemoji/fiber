@@ -181,8 +181,8 @@ Chromium headers `core/` includes:
 
     git grep -hoE '#include "[^"]+\.h"' -- core | sed 's/#include "//; s/"$//' | grep -v '^fiber/' | sort -u
 
-**List the commits** between the releases that touch code Fiber builds on Mac,
-in batches by area:
+**List the commits** between the releases that touch code Fiber builds, on Mac
+or Linux, in batches by area:
 
     .claude/skills/upgrade-chromium/changes.py OLD NEW <dir> --watch <watch file>
 

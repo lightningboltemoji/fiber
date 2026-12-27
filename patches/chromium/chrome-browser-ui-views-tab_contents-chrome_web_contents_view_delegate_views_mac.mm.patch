@@ -1,19 +1,19 @@
 diff --git a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
-index afd469eb01..5d72782e74 100644
+index 34564f73f6..54eddecd04 100644
 --- a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
 +++ b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
-@@ -27,6 +27,7 @@
- #include "content/public/browser/user_browser_context.h"
+@@ -29,6 +29,7 @@
  #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_contents_guard.h"
  #include "content/public/common/drop_data.h"
 +#include "fiber/browser/hooks/context_menu_factory.h"
  #include "third_party/blink/public/common/context_menu_data/edit_flags.h"
  #include "ui/base/base_window.h"
  #include "ui/base/clipboard/clipboard.h"
-@@ -196,12 +197,15 @@ std::unique_ptr<RenderViewContextMenuBase>
- ChromeWebContentsViewDelegateViewsMac::BuildMenu(
-     content::RenderFrameHost& render_frame_host,
-     const content::ContextMenuParams& params) {
+@@ -212,12 +213,15 @@ ChromeWebContentsViewDelegateViewsMac::BuildMenu(
+           kPreventWebContentsDestructionDuringMacBuildMenu)) {
+     guard.emplace(*web_contents_);
+   }
 -  std::unique_ptr<RenderViewContextMenuMac> menu;
 -  if (remote_cocoa::IsWindowRemote(GetNativeWindow())) {
 +  // Fiber: Fiber's menu in Fiber windows; null in others.
