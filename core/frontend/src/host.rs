@@ -393,6 +393,18 @@ impl Host {
         shades.collect()
     }
 
+    /// Where the page is blurred around the tabs' glass, as it was last drawn: a shade, but of blur.
+    pub fn blur_pool(&self) -> Option<Shade> {
+        let ([x, y, w, h], opacity) = self.rt.presented(tabs::POOL_KEY)?;
+        let inset = tabs::BLUR_INSET;
+        Some(Shade {
+            rect: [x + inset, y + inset, w - 2. * inset, h - 2. * inset],
+            radius: tabs::POOL_RADIUS - inset,
+            blur: tabs::BLUR_EDGE,
+            opacity,
+        })
+    }
+
     /// The peek's card, and the page behind it, as they were last drawn.
     pub fn peek_frame(&self) -> Option<Frame> {
         self.rt.state.peek.frame(|key| self.rt.presented(key))

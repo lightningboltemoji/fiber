@@ -2,8 +2,8 @@
 //! less to lose, takes more to look as dimmed.
 
 /// The opacity of the pool under the tabs, over a white page and over a black one.
-const LIGHT: f32 = 0.6;
-const DARK: f32 = 0.75;
+const LIGHT: f32 = 0.36;
+const DARK: f32 = 0.45;
 
 /// For a page whose lightness (its CIE L*) is `lightness` of 100.
 pub fn pool_opacity(lightness: f32) -> f32 {
@@ -47,7 +47,7 @@ mod tests {
     #[test]
     fn darkens_darker_pages_more() {
         assert_eq!([100., 0., 120., -5.].map(pool_opacity), [LIGHT, DARK, LIGHT, DARK]);
-        assert!((pool_opacity(50.) - 0.675).abs() < 1e-5);
+        assert!((pool_opacity(50.) - 0.405).abs() < 1e-5);
     }
 
     #[test]

@@ -51,10 +51,11 @@ typedef NS_ENUM(NSInteger, FiberUiEdit) {
 - (void)placeAt:(NSRect)frame radius:(CGFloat)radius;
 @end
 
-// Shows what a FiberUi draws, over a window's pages: its shades, then Liquid
-// Glass the shape of each of its panels, and its picture over that. It has the
-// keyboard while the UI does, and tells the input method and VoiceOver of the
-// UI, but gets no clicks: the window gives the UI those first.
+// Shows what a FiberUi draws, over a window's pages, blurred around the tabs:
+// its shades, then Liquid Glass the shape of each of its panels, and its
+// picture over that. It has the keyboard while the UI does, and tells the input
+// method and VoiceOver of the UI, but gets no clicks: the window gives the UI
+// those first.
 @interface FiberUiView : NSView <NSTextInputClient>
 
 - (instancetype)initWithDelegate:(id<FiberUiViewDelegate>)delegate
@@ -68,8 +69,10 @@ typedef NS_ENUM(NSInteger, FiberUiEdit) {
 // What the UI draws into, hidden to begin with.
 @property(nonatomic, readonly) CAMetalLayer* picture;
 // What's under the picture, for the glass to be over the shades.
+// `blurPool` is null for none.
 - (void)setPanels:(std::span<const FiberUiPanel>)panels
-           shades:(std::span<const FiberUiShade>)shades;
+           shades:(std::span<const FiberUiShade>)shades
+         blurPool:(const FiberUiShade*)blurPool;
 
 // Has the input method follow the text field, if there's one, and its text kept
 // from other apps for a password.

@@ -240,6 +240,12 @@ pub struct FiberUiShade {
     opacity: f32,
 }
 
+impl From<Shade> for FiberUiShade {
+    fn from(Shade { rect: [x, y, width, height], radius, blur, opacity }: Shade) -> Self {
+        Self { rect: FiberUiRect { x, y, width, height }, radius, blur, opacity }
+    }
+}
+
 /// # Safety
 /// `shades` has room for `capacity` of them.
 #[unsafe(no_mangle)]
@@ -250,12 +256,20 @@ pub unsafe extern "C" fn fiber_ui_shades(
 ) -> usize {
     let all = ui.host.shades();
     let count = all.len().min(capacity);
-    for (i, Shade { rect, radius, blur, opacity }) in all.into_iter().take(count).enumerate() {
-        let [x, y, width, height] = rect;
-        let rect = FiberUiRect { x, y, width, height };
-        unsafe { shades.add(i).write(FiberUiShade { rect, radius, blur, opacity }) };
+    for (i, shade) in all.into_iter().take(count).enumerate() {
+        unsafe { shades.add(i).write(shade.into()) };
     }
     count
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_blur_pool(ui: &mut FiberUi, pool: &mut FiberUiShade) -> bool {
+    let placed = ui.host.blur_pool();
+    let is_placed = placed.is_some();
+    if let Some(placed) = placed {
+        *pool = placed.into();
+    }
+    is_placed
 }
 
 /// # Safety

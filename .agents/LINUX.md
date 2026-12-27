@@ -36,6 +36,11 @@ On Linux, `make sync`, `make build` and `make run` work as they do on the Mac, w
   mouse, so look at `hyprctl clients` first if someone may be using them. What the
   desktop hasn't got, or shouldn't have changed, has a stand-in beside it: fingers,
   an input method, a screen reader, and the portal's settings.
+- To look at it without taking anything over, run it in a headless Sway
+  (`WLR_BACKENDS=headless`, `WLR_RENDER_DRM_DEVICE` the GPU's render node, and an
+  `XDG_RUNTIME_DIR` of its own), with keys from `wtype` and pictures from `grim`. Give
+  one `wtype` all the keys, with waits (`-s`): the first is lost if it comes as soon as
+  the keyboard does.
 - `scripts/remote.sh <host> <command>` runs a command on another machine, with this
   checkout's work in progress: from a Mac, `scripts/remote.sh desktop.local make build`.
   It leaves that machine on a temporary commit, off any branch. There,

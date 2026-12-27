@@ -89,6 +89,7 @@ class UiSurfaceLinux : public UiSurface,
   bool HasFocus(gfx::NativeView page) const override;
 
  private:
+  class BlurPool;
   struct Buffer {
     scoped_refptr<gpu::ClientSharedImage> image;
     bool in_use = false;
@@ -99,7 +100,7 @@ class UiSurfaceLinux : public UiSurface,
                      size_t index,
                      const gpu::SyncToken& sync_token,
                      bool is_lost);
-  // Fits the blur to the panels.
+  // Fits the blur to the panels, and around the tabs.
   void PlacePanels();
   // What it is for that window to have the focus.
   Focus FocusFor(const aura::Window* window) const;
@@ -134,6 +135,7 @@ class UiSurfaceLinux : public UiSurface,
   std::unique_ptr<OverlayAccessibility> accessibility_;
   const std::unique_ptr<OverlayTextInput> text_input_;
 
+  std::unique_ptr<BlurPool> blur_pool_;
   // One for each panel, and maybe more, hidden, from when there were more.
   std::vector<std::unique_ptr<ui::LayerSolidColor>> blurs_;
   std::unique_ptr<ui::LayerWithExternalTexture> texture_;

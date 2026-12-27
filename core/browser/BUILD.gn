@@ -375,6 +375,7 @@ source_set("browser") {
       "window/window_ui_linux.h",
     ]
     deps += [
+      "//cc/paint",
       "//chrome/browser/ui:accelerator_table",
       "//components/dbus",
       "//components/ukm/content",

@@ -28,8 +28,8 @@ use layout::{Contents, Hold, Layout};
 pub use shelf_bar::{BAR_KEY, BUTTON_KEY, FIELD_KEY, segment_key};
 pub use split::{SPOT_KEY, Split};
 pub use view::{
-    DRAGGED_KEY, POOL_BLUR, POOL_KEY, POOL_RADIUS, bead_key, built_in_icon, favicon, key, title_of,
-    view,
+    BLUR_EDGE, BLUR_INSET, DRAGGED_KEY, POOL_BLUR, POOL_KEY, POOL_RADIUS, bead_key, built_in_icon,
+    favicon, key, title_of, view,
 };
 
 /// How long a typed number waits for another digit, when one could follow it.

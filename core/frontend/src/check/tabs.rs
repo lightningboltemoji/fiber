@@ -290,6 +290,10 @@ pub fn check_tabs(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     );
     let glass = host.glass().len();
     checks.check("the panel, address, pins, shelves and spot are glass", glass == 5 + 5, glass);
+    let around = host.rect("tab-panel").zip(host.blur_pool()).map(|([x, _, w, _], pool)| {
+        (x - pool.rect[0], pool.rect[2] - w, pool.opacity)
+    });
+    checks.check("the page is blurred around it", around == Some((32., 64., 1.)), around);
 
     let [left, top, _, height] = host.rect("tab-panel").unwrap();
     for (what, y, expected) in
@@ -409,6 +413,7 @@ pub fn check_tabs(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let stopped = run(host, target, 3.);
     let left = (host.next_wake(false), start.elapsed(), host.glass().len());
     checks.check("closed, drawing stops", stopped && left.2 == 0, left);
+    checks.check("and the page isn't blurred", host.blur_pool().is_none(), ());
 }
 
 /// That the browser is only asked for frames, and to come back later, when there's a reason.

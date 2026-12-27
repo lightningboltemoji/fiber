@@ -9,6 +9,8 @@
 #include "base/files/scoped_file.h"
 #include "base/functional/bind.h"
 #include "base/logging.h"
+#include "cc/paint/paint_filter.h"
+#include "cc/paint/paint_flags.h"
 #include "components/viz/common/resources/transferable_resource.h"
 #include "content/public/browser/context_factory.h"
 #include "content/public/browser/gpu_data_manager.h"
@@ -30,9 +32,13 @@
 #include "ui/base/ime/input_method.h"
 #include "ui/compositor/compositor.h"
 #include "ui/compositor/layer.h"
+#include "ui/compositor/layer_delegate.h"
 #include "ui/compositor/layer_solid_color.h"
+#include "ui/compositor/layer_textured.h"
 #include "ui/compositor/layer_with_external_texture.h"
+#include "ui/compositor/paint_recorder.h"
 #include "ui/events/event.h"
+#include "ui/gfx/canvas.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/rounded_corners_f.h"
 #include "ui/gfx/geometry/size_conversions.h"
@@ -56,6 +62,66 @@ scoped_refptr<viz::RasterContextProvider> GpuContext() {
 
 }  // namespace
 
+// Blurs what's under it, within a shape whose edge fades out.
+class UiSurfaceLinux::BlurPool : public ui::LayerDelegate {
+ public:
+  explicit BlurPool(ui::Layer* parent) {
+    mask_.SetFillsBoundsOpaquely(false);
+    mask_.set_delegate(this);
+    blur_.SetColor(SkColors::kTransparent);
+    blur_.SetFillsBoundsOpaquely(false);
+    blur_.SetBackgroundBlur(kBlurSigma);
+    blur_.SetMaskLayer(&mask_);
+    blur_.SetVisible(false);
+    parent->Add(&blur_);
+  }
+  BlurPool(const BlurPool&) = delete;
+  BlurPool& operator=(const BlurPool&) = delete;
+  ~BlurPool() override { mask_.set_delegate(nullptr); }
+
+  void Hide() { blur_.SetVisible(false); }
+
+  void Place(const FiberUiShade& pool) {
+    blur_.SetVisible(true);
+    blur_.SetOpacity(pool.opacity);
+    // Only as large as its edge reaches.
+    gfx::RectF shape(pool.rect.x, pool.rect.y, pool.rect.width,
+                     pool.rect.height);
+    gfx::RectF reach = shape;
+    reach.Outset(pool.blur * 1.5f);
+    const gfx::Rect bounds = gfx::ToEnclosingRect(reach);
+    blur_.SetBounds(bounds);
+    mask_.SetBounds(gfx::Rect(bounds.size()));
+    shape.Offset(-bounds.OffsetFromOrigin());
+    if (shape != shape_ || pool.radius != radius_ || pool.blur != edge_) {
+      shape_ = shape;
+      radius_ = pool.radius;
+      edge_ = pool.blur;
+      mask_.SchedulePaint(gfx::Rect(bounds.size()));
+    }
+  }
+
+ private:
+  // ui::LayerDelegate:
+  void OnPaintLayer(const ui::PaintContext& context) override {
+    ui::PaintRecorder recorder(context, mask_.size());
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setColor(SkColors::kBlack);
+    flags.setImageFilter(sk_make_sp<cc::BlurPaintFilter>(
+        edge_ / 2, edge_ / 2, SkTileMode::kDecal, nullptr));
+    recorder.canvas()->DrawRoundRect(shape_, radius_, flags);
+  }
+  void OnDeviceScaleFactorChanged(float old_scale, float new_scale) override {}
+
+  // In the mask.
+  gfx::RectF shape_;
+  float radius_ = 0;
+  float edge_ = 0;
+  ui::LayerTextured mask_;
+  ui::LayerSolidColor blur_;
+};
+
 // static
 std::unique_ptr<UiSurface> UiSurface::Create(UiOverlay& overlay,
                                              PagesView& pages) {
@@ -77,6 +143,7 @@ UiSurfaceLinux::UiSurfaceLinux(UiOverlay& overlay, views::View* contents)
   window_->SetName("UiOverlay");
   // The mouse goes to the page, unless OnMouseEvent() takes it first.
   window_->SetEventTargetingPolicy(aura::EventTargetingPolicy::kNone);
+  blur_pool_ = std::make_unique<BlurPool>(window_->layer());
   window_->layer()->Add(texture_.get());
   parent_->AddChild(window_.get());
   window_->Show();
@@ -259,6 +326,13 @@ void UiSurfaceLinux::OnContextLost() {
 }
 
 void UiSurfaceLinux::PlacePanels() {
+  FiberUiShade pool;
+  if (Lib()->fiber_ui_blur_pool(overlay_->ui(), &pool)) {
+    blur_pool_->Place(pool);
+  } else {
+    blur_pool_->Hide();
+  }
+
   std::array<FiberUiPanel, kMaxPanels> panels;
   const size_t count =
       Lib()->fiber_ui_panels(overlay_->ui(), panels.data(), panels.size());

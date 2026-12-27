@@ -272,7 +272,11 @@ void UiSurfaceMac::PlaceUnderlay() {
   std::ranges::copy_if(
       placed_panels, std::back_inserter(glass),
       [](const FiberUiPanel& panel) { return panel.radius > 0; });
-  [view_ setPanels:glass shades:placed_shades];
+  FiberUiShade blur_pool;
+  const bool has_blur_pool = Lib()->fiber_ui_blur_pool(ui, &blur_pool);
+  [view_ setPanels:glass
+            shades:placed_shades
+          blurPool:has_blur_pool ? &blur_pool : nullptr];
 }
 
 void UiSurfaceMac::Hide() {
@@ -282,7 +286,7 @@ void UiSurfaceMac::Hide() {
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
   view_.picture.hidden = YES;
-  [view_ setPanels:{} shades:{}];
+  [view_ setPanels:{} shades:{} blurPool:nullptr];
   [CATransaction commit];
   pages_->SetBlur(0);
   idle_timer_.Start(FROM_HERE, kIdleTime, this, &UiSurfaceMac::FreeMemory);

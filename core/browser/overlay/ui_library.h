@@ -32,6 +32,7 @@ struct UiLibrary {
   F(fiber_ui_frame)                 \
   F(fiber_ui_panels)                \
   F(fiber_ui_shades)                \
+  F(fiber_ui_blur_pool)             \
   F(fiber_ui_mouse)                 \
   F(fiber_ui_key)                   \
   F(fiber_ui_scroll)                \

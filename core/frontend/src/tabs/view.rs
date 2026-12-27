@@ -54,11 +54,14 @@ pub const POOL_BLUR: f32 = 160.;
 /// How far past the glass the pool goes, before it's blurred.
 const POOL_SPREAD: f32 = 80.;
 pub const POOL_RADIUS: f32 = layout::PANEL_RADIUS + POOL_SPREAD;
+/// How far inside the pool the page is blurred too, and how wide that edge is.
+pub const BLUR_INSET: f32 = POOL_SPREAD - 32.;
+pub const BLUR_EDGE: f32 = 64.;
 const ADDRESS_INSET: f32 = 16.;
 const ADDRESS_GAP: f32 = 6.;
 const INCOGNITO_ICON: f32 = 14.;
 /// The pool's opacity over a page that isn't known.
-const POOL: f32 = 0.69;
+const POOL: f32 = 0.41;
 /// How far out of sight the list's rows are built, for it to scroll into.
 const OVERSCAN: f32 = 6. * layout::ROW_STEP;
 /// Long enough to cross from a pin to its bead.

@@ -87,6 +87,10 @@ browser's to blur, as it has the pages. The UI says where its panels are
   browser (`fiber_ui_shades()`), as it does the panels' own fill and border
   (`style::use_native_glass()`).
 - **On Linux it's Chromium's background blur**, with the UI's fill over it.
+- **Around the tabs the page is blurred too**, in a shape the UI gives
+  (`fiber_ui_blur_pool()`) whose edge fades out. Nothing public on the Mac blurs
+  without a material's tint, so there it's Core Animation's private
+  `CABackdropLayer` and `CAFilter`.
 - **Glass over glass is Rune's to blur.** The browser's is under the whole
   picture, so a panel over another blurs what's under it itself
   (`OVERLAP_BLUR`), and prompts wait while the omnibar or the tabs are open.

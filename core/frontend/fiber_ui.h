@@ -82,6 +82,9 @@ size_t fiber_ui_panels(FiberUi*, FiberUiPanel* panels, size_t capacity);
 // Likewise the black that goes over the page, on the Mac, where it's under glass
 // that isn't the UI's to draw. `blur` is how wide its edge is, as a shadow's.
 size_t fiber_ui_shades(FiberUi*, FiberUiShade* shades, size_t capacity);
+// Likewise where the page is blurred around the tabs, under all of that, with
+// blur in place of a shade's black. Returns false if it isn't.
+bool fiber_ui_blur_pool(FiberUi*, FiberUiShade* pool);
 
 // These return whether the UI used the event. If not, it's the page's.
 // `kind` is 0 for a move, 1 for a press and 2 for a release, or 3 and 4 for the
