@@ -625,7 +625,15 @@ def go_swipe(pointer):
     pointer.move(left + width / 2, top + height * 0.6)
     # 2.5 times as far as the fingers.
     across = width / 2.5
-    pointer.fingers(-0.6 * across, 0, 30, lift=False)
+    fingers = threading.Thread(target=pointer.fingers, args=(-0.6 * across, 0, 30, False))
+    fingers.start()
+    # The window's own color is grey, and the pages' stripes aren't. The scrollbar is, at the right.
+    row, greys = f"{left},{top + height * 3 // 4} {width - 20}x1", []
+    while fingers.is_alive():
+        data = subprocess.check_output(["grim", "-s", "1", "-g", row, "-t", "ppm", "-"])
+        colors = zip(*[iter(data[-3 * (width - 20) :])] * 3)
+        greys.append(sum(max(color) - min(color) < 48 for color in colors))
+    check("no gap opens between the pages", len(greys) > 5 and max(greys) < 3, greys)
     time.sleep(0.3)
     shot("103-swiping-back")
     check("the page follows two fingers", title() == "Third page", title())

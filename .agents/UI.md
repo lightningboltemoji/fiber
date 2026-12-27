@@ -155,6 +155,9 @@ Rune:
   goes, `paint_count()`, for whether there's anything new to draw, and
   `release_surface_drawables()`, for a layer's memory.
 - Its colors are linear.
+- It springs every change of place, size and color, and fades what comes and goes, unless
+  it's told not to. What has to keep up with something the browser moves needs that, as a
+  swipe's picture does with the page (`swipe::view()`), or it trails behind.
 - It knows an element without a key by its place among its siblings. What comes after
   something that comes and goes needs one, or it's taken for whatever was in its place
   before, and moves from there or comes in anew.

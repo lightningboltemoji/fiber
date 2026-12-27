@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 
-use rune::{El, Pixels, SurfaceFit, el};
+use rune::{El, Pixels, Spring, SurfaceFit, Transition, el};
 
 use crate::{
     rect::Rect,
@@ -197,7 +197,13 @@ pub fn view(swipe: &Swipe, (page, radius): (Rect, f32)) -> Option<El> {
     };
     let darkness =
         |alpha: f32| el().absolute(0., 0.).size(w, h).fill(rgba(0x000000ff).alpha(alpha));
-    let whole = place(el(), page).key("swipe").clip_rounded(radius);
+    // Or it would fade in, and spring after the page, which the browser moves at once.
+    let whole = place(el(), page)
+        .key("swipe")
+        .transition(Transition::none())
+        .instant_changes()
+        .motion(Spring::NONE)
+        .clip_rounded(radius);
     if let Phase::Landed | Phase::Fading { .. } = swiping.phase {
         let faded = match swiping.phase {
             Phase::Fading { since } => ((swipe.now - since) / FADE) as f32,
