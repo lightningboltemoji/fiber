@@ -1143,6 +1143,22 @@ def go_gpu(pointer):
     until(title, "hix")
 
 
+@part
+def go_frames(pointer):
+    """With only the tab hix."""
+    rate = json.loads(subprocess.check_output(["hyprctl", "monitors", "-j"]))[0]["refreshRate"]
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/frames")
+    key("Return")
+    counted = lambda: title().removeprefix("Frames ").isdigit()
+    until(counted, True, 10)
+    given = int(title().removeprefix("Frames ")) if counted() else 0
+    check("a page has as many frames as the display", abs(given - rate) < rate * 0.1, (title(), rate))
+    key("w", "CTRL")
+    until(pages, ["first"])
+
+
 def make_chromium():
     """A profile for Chromium, made with Fiber, which keeps it the same way."""
     home = window()["address"]

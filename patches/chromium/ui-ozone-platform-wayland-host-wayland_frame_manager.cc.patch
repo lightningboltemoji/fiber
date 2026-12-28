@@ -1,0 +1,38 @@
+diff --git a/ui/ozone/platform/wayland/host/wayland_frame_manager.cc b/ui/ozone/platform/wayland/host/wayland_frame_manager.cc
+index 9b34d8d614..26fab09fad 100644
+--- a/ui/ozone/platform/wayland/host/wayland_frame_manager.cc
++++ b/ui/ozone/platform/wayland/host/wayland_frame_manager.cc
+@@ -32,6 +32,8 @@
+ #include "ui/ozone/platform/wayland/host/wayland_buffer_handle.h"
+ #include "ui/ozone/platform/wayland/host/wayland_buffer_manager_host.h"
+ #include "ui/ozone/platform/wayland/host/wayland_connection.h"
++#include "ui/ozone/platform/wayland/host/wayland_output.h"
++#include "ui/ozone/platform/wayland/host/wayland_output_manager.h"
+ #include "ui/ozone/platform/wayland/host/wayland_subsurface.h"
+ #include "ui/ozone/platform/wayland/host/wayland_surface.h"
+ #include "ui/ozone/platform/wayland/host/wayland_window.h"
+@@ -734,12 +736,22 @@ void WaylandFrameManager::OnPresented(
+     uint32_t flags) {
+   auto* self = static_cast<WaylandFrameManager*>(data);
+   CHECK(self, base::NotFatalUntil::M163);
++  // Fiber: 0 is a refresh the compositor doesn't know, as on Hyprland's virtual
++  // displays, which Chromium would take for 60 Hz. The output's mode has it.
++  base::TimeDelta interval = base::Nanoseconds(refresh);
++  if (interval.is_zero()) {
++    if (auto output_id = self->window_->GetPreferredEnteredOutputId()) {
++      if (auto* output = self->connection_->wayland_output_manager()->GetOutput(
++              *output_id)) {
++        interval = output->refresh_interval();
++      }
++    }
++  }
+   self->HandlePresentationFeedback(
+       presentation_feedback,
+       gfx::PresentationFeedback(self->connection_->ConvertPresentationTime(
+                                     tv_sec_hi, tv_sec_lo, tv_nsec),
+-                                base::Nanoseconds(refresh),
+-                                GetPresentationKindFlags(flags)));
++                                interval, GetPresentationKindFlags(flags)));
+ }
+ 
+ // static

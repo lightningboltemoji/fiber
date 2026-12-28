@@ -107,6 +107,9 @@ program.
 - **Pages scroll 12 times as far as the fingers**, where GTK's apps do 2.5 times.
   That's Chromium's default; `--enable-features=WaylandUnscaledTouchpadScrolling`
   has it scroll as they do. What follows the fingers does already (`FINGERS`).
+- **Hyprland doesn't say how long a virtual display's refresh is**, and Chromium takes
+  that for 60 Hz. A patch (`wayland_frame_manager.cc`) goes by the output's mode instead,
+  so what's streamed from one, as with Sunshine, isn't held to 60 fps.
 - **A window can only ask to come forward**, as when the palette picks a tab in
   another. Hyprland marks it urgent, unless `misc:focus_on_activate` is on.
 - **H.264, HEVC and AAC need ffmpeg 6 to 9 installed**, which Fiber loads rather than

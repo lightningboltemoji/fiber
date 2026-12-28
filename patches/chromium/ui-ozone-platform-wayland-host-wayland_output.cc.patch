@@ -1,0 +1,14 @@
+diff --git a/ui/ozone/platform/wayland/host/wayland_output.cc b/ui/ozone/platform/wayland/host/wayland_output.cc
+index fd0c71eaeb..00d506f09e 100644
+--- a/ui/ozone/platform/wayland/host/wayland_output.cc
++++ b/ui/ozone/platform/wayland/host/wayland_output.cc
+@@ -231,6 +231,9 @@ void WaylandOutput::OnMode(void* data,
+   auto* self = static_cast<WaylandOutput*>(data);
+   if (self && (flags & WL_OUTPUT_MODE_CURRENT)) {
+     self->physical_size_ = gfx::Size(width, height);
++    // Fiber: `refresh` is in mHz.
++    self->refresh_interval_ =
++        refresh > 0 ? base::Hertz(refresh / 1000.0) : base::TimeDelta();
+   }
+ }
+ 

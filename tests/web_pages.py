@@ -108,6 +108,18 @@ onkeydown = (event) => {
 };
 </script>
 """
+# Says how many frames it's given a second, by the time most are apart.
+FRAMES = """<!doctype html><title>Frames page</title><p>
+<script>
+const times = [], p = document.querySelector("p");
+requestAnimationFrame(function frame(time) {
+  p.textContent = times.push(time);
+  if (times.length < 200) return requestAnimationFrame(frame);
+  const gaps = times.slice(-150).map((time, i, late) => time - late[i - 1]).slice(1).sort((a, b) => a - b);
+  document.title = "Frames " + Math.round(1000 / gaps[gaps.length >> 1]);
+});
+</script>
+"""
 SECRET = "Basic " + base64.b64encode(b"ada:love lace").decode()
 # By page, as each says.
 widths, heights = {}, {}
@@ -156,7 +168,7 @@ class Pages(http.server.BaseHTTPRequestHandler):
             return
         self.send_header("Content-Type", "text/html")
         self.end_headers()
-        if page := {"ask": ASK, "words": WORDS, "out": OUT_LINK, "keys": KEYS, "drag": DRAG, "wheel": WHEEL, "sound": SOUND, "looks": LOOKS, "full": FULL}.get(name):
+        if page := {"ask": ASK, "words": WORDS, "out": OUT_LINK, "keys": KEYS, "drag": DRAG, "wheel": WHEEL, "sound": SOUND, "looks": LOOKS, "full": FULL, "frames": FRAMES}.get(name):
             self.wfile.write(page.encode())
             return
         self.wfile.write(PAGE.format(name.capitalize(), LINK if name == "slow" else "").encode())

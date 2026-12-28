@@ -1,0 +1,29 @@
+diff --git a/ui/ozone/platform/wayland/host/wayland_output.h b/ui/ozone/platform/wayland/host/wayland_output.h
+index 0905fcfca2..bf21396b6c 100644
+--- a/ui/ozone/platform/wayland/host/wayland_output.h
++++ b/ui/ozone/platform/wayland/host/wayland_output.h
+@@ -10,6 +10,7 @@
+ 
+ #include "base/gtest_prod_util.h"
+ #include "base/memory/raw_ptr.h"
++#include "base/time/time.h"
+ #include "ui/gfx/display_color_spaces.h"
+ #include "ui/gfx/geometry/rect.h"
+ #include "ui/ozone/platform/wayland/common/wayland_object.h"
+@@ -112,6 +113,8 @@ class WaylandOutput : public wl::GlobalObjectRegistrar<WaylandOutput> {
+   // with calls to GetMetrics().
+   Id output_id() const { return output_id_; }
+   float scale_factor() const;
++  // Fiber: the current mode's, or zero if the compositor doesn't know it.
++  base::TimeDelta refresh_interval() const { return refresh_interval_; }
+   WaylandWpColorManagementOutput* wp_color_management_output() const {
+     return wp_color_management_output_.get();
+   }
+@@ -189,6 +192,7 @@ class WaylandOutput : public wl::GlobalObjectRegistrar<WaylandOutput> {
+   gfx::Point origin_;
+   // Size of the output in physical pixels.
+   gfx::Size physical_size_;
++  base::TimeDelta refresh_interval_;
+   // Fallback name and description.
+   // The XDG output specification suggests using it as the primary source of
+   // the information about the output.  Two attributes below are used if
