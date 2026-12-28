@@ -700,6 +700,19 @@ pub fn check_bubbles(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let got = events(host);
     checks.check("another's closes it", got == [Event::Open(1, false)], got);
     save(host, "bubbles-2-two");
+    let on = center(host, &key(2));
+    let to = (on.0 - 60., on.1 + 40.);
+    drag(host, on, to);
+    host.frame(target);
+    let left = |host: &Host| {
+        (host.rect(&panel_key(2)).map(|it| it[0]), host.extension_page(2).map(|(page, _)| page.x))
+    };
+    let (glass, page) = left(host);
+    let is_under = glass.zip(page).is_some_and(|(glass, page)| page - glass == 6.);
+    checks.check("dragged while open, its glass keeps up with its page", is_under, (glass, page));
+    host.pointer_up(to.0, to.1);
+    drag(host, to, on);
+    host.pointer_up(on.0, on.1);
     let on = center(host, &key(1));
     drag(host, on, (120., 700.));
     host.pointer_up(120., 700.);

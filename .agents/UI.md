@@ -158,6 +158,11 @@ Rune:
 - It springs every change of place, size and color, and fades what comes and goes, unless
   it's told not to. What has to keep up with something the browser moves needs that, as a
   swipe's picture does with the page (`swipe::view()`), or it trails behind.
+- But it applies what a drag's moves change at once, whatever springs that has, unless the
+  handler asks (`tx.animated()`, as `tabs::drag::draggable()` does). Then what the pointer
+  holds needs to be told not to spring. What changes shape while it's held can't be left to
+  Rune, or it trails the pointer: a row held off the list is worked out for each frame from
+  where the pointer is (`Carried`).
 - It knows an element without a key by its place among its siblings. What comes after
   something that comes and goes needs one, or it's taken for whatever was in its place
   before, and moves from there or comes in anew.

@@ -4,15 +4,17 @@
 use std::time::Duration;
 
 use rune::{
-    Anim, Color, Drag, El, Icon, Pixels, ScrollSpec, Spring, SpringPair, SurfaceFit, Transition,
-    Tx, col, el, row, text,
+    Anim, Color, El, Icon, Pixels, ScrollSpec, Spring, SpringPair, SurfaceFit, Transition, Tx, col,
+    el, row, text,
     tok::{TextStyle, type_::BODY},
 };
 
 use super::{
-    Event, Item, Pin, Row, Tabs,
+    Event, Item, Pin, Row, Tab, Tabs,
     dimming::pool_opacity,
-    download_list, extensions,
+    download_list,
+    drag::{Shape, draggable},
+    extensions,
     layout::{self, Layout},
     shelf_bar, split,
 };
@@ -25,8 +27,8 @@ use crate::{
     mark::COMPACT_MARK,
     rect::Rect,
     style::{
-        ACCENT_TEXT, OVERLAP_BLUR, OVERLAP_GLASS, glass, ink, moved, place, rgba, shade, solid,
-        weigh,
+        ACCENT_TEXT, OVERLAP_BLUR, OVERLAP_GLASS, glass, glass_border, ink, moved, place, rgba,
+        shade, solid, weigh,
     },
     ui::Ui,
 };
@@ -38,8 +40,9 @@ const HINT: TextStyle = TextStyle { size: 11., line_height: 14., ..BODY };
 /// How everything moves to a new layout, all together.
 pub(super) const LAYOUT: Spring = Spring::new(0.3, 0.);
 const REORDER: Spring = Spring::new(0.25, 0.1);
+/// How the others make way for what's dragged: soon out of its place, which has to be plain.
+const MAKE_WAY: Spring = Spring::new(0.2, 0.);
 const HIGHLIGHT: Spring = Spring::new(0.22, 0.15);
-const PIN_MOVE: Spring = Spring::new(0.3, 0.15);
 const COME: f32 = 0.3;
 const GO: f32 = 0.15;
 pub(super) const TRAVEL: f32 = 6.;
@@ -66,9 +69,18 @@ const POOL: f32 = 0.41;
 const OVERSCAN: f32 = 6. * layout::ROW_STEP;
 /// Long enough to cross from a pin to its bead.
 const PIN_LEAVE: Duration = Duration::from_millis(150);
-const DRAGGED_WIDTH: f32 = 240.;
-/// How far into a row held off the list the pointer has it.
-const GRIP: f32 = 24.;
+const ROW_RADIUS: f32 = 12.;
+const ROW_INSET: f32 = 10.;
+const ROW_GAP: f32 = 10.;
+/// The opacity of the icon of a page that isn't open.
+const CLOSED: f32 = 0.4;
+const ICON: f32 = 16.;
+const LIFTED: u32 = 0x4a4a50ff;
+/// Of a row held off the list.
+const CARRIED_WIDTH: f32 = 240.;
+const CARRIED_INSET: f32 = 14.;
+/// How soon a row shows in the list as what was drawn over it goes.
+const REAPPEAR: Spring = Spring::new(0.1, 0.);
 
 pub const DRAGGED_KEY: &str = "dragged";
 
@@ -153,7 +165,7 @@ pub fn view(tabs: &Tabs) -> El {
         .children(bead(tabs, &layout))
         .children(shelf_bar::view(tabs, &layout))
         .child(split::view(tabs, &layout))
-        .children(dragged_view(tabs))
+        .children(carried_view(tabs))
         .children(download_list::view(tabs, &layout))
         .children(extensions::view(tabs, &layout))
 }
@@ -222,13 +234,16 @@ fn panel(tabs: &Tabs, layout: &Layout) -> El {
     let width = layout.panel.w;
     let row_width = width - 2. * layout::LIST_INSET;
     let selected = rows.iter().enumerate().find(|(_, row)| tabs.is_selected(&row.item));
-    let highlight = selected.filter(|_| tabs.dragged.is_none()).map(|(index, _)| {
+    let is_dragging = tabs.dragged.is_some();
+    let highlight = selected.map(|(index, _)| {
         el().key("highlight")
             .absolute(layout::LIST_INSET, layout::row_top(index))
             .size(row_width, layout::ROW)
             .radius(12.)
             .continuous_corners()
             .fill(ink(0x1a))
+            .opacity(if is_dragging { 0. } else { 1. })
+            .opacity_motion(if is_dragging { Anim::INSTANT } else { HIGHLIGHT.into() })
             .frame_motion(HIGHLIGHT)
     });
     // Rows out of sight aren't built, but for the ones that the list scrolls to or that move.
@@ -324,12 +339,38 @@ fn selected(tabs: &Tabs, item: &Item) -> Selected {
     }
 }
 
+/// `lift` is how far it has come out of the list.
+fn title_view(tabs: &Tabs, shown: &Row, lift: f32) -> El {
+    let is_active = shown.tab.is_some_and(|tab| tabs.leads(tab.id));
+    let color = match () {
+        _ if is_active => Color::WHITE,
+        _ if shown.tab.is_none() => ink(0x66),
+        _ => ink(0xa6),
+    };
+    text(title_of(shown.title()))
+        .font(weigh(TITLE, if is_active { 600. } else { 400. }))
+        .color(color.mix(Color::WHITE, lift))
+        .truncate()
+}
+
+fn url_view(shown: &Row) -> Option<El> {
+    let color = ink(if shown.tab.is_none() { 0x40 } else { 0x66 });
+    let part = |part: &str| text(part).font(URL).color(color);
+    shown.url().map(|(origin, path)| {
+        row()
+            .max_w_frac(0.6)
+            .min_w(0.)
+            .child(part(origin))
+            .child(part(path).min_w(0.).truncate_middle())
+    })
+}
+
 fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32) -> El {
     let item = &shown.item;
     let dragged = tabs.dragged.as_ref().filter(|dragged| dragged.item == *item);
     let lifted = dragged.filter(|dragged| !dragged.is_off_list());
     let top = lifted.map_or(layout::row_top(tabs.place(item, index)), |lifted| lifted.at.1);
-    let is_active = shown.tab.is_some_and(|tab| tabs.leads(tab.id));
+    let is_carried = tabs.carried.as_ref().is_some_and(|carried| carried.item == *item);
     let is_closed = shown.tab.is_none();
     let near_close = tabs.near_close.as_ref().filter(|(near, _)| near == item).map(|(_, on)| *on);
     let fade = |shown: bool| if shown { 1. } else { 0. };
@@ -344,7 +385,7 @@ fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32) -> El {
                 shown.tab.is_some_and(|tab| tab.loading),
             )
             .absolute(0., 0.)
-            .opacity(fade(!tabs.numbered) * if is_closed { 0.4 } else { 1. }),
+            .opacity(fade(!tabs.numbered) * if is_closed { CLOSED } else { 1. }),
         )
         .children(peek_badge(tabs, shown.tab.map(|tab| tab.id)).filter(|_| !tabs.numbered))
         .child(
@@ -355,37 +396,21 @@ fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32) -> El {
                 .opacity(fade(tabs.numbered))
                 .child(number),
         );
-    let color = match () {
-        _ if is_active => Color::WHITE,
-        _ if is_closed => ink(0x66),
-        _ => ink(0xa6),
-    };
-    let title = text(title_of(shown.title()))
-        .font(weigh(TITLE, if is_active { 600. } else { 400. }))
-        .color(color)
-        .truncate();
-    let url = shown.url().map(|(origin, path)| {
-        let part =
-            |part: &str| text(part).font(URL).color(ink(if is_closed { 0x40 } else { 0x66 }));
-        row()
-            .max_w_frac(0.6)
-            .min_w(0.)
-            .opacity(fade(near_close.is_none()))
-            .child(part(origin))
-            .child(part(path).min_w(0.).truncate_middle())
-    });
+    let title = title_view(tabs, shown, 0.);
+    let url = url_view(shown).map(|url| url.opacity(fade(near_close.is_none())));
 
-    let (hovered, held, clicked) = (item.clone(), item.clone(), item.clone());
+    let (hovered, clicked) = (item.clone(), item.clone());
     let mut view = row()
         .key(key(item))
         .absolute(layout::LIST_INSET, top)
         .size(width, layout::ROW)
-        .px(10.)
-        .gap(10.)
+        .px(ROW_INSET)
+        .gap(ROW_GAP)
         .items_center()
-        .radius(12.)
+        .radius(ROW_RADIUS)
         .continuous_corners()
-        .opacity(fade(dragged.is_none() || lifted.is_some()))
+        .opacity(fade(!is_carried))
+        .opacity_motion(if tabs.dragged.is_some() { Anim::INSTANT } else { REAPPEAR.into() })
         // Rows also come as the list scrolls, which mustn't show.
         .transition(
             Transition::opacity()
@@ -398,7 +423,6 @@ fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32) -> El {
             let near = (at.x >= left - CLOSE_REACH).then(|| (hovered.clone(), on));
             moved(ui.tabs.near_close(near) | selects, tx);
         })
-        .on_drag(move |ui: &mut Ui, drag: &mut Drag, _: &mut Tx| ui.tabs.drag(&held, drag))
         .on_secondary_press(move |ui: &mut Ui, at, _| {
             ui.menu.show((at.x, at.y), ui.tabs.menu(&clicked));
         })
@@ -407,14 +431,16 @@ fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32) -> El {
         .child(el().grow(1.))
         .children(url);
     let origin = shown.url().map_or("", |(origin, _)| origin);
+    view = draggable(view, item.clone());
     view = option(view, joined(&[title_of(shown.title()), origin]), selected(tabs, item));
     view = if lifted.is_some() {
-        view.fill(rgba(0x4a4a50ff))
+        view.motion(Spring::NONE)
+            .fill(rgba(LIFTED))
             .shadow(4., 20., rgba(0x00000040))
             .paint_order(1)
             .frame_motion(Anim::INSTANT)
     } else {
-        view.frame_motion(REORDER)
+        view.frame_motion(if tabs.dragged.is_some() { MAKE_WAY } else { REORDER })
     };
     view.children(near_close.map(|on| {
         let inset = (layout::ROW - CLOSE_BUTTON) / 2.;
@@ -455,40 +481,78 @@ fn peek_badge(tabs: &Tabs, tab: Option<i32>) -> Option<El> {
     )
 }
 
-/// A row held off the list. Over a shelf or the split's spot, it shrinks to its icon, clear of the
-/// pointer.
-fn dragged_view(tabs: &Tabs) -> Option<El> {
-    let dragged = tabs.dragged.as_ref().filter(|dragged| dragged.is_off_list())?;
+/// Where a carried row is, and its corner radius. The pointer has it by its icon, and still does as
+/// the rest folds into that.
+pub fn carried_look(tabs: &Tabs) -> Option<(Rect, f32)> {
+    let carried = tabs.carried.as_ref()?;
+    let Shape { top, lift, fold, rise } = carried.shape(tabs.now);
+    let (layout, (x, y)) = (tabs.layout(), carried.pointer);
+    let around = |w: f32, h: f32, grip: f32| Rect { x: x - grip, y: y - h / 2., w, h };
+    let row = Rect {
+        x: layout.panel.x + layout::LIST_INSET,
+        y: layout.panel.y + top - tabs.scroll,
+        w: layout.panel.w - 2. * layout::LIST_INSET,
+        h: layout::ROW,
+    };
+    let capsule = around(CARRIED_WIDTH, layout::CAPSULE, CARRIED_INSET + ICON / 2.);
+    let icon = around(layout::PIN, layout::PIN, layout::PIN / 2.);
+    let icon = Rect { y: icon.y - layout::PIN * rise, ..icon };
+    let rect = row.mix(capsule, lift).mix(icon, fold);
+    Some((rect, ROW_RADIUS + (rect.h / 2. - ROW_RADIUS) * lift.max(fold).min(1.)))
+}
+
+/// A row held off the list, over everything: a capsule, or over a shelf or the split's spot only its
+/// icon. It grows out of its row and back into it.
+fn carried_view(tabs: &Tabs) -> Option<El> {
+    let carried = tabs.carried.as_ref()?;
+    let (rect, radius) = carried_look(tabs)?;
+    let Shape { lift, fold, .. } = carried.shape(tabs.now);
     let rows = tabs.rows();
-    let spot = tabs.split.and_then(|split| tabs.tabs.iter().find(|tab| tab.id == split.right));
-    let (title, icon) = match rows.iter().find(|row| row.item == dragged.item) {
-        Some(row) => (row.title(), row.favicon()),
-        None => spot.map(|tab| (tab.title.as_str(), tab.favicon.as_ref()))?,
+    let spot = |tab: &&Tab| carried.item == Item::Tab(tab.id);
+    let shown = rows.into_iter().find(|row| row.item == carried.item).or_else(|| {
+        let tab = tabs.tabs.iter().find(spot)?;
+        Some(Row { item: carried.item.clone(), tab: Some(tab), page: None })
+    })?;
+    let mix = |row: f32, capsule: f32, icon: f32| {
+        let unfolded = row + (capsule - row) * lift;
+        unfolded + (icon - unfolded) * fold
     };
-    let (x, y) = dragged.at;
-    let taken = dragged.to != super::Target::Nowhere;
-    let rect = if taken {
-        let (w, h) = (layout::PIN, layout::PIN);
-        Rect { x: x - w / 2., y: y - layout::PIN - h / 2., w, h }
-    } else {
-        let (w, h) = (DRAGGED_WIDTH, layout::CAPSULE);
-        Rect { x: x - GRIP, y: y - h / 2., w, h }
+    let fade = |share: f32| (1. - share).clamp(0., 1.);
+    let icon = favicon(
+        shown.favicon(),
+        shown.url().map_or("", |url| &url.0),
+        shown.tab.is_some_and(|tab| tab.loading),
+    )
+    .opacity(if shown.tab.is_some() { 1. } else { mix(CLOSED, 1., 1.) });
+    let title = title_view(tabs, &shown, lift).min_w(0.).opacity(fade(1.5 * fold));
+    let url = url_view(&shown).filter(|_| lift < 0.5).map(|url| url.opacity(fade(2. * lift)));
+    let shadow = rgba(0x00000040).mix(rgba(0x0000004d), lift);
+    // It's gone at once where the list draws it again, still held.
+    let goes = match &tabs.dragged {
+        Some(dragged) if !dragged.is_off_list() => Transition::none(),
+        Some(_) => Transition::scale(0.9).combined(Transition::opacity()),
+        None => Transition::opacity(),
     };
-    let title = text(title_of(title)).font(weigh(TITLE, 500.)).color(Color::WHITE);
     Some(
-        glass(place(row(), rect), rect.h / 2.)
+        place(row(), rect)
             .key(DRAGGED_KEY)
+            .instant_changes()
+            .motion(Spring::NONE)
+            .radius(radius)
+            .clip_rounded(radius)
             .backdrop_blur(OVERLAP_BLUR)
-            .fill(rgba(OVERLAP_GLASS))
-            .px(if taken { 10. } else { 14. })
-            .gap(8.)
-            .center_y()
+            .fill(rgba(LIFTED).mix(rgba(OVERLAP_GLASS), lift))
+            .border(1., Color::TRANSPARENT.mix(glass_border(), lift))
+            .shadow(mix(4., 6., 6.), mix(20., 28., 28.), shadow)
+            .px(mix(ROW_INSET, CARRIED_INSET, (layout::PIN - ICON) / 2.))
+            .gap(mix(ROW_GAP, 8., 8.))
+            .items_center()
             .paint_order(2)
-            .shadow(6., 28., rgba(0x0000004d))
-            .motion(Spring::new(0.3, 0.25))
-            .transition(Transition::scale(0.9).combined(Transition::opacity()))
-            .child(favicon(icon, "", false))
-            .children((!taken).then(|| title.min_w(0.).truncate())),
+            .transition(Transition::asymmetric(Transition::none(), goes))
+            .child(icon)
+            .child(title)
+            .child(el().grow(1.))
+            .children(url),
     )
 }
 
@@ -526,7 +590,7 @@ fn pin_view(tabs: &Tabs, layout: &Layout, index: usize, pin: &Pin) -> El {
         .child(el().absolute(16.25, 27.25).size(3.5, 3.5).radius(1.75).fill(ink(0xbf)).opacity(dot))
         .frame_motion(match lifted {
             Some(_) => Anim::INSTANT,
-            None if tabs.dragged.is_some() => PIN_MOVE.into(),
+            None if tabs.dragged.is_some() => MAKE_WAY.into(),
             None => LAYOUT.into(),
         })
         .paint_order(lifted.is_some().into());
@@ -537,15 +601,13 @@ fn pin_view(tabs: &Tabs, layout: &Layout, index: usize, pin: &Pin) -> El {
     } else {
         wave(circle, layout, layout.delay(slot), (0., -TRAVEL))
     };
-    let (hovered, clicked, dragged, id) =
-        (item.clone(), item.clone(), item.clone(), pin.id.clone());
-    circle
+    let (hovered, clicked, id) = (item.clone(), item.clone(), pin.id.clone());
+    draggable(circle, item)
         .on_pointer_move_local(move |ui: &mut Ui, at, tx| {
             moved(ui.tabs.hover(&hovered, (at.window_x, at.window_y)), tx);
         })
         .hover_delays(PIN_DWELL, PIN_LEAVE)
         .on_hover_change(move |ui: &mut Ui, on, _| ui.tabs.rest_on_pin(&id, on))
-        .on_drag(move |ui: &mut Ui, drag: &mut Drag, _: &mut Tx| ui.tabs.drag(&dragged, drag))
         .on_secondary_press(move |ui: &mut Ui, at, _| {
             ui.menu.show((at.x, at.y), ui.tabs.menu(&clicked));
         })

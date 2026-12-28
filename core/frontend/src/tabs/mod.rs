@@ -23,13 +23,13 @@ pub use download_list::{
     downloads_radius, ring, waiting_row,
 };
 use downloads::{Action, Download};
-pub use drag::{Dragged, Target};
+pub use drag::{Carried, Dragged, Target};
 use layout::{Contents, Hold, Layout};
 pub use shelf_bar::{BAR_KEY, BUTTON_KEY, FIELD_KEY, segment_key};
 pub use split::{SPOT_KEY, Split};
 pub use view::{
     BLUR_EDGE, BLUR_INSET, DRAGGED_KEY, POOL_BLUR, POOL_KEY, POOL_RADIUS, bead_key, built_in_icon,
-    favicon, key, title_of, view,
+    carried_look, favicon, key, title_of, view,
 };
 
 /// How long a typed number waits for another digit, when one could follow it.
@@ -180,6 +180,12 @@ pub struct Tabs {
     rests: (bool, bool),
     pub numbered: bool,
     pub dragged: Option<Dragged>,
+    /// What's drawn of a dragged row that isn't in the list.
+    pub carried: Option<Carried>,
+    /// Whether that's changing shape.
+    pub reshapes: bool,
+    /// Whether it does so at once, for a user who would rather that things didn't move.
+    pub still: bool,
     /// Whether the download the pointer is down on is on its way out of the window.
     is_dragging_out: bool,
     pull: drag::Pull,
@@ -244,6 +250,7 @@ impl Tabs {
         self.reveal_at_once();
         self.reveal = open;
         (self.near_close, self.bead, self.dragged, self.typed) = (None, None, None, None);
+        self.carried = None;
         (self.disarmed, self.hovered_segment) = (None, None);
         self.numbered = false;
         self.show_downloads(false);

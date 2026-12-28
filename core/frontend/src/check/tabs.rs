@@ -104,6 +104,8 @@ pub fn check_shelves(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     run(host, target, 0.5);
     let over = host.rt.state.tabs.dragged.clone().map(|dragged| dragged.to);
     checks.check("a shelf takes a tab", over == Some(Target::Shelf(Some("read".into()))), over);
+    let (icon, segment) = (host.rect("dragged").unwrap(), host.rect("segment-1").unwrap());
+    checks.check("whose name it's clear of", icon[1] + icon[3] < segment[1], (icon, segment));
     save(host, "15-onto-shelf");
     host.pointer_move(200., 300.);
     run(host, target, 0.5);
@@ -111,7 +113,11 @@ pub fn check_shelves(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     host.pointer_up(200., 300.);
     let got = tab_events(host);
     checks.check("dropped nowhere, a tab stays", got.is_empty(), got);
-    run(host, target, 0.1);
+    let is_between =
+        |host: &Host| host.rect("dragged").is_some_and(|rect| rect[2] > 250. && rect[2] < 610.);
+    checks.check("and goes back to its place", until(host, target, is_between), ());
+    run(host, target, 0.6);
+    checks.check("in the list", host.rect("dragged").is_none(), ());
     drag(host, from, to);
     host.pointer_up(to.0, to.1);
     let got = tab_events(host);
@@ -334,8 +340,16 @@ pub fn check_tabs(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     host.set_alt(false);
 
     let (from, to) = (center(host, "tab-10"), center(host, "tab-12"));
+    let aside = center(host, "tab-11").1;
     drag(host, from, to);
-    run(host, target, 0.5);
+    let held = center(host, "tab-10").1;
+    checks.check("a tab dragged is where the pointer has it", held == to.1, held);
+    let is_between = |host: &Host| (from.1 + 1.0..aside - 1.).contains(&center(host, "tab-11").1);
+    checks.check("the others move out of its way", until(host, target, is_between), ());
+    run(host, target, 0.25);
+    let left = center(host, "tab-11").1 - from.1;
+    checks.check("and soon have", left.abs() < 1., left);
+    run(host, target, 0.25);
     save(host, "9-dragging");
     host.pointer_up(to.0, to.1);
     let got = events(host);
@@ -566,7 +580,14 @@ pub fn check_split(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
         drag(host, from, spot);
         checks.check(&format!("it takes {key}"), to(host) == Some(Target::Split), to(host));
         if key == "tab-15" {
+            let shrinks = |host: &Host| {
+                host.rect("dragged").is_some_and(|rect| rect[2] > 40. && rect[2] < 610.)
+            };
+            checks.check("the row shrinks to its icon", until(host, target, shrinks), ());
             run(host, target, 0.5);
+            let (held, size) = (center(host, "dragged"), host.rect("dragged").unwrap()[2]);
+            let is_there = (held.0 - spot.0).hypot(held.1 - spot.1) < 0.5 && size == 36.;
+            checks.check("which the pointer has", is_there, (held, size));
             save(host, "21-onto-spot");
         }
         host.pointer_up(spot.0, spot.1);
@@ -635,6 +656,16 @@ pub fn check_split(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
         checks.check(&format!("dropped {what}"), got == expected, got);
         run(host, target, 0.5);
     }
+
+    split(host, None, 13);
+    host.set_reduced_motion(true);
+    drag(host, center(host, "tab-15"), spot);
+    host.frame(target);
+    let size = host.rect("dragged").map(|rect| rect[2]);
+    checks.check("with less motion, it's an icon at once", size == Some(36.), size);
+    host.pointer_up(1150., 700.);
+    host.set_reduced_motion(false);
+    tab_events(host);
 
     split(host, pair, 13);
     host.set_size((700., 800.), 2.);

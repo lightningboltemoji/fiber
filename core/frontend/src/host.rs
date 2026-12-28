@@ -116,7 +116,7 @@ impl Host {
     pub fn set_reduced_motion(&mut self, reduced: bool) {
         if self.rt.system_reduced_motion() != reduced {
             self.rt.set_system_reduced_motion(reduced);
-            self.update(|ui| ui.profiles.still = reduced);
+            self.update(|ui| (ui.profiles.still, ui.tabs.still) = (reduced, reduced));
         }
     }
 
@@ -139,6 +139,10 @@ impl Host {
         }
         if self.rt.state.swipe.is_moving() {
             self.rt.state.swipe.step();
+            self.rt.invalidate();
+        }
+        if self.rt.state.tabs.reshapes {
+            self.rt.state.tabs.step_carried();
             self.rt.invalidate();
         }
         self.rt.frame(dt);
@@ -259,8 +263,9 @@ impl Host {
     /// Whether there's anything new to draw.
     pub fn has_changed(&mut self) -> bool {
         self.catch_up();
-        let Ui { profiles, passthrough, swipe, .. } = &self.rt.state;
-        let moves = profiles.is_moving() || passthrough.is_moving() || swipe.is_moving();
+        let Ui { profiles, passthrough, swipe, tabs, .. } = &self.rt.state;
+        let moves =
+            profiles.is_moving() || passthrough.is_moving() || swipe.is_moving() || tabs.reshapes;
         self.has_told = !self.is_drawn() || moves;
         self.has_told
     }
@@ -341,7 +346,6 @@ impl Host {
             (tabs::BAR_KEY.into(), CAPSULE / 2.),
             (tabs::BUTTON_KEY.into(), CAPSULE / 2.),
             (tabs::SPOT_KEY.into(), CAPSULE / 2.),
-            (tabs::DRAGGED_KEY.into(), PIN / 2.),
             (tabs::DOWNLOADS_KEY.into(), tabs::downloads_radius(tabs)),
             (EXTENSIONS_KEY.into(), CAPSULE / 2.),
             (EXTENSIONS_MENU_KEY.into(), MENU_RADIUS),
@@ -355,7 +359,9 @@ impl Host {
         let status = page::STATUS_KEYS.map(|key| (key.into(), page::STATUS / 2.));
         let prompts = self.rt.state.prompts.panel_keys().map(|key| (key, prompt::RADIUS));
         let bubbles = self.rt.state.bubbles.glass_keys();
-        let keys = keys.chain(menus).chain(status).chain(prompts).chain(bubbles);
+        let dragged =
+            tabs::carried_look(tabs).map(|(_, radius)| (tabs::DRAGGED_KEY.into(), radius));
+        let keys = keys.chain(menus).chain(status).chain(prompts).chain(bubbles).chain(dragged);
         for (key, radius) in keys {
             match self.glass.iter_mut().find(|(known, _)| *known == key) {
                 Some(glass) => glass.1 = radius,

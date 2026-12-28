@@ -6,7 +6,8 @@ mod layout;
 use std::collections::VecDeque;
 
 use rune::{
-    Color, Drag, El, Phase, Pixels, Spring, SpringPair, SurfaceFit, Transition, Tx, el, row, text,
+    Anim, Color, Drag, El, Phase, Pixels, Spring, SpringPair, SurfaceFit, Transition, Tx, el, row,
+    text,
 };
 
 use crate::{
@@ -34,8 +35,6 @@ const THRESHOLD: f32 = 3.;
 
 const COME: Spring = Spring::new(0.35, 0.3);
 const GROW: Spring = Spring::new(0.32, 0.2);
-/// With the pointer.
-const FOLLOW: Spring = Spring::new(0.03, 0.);
 const PANEL_COMES: Spring = Spring::new(0.18, 0.);
 const PANEL_GOES: Spring = Spring::new(0.14, 0.);
 
@@ -229,7 +228,8 @@ fn capsule(bubbles: &Bubbles, bubble: &Bubble, center: (f32, f32)) -> El {
         .key(key(id))
         .label(bubble.window.title.as_str())
         .help(bubble.window.title.as_str())
-        .motion(if is_dragged { FOLLOW } else { GROW })
+        .motion(GROW)
+        .frame_motion(if is_dragged { Anim::INSTANT } else { GROW.into() })
         .scale(if is_dragged { 1.08 } else { 1. })
         .scale_motion(GROW)
         .radius(RADIUS)
@@ -241,7 +241,8 @@ fn capsule(bubbles: &Bubbles, bubble: &Bubble, center: (f32, f32)) -> El {
                 .combined(Transition::opacity())
                 .springs(SpringPair::new(COME, PANEL_GOES)),
         )
-        .on_drag(move |ui: &mut Ui, drag: &mut Drag, _: &mut Tx| {
+        .on_drag(move |ui: &mut Ui, drag: &mut Drag, tx: &mut Tx| {
+            tx.animated();
             ui.bubbles.drag(id, center, drag);
         })
         .child(end(grows_down).key("icon").child(icon))
@@ -258,8 +259,11 @@ fn panel(bubbles: &Bubbles, bubble: &Bubble, center: (f32, f32)) -> El {
             .truncate();
         row().absolute(12., RIM).size(rect.w - 24., SITE).center().child(words)
     });
-    solid(place(el(), rect))
-        .key(panel_key(bubble.id))
+    let view = solid(place(el(), rect));
+    // The browser moves its page at once.
+    let is_dragging = bubbles.bubbles.iter().any(|bubble| bubble.dragged_from.is_some());
+    let view = if is_dragging { view.instant_changes() } else { view };
+    view.key(panel_key(bubble.id))
         .radius(PANEL_RADIUS)
         .continuous_corners()
         .fill(glass_fill())

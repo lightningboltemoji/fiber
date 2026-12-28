@@ -1,10 +1,11 @@
 //! The split's spot: a circle beside the panel with the tab that shows on the right of the page.
 //! A row or pin dropped on it shows there, and dragging its tab off ends the split.
 
-use rune::{Drag, El, Spring, Transition, Tx, el, row};
+use rune::{El, Spring, Transition, el, row};
 
 use super::{
     Item, Tabs, Target,
+    drag::draggable,
     layout::{Layout, SPOT},
     view::{SIDE_TRAVEL, TRAVEL, favicon, title_of, wave},
 };
@@ -100,13 +101,12 @@ pub fn view(tabs: &Tabs, layout: &Layout) -> El {
         return circle.label("Split").help("Drag a tab here to show it on the right");
     };
     let title = title_of(&tab.title);
-    circle
+    draggable(circle, Item::Spot)
         .label(title)
         .help(title)
         .on_pointer_move_local(|ui: &mut Ui, at, tx| {
             moved(ui.tabs.hover(&Item::Spot, (at.window_x, at.window_y)), tx);
         })
-        .on_drag(|ui: &mut Ui, drag: &mut Drag, _: &mut Tx| ui.tabs.drag(&Item::Spot, drag))
         .on_secondary_press(|ui: &mut Ui, at, _| {
             ui.menu.show((at.x, at.y), ui.tabs.menu(&Item::Spot));
         })

@@ -20,6 +20,17 @@ impl Rect {
         Self { x: self.x + across, y: self.y + down, w, h }
     }
 
+    /// `share` of the way from it to `other`.
+    pub fn mix(self, other: Self, share: f32) -> Self {
+        let mix = |a: f32, b: f32| a + (b - a) * share;
+        Self {
+            x: mix(self.x, other.x),
+            y: mix(self.y, other.y),
+            w: mix(self.w, other.w),
+            h: mix(self.h, other.h),
+        }
+    }
+
     pub fn contains(self, (x, y): (f32, f32)) -> bool {
         (self.x..self.right()).contains(&x) && (self.y..self.bottom()).contains(&y)
     }
