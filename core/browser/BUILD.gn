@@ -161,6 +161,8 @@ source_set("browser") {
     "palette/tab_index.h",
     "palette/tab_index_source.cc",
     "palette/tab_index_source.h",
+    "peek/peek_look.cc",
+    "peek/peek_look.h",
     "peek/tab_peek.cc",
     "peek/tab_peek.h",
     "pins/pin_store.cc",

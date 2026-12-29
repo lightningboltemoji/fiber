@@ -15,6 +15,10 @@
 #include "fiber/browser/column/page_pictures.h"
 #include "ui/gfx/image/image.h"
 
+namespace content {
+class WebContents;
+}
+
 namespace fiber {
 
 class CardPicture;
@@ -25,8 +29,11 @@ class CardPicture;
 // past them quicker than that.
 class CardPictures {
  public:
+  // The page of a tab's peek, which its picture has over its own, or null.
+  using PeekOf = base::RepeatingCallback<content::WebContents*(int32_t tab)>;
+
   // `changed` runs once there's a picture that there wasn't.
-  explicit CardPictures(base::RepeatingClosure changed);
+  CardPictures(PeekOf peek_of, base::RepeatingClosure changed);
   CardPictures(const CardPictures&) = delete;
   CardPictures& operator=(const CardPictures&) = delete;
   ~CardPictures();
@@ -37,7 +44,8 @@ class CardPictures {
   // Of a page that's now laid out as large as `page`. It's a soft one until
   // there's one of it like that, and null for a tab without any.
   scoped_refptr<CardPicture> Get(int32_t tab, const gfx::Size& page);
-  // The tab's page has been taken a picture of.
+  // The tab's page has been taken a picture of, or its peek's, or it has
+  // another peek, or none.
   void Refresh(int32_t tab);
   // For a page that there's no picture of: its icon and title, or if it has
   // neither, as it's gone, those it last had. `key` is as the card's.
@@ -66,6 +74,7 @@ class CardPictures {
                PictureSize size,
                scoped_refptr<CardPicture> picture);
 
+  const PeekOf peek_of_;
   const base::RepeatingClosure changed_;
   std::vector<int32_t> near_;
   Pictures whole_;

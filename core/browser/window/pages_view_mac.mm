@@ -8,6 +8,7 @@
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "content/public/browser/web_contents.h"
+#include "fiber/browser/peek/peek_look.h"
 #import "fiber/browser/window/page_cards_mac.h"
 #import "fiber/browser/window/view_blur_mac.h"
 #include "third_party/skia/include/utils/mac/SkCGUtils.h"

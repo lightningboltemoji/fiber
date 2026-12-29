@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "base/barrier_closure.h"
 #include "base/containers/fixed_flat_map.h"
 #include "base/functional/bind.h"
 #include "base/strings/string_util.h"
@@ -35,6 +36,7 @@
 #include "fiber/browser/overlay/overlay_tab_index.h"
 #include "fiber/browser/overlay/ui_surface.h"
 #include "fiber/browser/palette/tab_index_source.h"
+#include "fiber/browser/peek/peek_look.h"
 #include "fiber/browser/pins/pinned_tabs.h"
 #include "fiber/browser/swipe/history_swipe_navigation.h"
 #include "fiber/browser/swipe/page_snapshots.h"
@@ -103,6 +105,14 @@ void WindowUI::DestroyUi() {
 void WindowUI::Open() {
   OpenWindow();
   pictures_ = std::make_unique<CardPictures>(
+      base::BindRepeating(
+          [](WindowUI* ui, int32_t tab_id) -> content::WebContents* {
+            tabs::TabInterface* tab = tabs::TabHandle(tab_id).Get();
+            const std::optional<PeekState> peek =
+                tab ? ui->PeekStateOf(tab->GetContents()) : std::nullopt;
+            return peek ? peek->peek->GetContents() : nullptr;
+          },
+          base::Unretained(this)),
       base::BindRepeating([](WindowUI* ui) { ui->overlay_->RedrawCards(); },
                           base::Unretained(this)));
   overlay_ = std::make_unique<UiOverlay>(GetPages(), this);
@@ -212,17 +222,17 @@ void WindowUI::SetContents(content::WebContents* contents) {
     if (!contents) {
       drawing_pages_.clear();
     }
-    if (card_page_ && card_page_.get() == contents) {
-      card_page_ = nullptr;
+    if (IsCardPage(contents)) {
+      SetCardPage(nullptr);
     }
     // Both are on show as the window goes through the tabs used lately.
-    if (tabs::TabInterface* left =
-            contents_ && contents && overlay_->HoldsTabs() &&
-                    overlay_->StepsBack()
-                ? tabs::TabInterface::MaybeGetFromContents(contents_)
-                : nullptr) {
-      card_page_ = contents_->GetWeakPtr();
-      overlay_->KeepPage(left->GetHandle().raw_value());
+    if (contents_ && contents && overlay_->HoldsTabs() &&
+        overlay_->StepsBack()) {
+      SetCardPage(contents_);
+      if (tabs::TabInterface* left =
+              tabs::TabInterface::MaybeGetFromContents(card_page_.get())) {
+        overlay_->KeepPage(left->GetHandle().raw_value());
+      }
     }
     swiped_ = nullptr;
     swipe_navigation_.reset();
@@ -230,6 +240,10 @@ void WindowUI::SetContents(content::WebContents* contents) {
     KeepLeftPages(contents);
   }
   contents_ = contents;
+  if (std::optional<PeekState> peek = PeekStateOf(contents)) {
+    // Or its page would be as large as the window until SetPeeks().
+    peek_ = peek;
+  }
   PlacePages();
   if (changed && contents && overlay_->StepsBack()) {
     TellWhenDrawn(contents);
@@ -245,11 +259,10 @@ void WindowUI::SetSplit(const std::optional<SplitState>& split) {
   split_ = split && split->other ? split : std::nullopt;
   overlay_->SetSplit(split ? split->left->GetHandle().raw_value() : 0,
                      split ? split->right->GetHandle().raw_value() : 0);
-  if (split_ && card_page_ &&
-      (card_page_.get() == split_->left->GetContents() ||
-       card_page_.get() == split_->right->GetContents())) {
+  if (split_ && (IsCardPage(split_->left->GetContents()) ||
+                 IsCardPage(split_->right->GetContents()))) {
     // The one the user rested on, which is on the active tab's card now.
-    card_page_ = nullptr;
+    SetCardPage(nullptr);
   }
   PlacePages();
 }
@@ -281,6 +294,24 @@ void WindowUI::SetPeeks(const std::vector<PeekState>& peeks) {
     pairs.emplace_back(peek.lower->GetHandle().raw_value(), tabs.back());
   }
   overlay_->SetPeeks(std::move(pairs));
+
+  std::vector<std::pair<tabs::TabHandle, tabs::TabHandle>> handles;
+  for (const PeekState& peek : peeks) {
+    handles.emplace_back(peek.lower->GetHandle(), peek.peek->GetHandle());
+  }
+  const auto before = std::exchange(peek_pairs_, std::move(handles));
+  auto refresh = [this](const auto& pairs, const auto& but) {
+    for (const auto& pair : pairs) {
+      if (!std::ranges::contains(but, pair)) {
+        pictures_->Refresh(pair.first.raw_value());
+      }
+    }
+  };
+  refresh(before, peek_pairs_);
+  refresh(peek_pairs_, before);
+  if (card_page_) {
+    SetCardPage(card_page_.get());
+  }
 
   auto shown = std::ranges::find_if(peeks, &PeekState::is_shown);
   const bool shows = shown != peeks.end();
@@ -382,9 +413,9 @@ void WindowUI::ForgetPage(content::WebContents* contents) {
   auto is_it = [contents](const LeftPage& page) {
     return page.contents.get() == contents;
   };
-  const bool was_card = card_page_ && card_page_.get() == contents;
+  const bool was_card = IsCardPage(contents);
   if (was_card) {
-    card_page_ = nullptr;
+    SetCardPage(nullptr);
   }
   const bool was_drawing = std::erase_if(
       drawing_pages_,
@@ -395,12 +426,40 @@ void WindowUI::ForgetPage(content::WebContents* contents) {
 }
 
 void WindowUI::TellWhenDrawn(content::WebContents* contents) {
-  tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(contents);
-  if (tab) {
-    WhenPageDraws(contents, base::BindOnce(&UiOverlay::SetPageDrawn,
-                                           overlay_->GetWeakPtr(),
-                                           tab->GetHandle().raw_value()));
+  std::vector<content::WebContents*> pages = {contents};
+  if (const std::optional<PeekState> peek = PeekStateOf(contents)) {
+    pages = {peek->lower->GetContents(), peek->peek->GetContents()};
   }
+  tabs::TabInterface* tab =
+      tabs::TabInterface::MaybeGetFromContents(pages.front());
+  if (!tab) {
+    return;
+  }
+  const base::RepeatingClosure drawn = base::BarrierClosure(
+      pages.size(),
+      base::BindOnce(&UiOverlay::SetPageDrawn, overlay_->GetWeakPtr(),
+                     tab->GetHandle().raw_value()));
+  for (content::WebContents* page : pages) {
+    WhenPageDraws(page, drawn);
+  }
+}
+
+std::optional<PeekState> WindowUI::PeekStateOf(
+    content::WebContents* contents) const {
+  for (const auto& [lower, peek] : peek_pairs_) {
+    tabs::TabInterface* under = lower.Get();
+    tabs::TabInterface* over = peek.Get();
+    if (contents && under && over &&
+        (under->GetContents() == contents || over->GetContents() == contents)) {
+      return PeekState{under, over, contents == contents_};
+    }
+  }
+  return std::nullopt;
+}
+
+bool WindowUI::IsPeek(content::WebContents* contents) const {
+  const std::optional<PeekState> peek = PeekStateOf(contents);
+  return peek && peek->peek->GetContents() == contents;
 }
 
 void WindowUI::PutOutOfSight(content::WebContents* contents) {
@@ -420,14 +479,15 @@ void WindowUI::PlaceAsPartOf(const gfx::Rect& from,
                              content::WebContents* contents) {
   const gfx::Rect bounds = GetPages().BoundsOf(contents);
   const float scale = to.width / std::max(from.width(), 1);
+  const float own_radius = GetPages().RadiusOf(contents) * scale;
   const FiberUiPanel card = {
       .x = to.x + (bounds.x() - from.x()) * scale,
       .y = to.y + (bounds.y() - from.y()) * scale,
       .width = bounds.width() * scale,
       .height = bounds.height() * scale,
       // Those of a split are round where they belong too, and would be square
-      // just before they're there.
-      .radius = std::max(to.radius, GetPages().RadiusOf(contents) * scale),
+      // just before they're there. A peek's isn't at the corners of the rest.
+      .radius = IsPeek(contents) ? own_radius : std::max(to.radius, own_radius),
       .opacity = to.opacity,
   };
   GetPages().Transform(contents, &card);
@@ -454,14 +514,18 @@ void WindowUI::PlaceBack(const FiberUiPanel* active,
     PlaceAsPartOf(gfx::Rect(GetPages().GetSize()), *window, contents);
   };
   for (const PagesView::Page& page : pages) {
-    // A peek's page goes with its own card, which is drawn on this one.
+    // A peek's page goes with its own card, which is drawn on this one, once
+    // the UI has heard of it.
     if (page.place != PagesView::Page::Place::kPeek || !active ||
-        !active->opacity) {
+        !active->opacity || !peek_tab_) {
       place(page.contents, active);
     }
   }
-  if (card_page_) {
-    place(card_page_.get(), shown);
+  for (content::WebContents* page : {card_page_.get(), card_peek_.get()}) {
+    if (page &&
+        !std::ranges::contains(pages, page, &PagesView::Page::contents)) {
+      place(page, shown);
+    }
   }
   if (!active) {
     GetPages().SetBackdrop(SkBitmap());
@@ -477,10 +541,14 @@ void WindowUI::ShowPageOf(int32_t tab_id) {
     return;
   }
   FrameLog::Other other(overlay_->frame_log(), "pages shown");
-  WillOnlyShow(contents);
-  // One from an earlier session, say, which is why the user would wait on it.
-  contents->GetController().LoadIfNecessary();
-  card_page_ = contents->GetWeakPtr();
+  SetCardPage(contents);
+  for (content::WebContents* page : {card_page_.get(), card_peek_.get()}) {
+    if (page) {
+      // One from an earlier session, say, is why the user would wait on it.
+      WillOnlyShow(page);
+      page->GetController().LoadIfNecessary();
+    }
+  }
   PlacePages();
   TellWhenDrawn(contents);
   LookAnew(contents);
@@ -488,7 +556,7 @@ void WindowUI::ShowPageOf(int32_t tab_id) {
 
 void WindowUI::DidChangeTab(content::WebContents* contents) {
   if (overlay_->StepsBack() &&
-      (contents == contents_ || contents == card_page_.get())) {
+      (contents == contents_ || IsCardPage(contents))) {
     LookAnew(contents);
   }
 }
@@ -501,23 +569,39 @@ void WindowUI::LookAnew(content::WebContents* contents) {
                           // One that was left had its picture taken then.
                           if (ui && contents && ui->overlay_->StepsBack() &&
                               (contents.get() == ui->contents_ ||
-                               contents.get() == ui->card_page_.get())) {
+                               ui->IsCardPage(contents.get()))) {
                             ui->TakePicture(contents.get());
                           }
                         },
                         weak_factory_.GetWeakPtr(), contents->GetWeakPtr()));
 }
 
+void WindowUI::SetCardPage(content::WebContents* contents) {
+  const std::optional<PeekState> peek = PeekStateOf(contents);
+  content::WebContents* page = peek ? peek->lower->GetContents() : contents;
+  card_page_ = page ? page->GetWeakPtr() : nullptr;
+  card_peek_ = peek ? peek->peek->GetContents()->GetWeakPtr() : nullptr;
+}
+
 void WindowUI::LeaveCardPage() {
   if (content::WebContents* contents = card_page_.get()) {
     TakePicture(contents);
-  }
-  if (std::exchange(card_page_, nullptr)) {
+    GetPages().Cover(contents, 0);
+    SetCardPage(nullptr);
     PlacePages();
   }
 }
 
 void WindowUI::TakePicture(content::WebContents* contents) {
+  if (const std::optional<PeekState> peek = PeekStateOf(contents)) {
+    TakePictureOfOnly(peek->lower->GetContents());
+    TakePictureOfOnly(peek->peek->GetContents());
+  } else {
+    TakePictureOfOnly(contents);
+  }
+}
+
+void WindowUI::TakePictureOfOnly(content::WebContents* contents) {
   tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(contents);
   if (!tab) {
     return;
@@ -543,7 +627,9 @@ void WindowUI::DidTakePicture(base::WeakPtr<content::WebContents> page,
       })) {
     PlacePages();
   }
-  pictures_->Refresh(tab_id);
+  // Whose card it's on.
+  const std::optional<PeekState> peek = PeekStateOf(page.get());
+  pictures_->Refresh(peek ? peek->lower->GetHandle().raw_value() : tab_id);
   // There's room for another.
   FreshenPictures();
   if (overlay_->StepsBack() && overlay_->BackdropTab() == tab_id) {
@@ -574,21 +660,27 @@ void WindowUI::FreshenPictures() {
   }
   const std::vector<PagesView::Page> shown = GetShownPages();
   std::vector<content::WebContents*> stale;
-  for (int32_t id : in_sight_) {
-    tabs::TabInterface* tab = tabs::TabHandle(id).Get();
+  auto freshen = [&](tabs::TabInterface* tab, const gfx::Size& now) {
     content::WebContents* contents = tab ? tab->GetContents() : nullptr;
     const gfx::Size pictured = GetPicturedSize(contents);
-    if (pictured.IsEmpty() || pictured == size || contents->IsCrashed() ||
-        contents->GetController().NeedsReload() ||
-        contents == card_page_.get() ||
+    if (pictured.IsEmpty() || pictured == now || contents->IsCrashed() ||
+        contents->GetController().NeedsReload() || IsCardPage(contents) ||
         std::ranges::contains(shown, contents, &PagesView::Page::contents) ||
         drawing_pages_.size() == kMostDrawingPages ||
-        !freshened_.insert(id).second) {
-      continue;
+        !freshened_.insert(tab->GetHandle().raw_value()).second) {
+      return;
     }
     WillOnlyShow(contents);
     drawing_pages_.push_back(contents->GetWeakPtr());
     stale.push_back(contents);
+  };
+  for (int32_t id : in_sight_) {
+    tabs::TabInterface* tab = tabs::TabHandle(id).Get();
+    freshen(tab, size);
+    if (const std::optional<PeekState> peek =
+            PeekStateOf(tab ? tab->GetContents() : nullptr)) {
+      freshen(peek->peek, GetPeekBounds(size).size());
+    }
   }
   if (stale.empty()) {
     return;
@@ -601,7 +693,7 @@ void WindowUI::FreshenPictures() {
                       [](base::WeakPtr<WindowUI> ui,
                          base::WeakPtr<content::WebContents> contents) {
                         if (ui && contents) {
-                          ui->TakePicture(contents.get());
+                          ui->TakePictureOfOnly(contents.get());
                         }
                       },
                       weak_factory_.GetWeakPtr(), contents->GetWeakPtr()));
@@ -763,14 +855,19 @@ void WindowUI::PlacePages() {
       pages.push_back({contents, page.place, /*leaves=*/true});
     }
   }
-  if (content::WebContents* card = card_page_.get();
-      card && !std::ranges::contains(pages, card, &PagesView::Page::contents)) {
-    pages.push_back({card, PagesView::Page::Place::kFront});
-  }
+  // Each as large as it would be with its tab active.
+  auto add = [&](content::WebContents* page) {
+    if (page &&
+        !std::ranges::contains(pages, page, &PagesView::Page::contents)) {
+      pages.push_back({page, IsPeek(page) ? PagesView::Page::Place::kPeek
+                                          : PagesView::Page::Place::kFront});
+    }
+  };
+  add(card_page_.get());
+  add(card_peek_.get());
   for (const auto& page : drawing_pages_) {
-    if (contents_ && page &&
-        !std::ranges::contains(pages, page.get(), &PagesView::Page::contents)) {
-      pages.push_back({page.get(), PagesView::Page::Place::kFront});
+    if (contents_) {
+      add(page.get());
     }
   }
   GetPages().SetPages(pages, split_ ? split_->ratio : 0.5,
@@ -780,6 +877,9 @@ void WindowUI::PlacePages() {
   for (const PagesView::Page& page : pages) {
     page.contents->SetColorProviderSource(window_);
   }
+  if (card_page_) {
+    GetPages().Cover(card_page_.get(), card_peek_ ? 1 : 0);
+  }
   overlay_->StackAtTop();
   OnPagesPlaced();
 }
@@ -788,7 +888,7 @@ void WindowUI::OnPagesPlaced() {
   if (overlay_) {
     const bool in_peek = ShowsPeek() && peek_->peek->GetContents() == contents_;
     overlay_->SetPage(GetPages().BoundsOf(contents_),
-                      in_peek ? PagesView::kPeekCornerRadius : 0);
+                      in_peek ? kPeekCornerRadius : 0);
     SendSplit();
     const bool has_peek = peek_tab_ && ShowsPeek();
     if (has_peek &&
@@ -803,7 +903,7 @@ void WindowUI::OnPagesPlaced() {
       auto is_it = [&page](const auto& other) {
         return other.contents.get() == page.get();
       };
-      if (page && page.get() != card_page_.get() &&
+      if (page && !IsCardPage(page.get()) &&
           std::ranges::none_of(shown, is_it) &&
           std::ranges::none_of(left_pages_, is_it)) {
         PutOutOfSight(page.get());

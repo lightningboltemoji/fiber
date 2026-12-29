@@ -5,6 +5,7 @@
 
 #include "base/numerics/safe_conversions.h"
 #include "content/public/browser/web_contents.h"
+#include "fiber/browser/peek/peek_look.h"
 #include "ui/gfx/geometry/insets.h"
 
 namespace fiber {
@@ -14,12 +15,6 @@ namespace {
 constexpr int kSplitGap = 10;
 // The least either of a split's pages narrows to, if there's room.
 constexpr int kMinPageWidth = 280;
-// Around a peek's card: from the least, in a page area whose shorter side is
-// that narrow, to the most.
-constexpr int kMinPeekInset = 20;
-constexpr int kMaxPeekInset = 50;
-constexpr int kRoomForMinPeekInset = 480;
-constexpr int kRoomForMaxPeekInset = 1000;
 
 }  // namespace
 
@@ -99,7 +94,7 @@ gfx::Rect PagesView::BoundsAt(Page::Place place) const {
       bounds.Inset(gfx::Insets::TLBR(0, LeftWidth() + kSplitGap, 0, 0));
       break;
     case Page::Place::kPeek:
-      bounds.Inset(PeekInset());
+      bounds = GetPeekBounds(GetSize());
       break;
   }
   return bounds;
@@ -113,16 +108,6 @@ int PagesView::LeftWidth() const {
   const int least = std::min(kMinPageWidth, SplitRoom() / 2);
   return std::clamp(base::ClampRound(SplitRoom() * split_ratio_), least,
                     SplitRoom() - least);
-}
-
-int PagesView::PeekInset() const {
-  const double room = std::min(GetSize().width(), GetSize().height());
-  const double share =
-      std::clamp((room - kRoomForMinPeekInset) /
-                     (kRoomForMaxPeekInset - kRoomForMinPeekInset),
-                 0.0, 1.0);
-  return base::ClampRound(kMinPeekInset +
-                          share * (kMaxPeekInset - kMinPeekInset));
 }
 
 gfx::Rect PagesView::GetSplitGap() const {

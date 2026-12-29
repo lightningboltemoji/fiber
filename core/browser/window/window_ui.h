@@ -6,6 +6,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/containers/span.h"
@@ -14,6 +15,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/timer/timer.h"
 #include "chrome/browser/devtools/devtools_contents_resizing_strategy.h"
+#include "components/tabs/public/tab_interface.h"
 #include "fiber/browser/dialogs/prompt_ui.h"
 #include "fiber/browser/extensions/extension_window_ui.h"
 #include "fiber/browser/overlay/ui_overlay.h"
@@ -276,8 +278,9 @@ class WindowUI : public ui::BaseWindow,
   // Those that the window shows for the active tab.
   std::vector<PagesView::Page> GetShownPages() const;
   // Takes a picture of the page, for its card, and keeps it in the window until
-  // then.
+  // then. For a peek's or its lower tab's, that's both, as their card has both.
   void TakePicture(content::WebContents* contents);
+  void TakePictureOfOnly(content::WebContents* contents);
   void DidTakePicture(base::WeakPtr<content::WebContents> page, int32_t tab);
   // Takes new ones of the pages whose cards are in sight, if the window was
   // another size as theirs were taken, and so has them laid out differently.
@@ -287,7 +290,16 @@ class WindowUI : public ui::BaseWindow,
   void PlaceAsPartOf(const gfx::Rect& from,
                      const FiberUiPanel& to,
                      content::WebContents* contents);
-  // No longer shows the page of a tab that isn't active.
+  // The peek and its lower tab that the page is one of, if it is.
+  std::optional<PeekState> PeekStateOf(content::WebContents* contents) const;
+  bool IsPeek(content::WebContents* contents) const;
+  // Has a card show the page of a tab that isn't active, with its peek's.
+  void SetCardPage(content::WebContents* contents);
+  bool IsCardPage(content::WebContents* contents) const {
+    return contents &&
+           (contents == card_page_.get() || contents == card_peek_.get());
+  }
+  // No longer shows it.
   void LeaveCardPage();
   // Has the picture of the page on the card, and what's behind that, be as it
   // looks once it's done changing.
@@ -315,6 +327,8 @@ class WindowUI : public ui::BaseWindow,
   // The split's pages and the peek's and its lower tab's, while they show.
   std::optional<SplitState> split_;
   std::optional<PeekState> peek_;
+  // Each of the window's peeks, after its lower tab.
+  std::vector<std::pair<tabs::TabHandle, tabs::TabHandle>> peek_pairs_;
   // The tabs of all of the window's peeks, and of the one on show, or 0.
   std::vector<int32_t> peek_tabs_;
   int32_t peek_tab_ = 0;
@@ -341,8 +355,9 @@ class WindowUI : public ui::BaseWindow,
   scoped_refptr<CardPicture> closed_picture_;
   std::unique_ptr<CardPictures> pictures_;
   // The page of another tab, shown on its card while the window is back from
-  // the active one's.
+  // the active one's, and that of the peek over it.
   base::WeakPtr<content::WebContents> card_page_;
+  base::WeakPtr<content::WebContents> card_peek_;
   // Those that TakePicture() has yet to be done with.
   std::vector<base::WeakPtr<content::WebContents>> drawing_pages_;
   base::OneShotTimer looks_anew_;

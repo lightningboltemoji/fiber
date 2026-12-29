@@ -200,6 +200,10 @@ since a page moved out of the window hides and shows again:
   before the new active page, so the UI has both pages in its panes first.
 - Expanding grows the active pane to fill the page area, the lower page staying
   under it until it's covered.
+- On its card from another tab, the pair is both pages too, or the peek would only
+  show up on landing. Their two pictures are laid over each other as they're made
+  ready (`column/page_pictures.cc`), and resting there puts both pages on the card
+  (`WindowUI::SetCardPage()`). `peek/peek_look.h` has what the two have to agree on.
 - Closing makes the lower tab active. Its page is already in the other pane, so
   the panes trade roles as they do in a split. The card goes as a snapshot of
   the page (`willClosePeekWithID:snapshot:`), which the browser takes before

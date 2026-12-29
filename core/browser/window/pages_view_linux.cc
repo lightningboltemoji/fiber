@@ -6,6 +6,7 @@
 
 #include "base/time/time.h"
 #include "content/public/browser/web_contents.h"
+#include "fiber/browser/peek/peek_look.h"
 #include "fiber/browser/window/page_cards_linux.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/aura/window.h"

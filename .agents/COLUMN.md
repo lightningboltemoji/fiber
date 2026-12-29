@@ -83,6 +83,8 @@ tall one had none at 944 wide, where it would be 524x761.
   pointer or scrolling over the cards, rolls the column up. Return, a click or ⌘S
   again lands on it, as it's what the user is looking at, and only Escape on the
   page the window left.
+- **With a peek over it, it's both pages,** whether as they are or as pictures, as that's
+  what landing on it shows.
 - **It's the page itself,** not a picture: the active tab's, and that of a row
   the user rests on for a moment, which isn't made active for that. The others
   are pictures. A tab that hasn't been looked at has its icon on a plain card.

@@ -29,8 +29,10 @@ void TakePagePicture(content::WebContents* contents,
 // A small one is soon ready and takes little, for a card that's passing.
 enum class PictureSize { kSmall, kWhole };
 
-// Runs `done` later with the tab's, or with null if it has none.
+// Runs `done` later with the tab's, or with null if it has none. With a `peek`
+// over it, which may be null, it's of the two as the window has them.
 void GetPagePicture(content::WebContents* contents,
+                    content::WebContents* peek,
                     PictureSize size,
                     base::OnceCallback<void(scoped_refptr<CardPicture>)> done);
 
@@ -38,7 +40,8 @@ void GetPagePicture(content::WebContents* contents,
 gfx::Size GetPicturedSize(content::WebContents* contents);
 
 // The tab's, tiny and blurred, which is ready at once. Null without one.
-scoped_refptr<CardPicture> GetSoftPicture(content::WebContents* contents);
+scoped_refptr<CardPicture> GetSoftPicture(content::WebContents* contents,
+                                          content::WebContents* peek);
 
 // Likewise, and dark, to go behind the cards. Empty without one.
 SkBitmap GetPageBackdrop(content::WebContents* contents);

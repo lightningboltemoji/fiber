@@ -66,8 +66,8 @@ void Free(std::vector<scoped_refptr<CardPicture>> pictures) {
 
 }  // namespace
 
-CardPictures::CardPictures(base::RepeatingClosure changed)
-    : changed_(std::move(changed)) {}
+CardPictures::CardPictures(PeekOf peek_of, base::RepeatingClosure changed)
+    : peek_of_(std::move(peek_of)), changed_(std::move(changed)) {}
 
 CardPictures::~CardPictures() = default;
 
@@ -138,7 +138,8 @@ scoped_refptr<CardPicture> CardPictures::Get(int32_t tab,
   const auto [soft, is_new] = soft_.try_emplace(tab);
   if (is_new) {
     tabs::TabInterface* it = tabs::TabHandle(tab).Get();
-    soft->second = GetSoftPicture(it ? it->GetContents() : nullptr);
+    soft->second =
+        GetSoftPicture(it ? it->GetContents() : nullptr, peek_of_.Run(tab));
   }
   return soft->second;
 }
@@ -182,7 +183,7 @@ bool CardPictures::IsNear(int32_t tab, PictureSize size) const {
 
 void CardPictures::Find(int32_t tab, PictureSize size) {
   tabs::TabInterface* it = tabs::TabHandle(tab).Get();
-  GetPagePicture(it ? it->GetContents() : nullptr, size,
+  GetPagePicture(it ? it->GetContents() : nullptr, peek_of_.Run(tab), size,
                  base::BindOnce(&CardPictures::DidFind,
                                 weak_factory_.GetWeakPtr(), tab, size));
 }

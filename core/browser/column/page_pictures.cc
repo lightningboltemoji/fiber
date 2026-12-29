@@ -12,6 +12,7 @@
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
+#include "build/build_config.h"
 #include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
@@ -19,16 +20,19 @@
 #include "content/public/browser/web_contents_user_data.h"
 #include "fiber/browser/column/card_picture.h"
 #include "fiber/browser/new_tab/new_tab_page.h"
+#include "fiber/browser/peek/peek_look.h"
 #include "third_party/skia/include/core/SkCanvas.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkColorFilter.h"
 #include "third_party/skia/include/core/SkImage.h"
 #include "third_party/skia/include/core/SkPaint.h"
+#include "third_party/skia/include/core/SkRRect.h"
 #include "third_party/skia/include/core/SkSamplingOptions.h"
 #include "third_party/skia/include/effects/SkImageFilters.h"
 #include "ui/gfx/codec/jpeg_codec.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/geometry/size_conversions.h"
+#include "ui/gfx/geometry/skia_conversions.h"
 
 namespace fiber {
 
@@ -50,6 +54,11 @@ constexpr float kSoftBlur = 2.5;
 constexpr float kBackdropLight = 0.38;
 // A little darker than a card with no picture.
 constexpr SkColor kPlainBackdrop = SkColorSetRGB(0x1a, 0x1a, 0x1d);
+
+// As sharp as a page gets under a peek, and soon blurred.
+constexpr int kCoveredWidth = 320;
+// A peek's page that has never drawn.
+constexpr SkColor kPlainPeek = SkColorSetRGB(0x2a, 0x2a, 0x2e);
 
 // Shared with whoever decompresses it, as a copy would take a while.
 using Jpeg = scoped_refptr<base::RefCountedBytes>;
@@ -97,27 +106,45 @@ class PagePicture : public content::WebContentsUserData<PagePicture>,
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(PagePicture);
 
-// Tiny, and with only that much of its light.
-SkBitmap Blur(const SkBitmap& picture, float blur, float light) {
-  const int height = std::max(
-      1, picture.height() * kBlurredWidth / std::max(1, picture.width()));
+const SkSamplingOptions kSmooth(SkFilterMode::kLinear, SkMipmapMode::kLinear);
+
+// `light` is how much of its own it has, and `less` how much is then taken off.
+sk_sp<SkColorFilter> Darken(float light, float less = 0) {
+  const float matrix[20] = {light, 0,     0,     0, -less,  //
+                            0,     light, 0,     0, -less,  //
+                            0,     0,     light, 0, -less,  //
+                            0,     0,     0,     1, 0};
+  return SkColorFilters::Matrix(matrix);
+}
+
+// As PagesView::Cover() has the platform do it.
+sk_sp<SkColorFilter> DarkenUnderPeek() {
+#if BUILDFLAG(IS_MAC)
+  return Darken(1 - kCoverDimming);
+#else
+  return Darken(1, kCoverDimming);
+#endif
+}
+
+// That wide, and then blurred.
+SkBitmap Blur(const SkBitmap& picture,
+              int width,
+              float blur,
+              sk_sp<SkColorFilter> color) {
+  const int height =
+      std::max(1, picture.height() * width / std::max(1, picture.width()));
   SkBitmap blurred;
-  if (!blurred.tryAllocN32Pixels(kBlurredWidth, height, /*isOpaque=*/true)) {
+  if (!blurred.tryAllocN32Pixels(width, height, /*isOpaque=*/true)) {
     return SkBitmap();
   }
   // Clamped at its edges, or they'd fade to black.
   SkPaint paint;
-  paint.setImageFilter(
-      SkImageFilters::Blur(blur, blur, SkTileMode::kClamp, nullptr));
-  const float dark[20] = {light, 0,     0,     0, 0,  //
-                          0,     light, 0,     0, 0,  //
-                          0,     0,     light, 0, 0,  //
-                          0,     0,     0,     1, 0};
-  paint.setColorFilter(SkColorFilters::Matrix(dark));
+  paint.setImageFilter(SkImageFilters::ColorFilter(
+      std::move(color),
+      SkImageFilters::Blur(blur, blur, SkTileMode::kClamp, nullptr)));
   SkCanvas canvas(blurred);
-  canvas.drawImageRect(
-      picture.asImage(), SkRect::MakeWH(kBlurredWidth, height),
-      SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear), &paint);
+  canvas.drawImageRect(picture.asImage(), SkRect::MakeWH(width, height),
+                       kSmooth, &paint);
   blurred.setImmutable();
   return blurred;
 }
@@ -131,10 +158,39 @@ SkBitmap Shrink(const SkBitmap& picture) {
     return picture;
   }
   SkCanvas canvas(small);
-  canvas.drawImageRect(
-      picture.asImage(), SkRect::MakeWH(kSmallWidth, height),
-      SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
+  canvas.drawImageRect(picture.asImage(), SkRect::MakeWH(kSmallWidth, height),
+                       kSmooth);
   return small;
+}
+
+// The two as the window has them. `behind` is the one that `peek` is over, as
+// it looks there, at any size, and `page` is how large that's laid out.
+SkBitmap Lay(const SkBitmap& peek,
+             const SkBitmap& behind,
+             const gfx::Size& page,
+             const gfx::Size& size) {
+  SkBitmap both;
+  if (behind.drawsNothing() || page.IsEmpty() ||
+      !both.tryAllocN32Pixels(size.width(), size.height(), /*isOpaque=*/true)) {
+    return SkBitmap();
+  }
+  SkCanvas canvas(both);
+  canvas.drawImageRect(behind.asImage(),
+                       SkRect::MakeWH(size.width(), size.height()),
+                       SkSamplingOptions(SkCubicResampler::Mitchell()));
+  canvas.scale(static_cast<float>(size.width()) / page.width(),
+               static_cast<float>(size.height()) / page.height());
+  const SkRect card = gfx::RectToSkRect(GetPeekBounds(page));
+  canvas.clipRRect(
+      SkRRect::MakeRectXY(card, kPeekCornerRadius, kPeekCornerRadius),
+      /*doAntiAlias=*/true);
+  if (peek.drawsNothing()) {
+    canvas.drawColor(kPlainPeek);
+  } else {
+    canvas.drawImageRect(peek.asImage(), card, kSmooth);
+  }
+  both.setImmutable();
+  return both;
 }
 
 Taken Compress(const SkBitmap& picture, const gfx::Size& page) {
@@ -145,14 +201,35 @@ Taken Compress(const SkBitmap& picture, const gfx::Size& page) {
   };
   return {.whole = encode(picture),
           .small = encode(Shrink(picture)),
-          .soft = Blur(picture, kSoftBlur, /*light=*/1),
-          .backdrop = Blur(picture, kBackdropBlur, kBackdropLight),
+          .soft = Blur(picture, kBlurredWidth, kSoftBlur, Darken(1)),
+          .backdrop = Blur(picture, kBlurredWidth, kBackdropBlur,
+                           Darken(kBackdropLight)),
           .page = page};
 }
 
 scoped_refptr<CardPicture> Decompress(Jpeg jpeg, const gfx::Size& page) {
   return CardPicture::MakeOfPage(gfx::JPEGCodec::Decode(jpeg->as_vector()),
                                  page, /*is_soft=*/false);
+}
+
+// `peek_page` is how large the peek's is laid out.
+scoped_refptr<CardPicture> DecompressBoth(Jpeg jpeg,
+                                          const gfx::Size& page,
+                                          Jpeg peek,
+                                          const gfx::Size& peek_page) {
+  const SkBitmap behind = gfx::JPEGCodec::Decode(jpeg->as_vector());
+  if (behind.drawsNothing() || page.IsEmpty()) {
+    return nullptr;
+  }
+  const int width = std::min(kCoveredWidth, behind.width());
+  const SkBitmap both = Lay(
+      peek ? gfx::JPEGCodec::Decode(peek->as_vector()) : SkBitmap(),
+      Blur(behind, width, kCoverBlur * width / page.width(), DarkenUnderPeek()),
+      page, gfx::Size(behind.width(), behind.height()));
+  // Either may have been taken in a window of another size.
+  const bool is_current = !peek || peek_page == GetPeekBounds(page).size();
+  return CardPicture::MakeOfPage(both, is_current ? page : gfx::Size(),
+                                 /*is_soft=*/false);
 }
 
 void PagePicture::Take(float scale, base::OnceClosure done) {
@@ -218,6 +295,12 @@ void PagePicture::Finish() {
   }
 }
 
+const Taken* TakenOf(content::WebContents* contents) {
+  const PagePicture* page =
+      contents ? PagePicture::FromWebContents(contents) : nullptr;
+  return page ? &page->taken() : nullptr;
+}
+
 }  // namespace
 
 void TakePagePicture(content::WebContents* contents,
@@ -233,39 +316,51 @@ void TakePagePicture(content::WebContents* contents,
 }
 
 void GetPagePicture(content::WebContents* contents,
+                    content::WebContents* peek,
                     PictureSize size,
                     base::OnceCallback<void(scoped_refptr<CardPicture>)> done) {
-  const PagePicture* page =
-      contents ? PagePicture::FromWebContents(contents) : nullptr;
-  if (!page || !page->taken().whole || !page->taken().whole->size()) {
+  const Taken* page = TakenOf(contents);
+  if (!page || !page->whole || !page->whole->size()) {
     std::move(done).Run(nullptr);
     return;
   }
-  const Jpeg& jpeg =
-      size == PictureSize::kSmall ? page->taken().small : page->taken().whole;
+  auto jpeg = [size](const Taken& taken) {
+    return size == PictureSize::kSmall ? taken.small : taken.whole;
+  };
+  const Taken* over = TakenOf(peek);
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::TaskPriority::USER_BLOCKING},
-      base::BindOnce(&Decompress, jpeg, page->taken().page), std::move(done));
+      peek ? base::BindOnce(&DecompressBoth, jpeg(*page), page->page,
+                            over ? jpeg(*over) : nullptr,
+                            over ? over->page : gfx::Size())
+           : base::BindOnce(&Decompress, jpeg(*page), page->page),
+      std::move(done));
 }
 
 gfx::Size GetPicturedSize(content::WebContents* contents) {
-  const PagePicture* page =
-      contents ? PagePicture::FromWebContents(contents) : nullptr;
-  return page ? page->taken().page : gfx::Size();
+  const Taken* page = TakenOf(contents);
+  return page ? page->page : gfx::Size();
 }
 
-scoped_refptr<CardPicture> GetSoftPicture(content::WebContents* contents) {
-  const PagePicture* page =
-      contents ? PagePicture::FromWebContents(contents) : nullptr;
-  return page ? CardPicture::MakeOfPage(page->taken().soft, page->taken().page,
-                                        /*is_soft=*/true)
-              : nullptr;
+scoped_refptr<CardPicture> GetSoftPicture(content::WebContents* contents,
+                                          content::WebContents* peek) {
+  const Taken* page = TakenOf(contents);
+  if (!page) {
+    return nullptr;
+  }
+  SkBitmap soft = page->soft;
+  if (peek && !soft.drawsNothing()) {
+    const Taken* over = TakenOf(peek);
+    soft = Lay(over ? over->soft : SkBitmap(),
+               Blur(soft, soft.width(), /*blur=*/0, DarkenUnderPeek()),
+               page->page, gfx::Size(soft.width(), soft.height()));
+  }
+  return CardPicture::MakeOfPage(soft, page->page, /*is_soft=*/true);
 }
 
 SkBitmap GetPageBackdrop(content::WebContents* contents) {
-  const PagePicture* page =
-      contents ? PagePicture::FromWebContents(contents) : nullptr;
-  return page ? page->taken().backdrop : SkBitmap();
+  const Taken* page = TakenOf(contents);
+  return page ? page->backdrop : SkBitmap();
 }
 
 SkBitmap GetPlainBackdrop() {

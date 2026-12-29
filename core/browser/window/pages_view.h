@@ -62,8 +62,6 @@ class PagesView {
     scoped_refptr<CardPicture> look;
   };
 
-  static constexpr int kPeekCornerRadius = 12;
-
   // `delegate` outlives this.
   explicit PagesView(Delegate* delegate);
   PagesView(const PagesView&) = delete;
@@ -99,10 +97,6 @@ class PagesView {
   virtual void Cover(content::WebContents* contents, float cover) = 0;
 
  protected:
-  // Of what covers the page behind a peek.
-  static constexpr float kCoverBlur = 20;
-  static constexpr float kCoverDimming = 0.2;
-
   // Has the views of just pages(), each as its place has it, those in front
   // after the others and DevTools behind them. A page may load as it's shown,
   // which can change which they are and call this again: that one has shown
@@ -129,7 +123,6 @@ class PagesView {
   gfx::Rect BoundsAt(Page::Place place) const;
   int SplitRoom() const;
   int LeftWidth() const;
-  int PeekInset() const;
 
   const raw_ptr<Delegate> delegate_;
   std::vector<Page> pages_;
