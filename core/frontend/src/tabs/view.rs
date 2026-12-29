@@ -172,6 +172,7 @@ fn sidebar(tabs: &Tabs, back: &Back) -> El {
         .children(pins)
         .children(bead(tabs, &layout))
         .children(shelf_bar::view(tabs, &layout))
+        .child(split::view(tabs, &layout))
         .children(download_list::view(tabs, &layout))
         .children(extensions::view(tabs, &layout))
 }
@@ -306,7 +307,6 @@ fn panel(tabs: &Tabs, layout: &Layout) -> El {
         .frame_motion(LAYOUT)
         .child(list)
         .children(more)
-        .children(split::view(tabs, layout))
 }
 
 /// Each shelf's list is its own, with its own place that it's scrolled to.
@@ -505,7 +505,7 @@ fn peek_badge(tabs: &Tabs, tab: Option<i32>) -> Option<El> {
 /// the rest folds into that.
 pub fn carried_look(tabs: &Tabs) -> Option<(Rect, f32)> {
     let carried = tabs.carried.as_ref()?;
-    let Shape { top, lift, fold } = carried.shape(tabs.now);
+    let Shape { top, lift, fold, rise } = carried.shape(tabs.now);
     let (layout, (x, y)) = (tabs.layout(), carried.pointer);
     let around = |w: f32, h: f32, grip: f32| Rect { x: x - grip, y: y - h / 2., w, h };
     let row = Rect {
@@ -516,7 +516,7 @@ pub fn carried_look(tabs: &Tabs) -> Option<(Rect, f32)> {
     };
     let capsule = around(CARRIED_WIDTH, layout::CAPSULE, CARRIED_INSET + ICON / 2.);
     let icon = around(layout::PIN, layout::PIN, layout::PIN / 2.);
-    let icon = Rect { y: icon.y - layout::PIN * fold, ..icon };
+    let icon = Rect { y: icon.y - layout::PIN * rise, ..icon };
     let rect = row.mix(capsule, lift).mix(icon, fold);
     Some((rect, ROW_RADIUS + (rect.h / 2. - ROW_RADIUS) * lift.max(fold).min(1.)))
 }

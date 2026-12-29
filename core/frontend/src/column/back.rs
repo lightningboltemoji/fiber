@@ -408,10 +408,11 @@ impl Back {
     }
 
     /// Up to `most` tabs whose pictures are to be ready, the sharpest for the first: that of the card
-    /// it's at, the one it left, those that may show next, and then the rest from the nearest on.
-    pub fn near(&self, tabs: &Tabs, most: usize) -> Vec<i32> {
+    /// it's at, the one it left, those that may show next, and then the rest from the nearest on. And
+    /// how many of them are of cards that are in sight, or would be with another key.
+    pub fn near(&self, tabs: &Tabs, most: usize) -> (Vec<i32>, usize) {
         if !self.is_shown() {
-            return vec![];
+            return (vec![], 0);
         }
         let shown = self.cards.get(self.at).and_then(|card| card.tab);
         let left = self.left.as_ref().and_then(|(card, _)| card.tab);
@@ -427,17 +428,19 @@ impl Back {
         // Those next to come may be anywhere in the list.
         let next = tabs.held_tabs().take(NEXT);
         let first = shown.into_iter().chain(left).chain(aside).chain(dropped);
-        let first = first.chain(away(1)).chain(either_side).chain(away(2)).chain(next);
+        let first = first.chain(away(1)).chain(either_side).chain(away(2));
         let mut all: Vec<i32> = vec![];
-        for tab in first.chain((3..self.cards.len()).flat_map(away)) {
-            if all.len() == most {
-                break;
-            }
-            if !all.contains(&tab) {
+        let mut add = |tab| {
+            if all.len() < most && !all.contains(&tab) {
                 all.push(tab);
             }
-        }
-        all
+            all.len()
+        };
+        let in_sight = first.map(&mut add).last().filter(|_| self.has_card()).unwrap_or(0);
+        next.chain((3..self.cards.len()).flat_map(away)).for_each(|tab| {
+            add(tab);
+        });
+        (all, in_sight)
     }
 
     /// The tab whose page is behind it all, blurred, if the one it's of is open. None while others

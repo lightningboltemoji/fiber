@@ -4,6 +4,7 @@
 #include "base/functional/callback.h"
 #include "base/memory/scoped_refptr.h"
 #include "third_party/skia/include/core/SkBitmap.h"
+#include "ui/gfx/geometry/size.h"
 
 namespace content {
 class WebContents;
@@ -33,7 +34,13 @@ void GetPagePicture(content::WebContents* contents,
                     PictureSize size,
                     base::OnceCallback<void(scoped_refptr<CardPicture>)> done);
 
-// The tab's, tiny, blurred and dark, to go behind the cards. Empty without one.
+// How large the page was laid out as the tab's was taken. Empty without one.
+gfx::Size GetPicturedSize(content::WebContents* contents);
+
+// The tab's, tiny and blurred, which is ready at once. Null without one.
+scoped_refptr<CardPicture> GetSoftPicture(content::WebContents* contents);
+
+// Likewise, and dark, to go behind the cards. Empty without one.
 SkBitmap GetPageBackdrop(content::WebContents* contents);
 // What's there for a page with no picture.
 SkBitmap GetPlainBackdrop();

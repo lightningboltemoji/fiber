@@ -42,8 +42,10 @@ constexpr base::TimeDelta kCopyingTime = base::Seconds(1);
 
 constexpr int kSmallWidth = 640;
 
-constexpr int kBackdropWidth = 64;
+constexpr int kBlurredWidth = 64;
 constexpr float kBackdropBlur = 5;
+// Enough to not see how the page is laid out.
+constexpr float kSoftBlur = 2.5;
 // Of the page's own light.
 constexpr float kBackdropLight = 0.38;
 // A little darker than a card with no picture.
@@ -55,7 +57,9 @@ using Jpeg = scoped_refptr<base::RefCountedBytes>;
 struct Taken {
   Jpeg whole;
   Jpeg small;
+  SkBitmap soft;
   SkBitmap backdrop;
+  gfx::Size page;
 };
 
 class PagePicture : public content::WebContentsUserData<PagePicture>,
@@ -76,7 +80,8 @@ class PagePicture : public content::WebContentsUserData<PagePicture>,
   void DidFirstVisuallyNonEmptyPaint() override;
 
   void Copy();
-  void DidCopy(const content::CopyFromSurfaceResult& result);
+  void DidCopy(const gfx::Size& page,
+               const content::CopyFromSurfaceResult& result);
   void Set(Taken taken);
   void Finish();
 
@@ -92,44 +97,29 @@ class PagePicture : public content::WebContentsUserData<PagePicture>,
 
 WEB_CONTENTS_USER_DATA_KEY_IMPL(PagePicture);
 
-SkBitmap MakeBackdrop(const SkBitmap& picture) {
+// Tiny, and with only that much of its light.
+SkBitmap Blur(const SkBitmap& picture, float blur, float light) {
   const int height = std::max(
-      1, picture.height() * kBackdropWidth / std::max(1, picture.width()));
-  SkBitmap backdrop;
-  if (!backdrop.tryAllocN32Pixels(kBackdropWidth, height, /*isOpaque=*/true)) {
+      1, picture.height() * kBlurredWidth / std::max(1, picture.width()));
+  SkBitmap blurred;
+  if (!blurred.tryAllocN32Pixels(kBlurredWidth, height, /*isOpaque=*/true)) {
     return SkBitmap();
   }
   // Clamped at its edges, or they'd fade to black.
   SkPaint paint;
-  paint.setImageFilter(SkImageFilters::Blur(kBackdropBlur, kBackdropBlur,
-                                            SkTileMode::kClamp, nullptr));
-  const float dark[20] = {kBackdropLight,
-                          0,
-                          0,
-                          0,
-                          0,
-                          0,
-                          kBackdropLight,
-                          0,
-                          0,
-                          0,
-                          0,
-                          0,
-                          kBackdropLight,
-                          0,
-                          0,
-                          0,
-                          0,
-                          0,
-                          1,
-                          0};
+  paint.setImageFilter(
+      SkImageFilters::Blur(blur, blur, SkTileMode::kClamp, nullptr));
+  const float dark[20] = {light, 0,     0,     0, 0,  //
+                          0,     light, 0,     0, 0,  //
+                          0,     0,     light, 0, 0,  //
+                          0,     0,     0,     1, 0};
   paint.setColorFilter(SkColorFilters::Matrix(dark));
-  SkCanvas canvas(backdrop);
+  SkCanvas canvas(blurred);
   canvas.drawImageRect(
-      picture.asImage(), SkRect::MakeWH(kBackdropWidth, height),
+      picture.asImage(), SkRect::MakeWH(kBlurredWidth, height),
       SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear), &paint);
-  backdrop.setImmutable();
-  return backdrop;
+  blurred.setImmutable();
+  return blurred;
 }
 
 SkBitmap Shrink(const SkBitmap& picture) {
@@ -147,7 +137,7 @@ SkBitmap Shrink(const SkBitmap& picture) {
   return small;
 }
 
-Taken Compress(const SkBitmap& picture) {
+Taken Compress(const SkBitmap& picture, const gfx::Size& page) {
   auto encode = [](const SkBitmap& picture) {
     return base::MakeRefCounted<base::RefCountedBytes>(
         gfx::JPEGCodec::Encode(picture, kQuality)
@@ -155,11 +145,14 @@ Taken Compress(const SkBitmap& picture) {
   };
   return {.whole = encode(picture),
           .small = encode(Shrink(picture)),
-          .backdrop = MakeBackdrop(picture)};
+          .soft = Blur(picture, kSoftBlur, /*light=*/1),
+          .backdrop = Blur(picture, kBackdropBlur, kBackdropLight),
+          .page = page};
 }
 
-scoped_refptr<CardPicture> Decompress(Jpeg jpeg) {
-  return CardPicture::Make(gfx::JPEGCodec::Decode(jpeg->as_vector()));
+scoped_refptr<CardPicture> Decompress(Jpeg jpeg, const gfx::Size& page) {
+  return CardPicture::MakeOfPage(gfx::JPEGCodec::Decode(jpeg->as_vector()),
+                                 page, /*is_soft=*/false);
 }
 
 void PagePicture::Take(float scale, base::OnceClosure done) {
@@ -195,11 +188,12 @@ void PagePicture::Copy() {
   view->CopyFromSurface(
       /*src_rect=*/gfx::Rect(), gfx::ScaleToCeiledSize(size, scale_),
       base::TimeDelta(),
-      base::BindPostTaskToCurrentDefault(
-          base::BindOnce(&PagePicture::DidCopy, weak_factory_.GetWeakPtr())));
+      base::BindPostTaskToCurrentDefault(base::BindOnce(
+          &PagePicture::DidCopy, weak_factory_.GetWeakPtr(), size)));
 }
 
-void PagePicture::DidCopy(const content::CopyFromSurfaceResult& result) {
+void PagePicture::DidCopy(const gfx::Size& page,
+                          const content::CopyFromSurfaceResult& result) {
   if (!result.has_value() || result->bitmap.drawsNothing()) {
     Finish();
     return;
@@ -208,7 +202,7 @@ void PagePicture::DidCopy(const content::CopyFromSurfaceResult& result) {
   picture.setImmutable();
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::TaskPriority::USER_VISIBLE},
-      base::BindOnce(&Compress, picture),
+      base::BindOnce(&Compress, picture, page),
       base::BindOnce(&PagePicture::Set, weak_factory_.GetWeakPtr()));
 }
 
@@ -251,7 +245,21 @@ void GetPagePicture(content::WebContents* contents,
       size == PictureSize::kSmall ? page->taken().small : page->taken().whole;
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::TaskPriority::USER_BLOCKING},
-      base::BindOnce(&Decompress, jpeg), std::move(done));
+      base::BindOnce(&Decompress, jpeg, page->taken().page), std::move(done));
+}
+
+gfx::Size GetPicturedSize(content::WebContents* contents) {
+  const PagePicture* page =
+      contents ? PagePicture::FromWebContents(contents) : nullptr;
+  return page ? page->taken().page : gfx::Size();
+}
+
+scoped_refptr<CardPicture> GetSoftPicture(content::WebContents* contents) {
+  const PagePicture* page =
+      contents ? PagePicture::FromWebContents(contents) : nullptr;
+  return page ? CardPicture::MakeOfPage(page->taken().soft, page->taken().page,
+                                        /*is_soft=*/true)
+              : nullptr;
 }
 
 SkBitmap GetPageBackdrop(content::WebContents* contents) {

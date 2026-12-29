@@ -10,6 +10,8 @@
 namespace {
 
 constexpr CGFloat kShadowBlur = 20;
+// How long a soft picture takes to go, for what's sharp.
+constexpr CFTimeInterval kFocusTime = 0.2;
 
 CGColorRef PlainColor() {
   static const CGColorRef color = CGColorCreateSRGB(0.133, 0.133, 0.149, 1);
@@ -29,9 +31,13 @@ CGColorRef PlainColor() {
 @implementation FiberPageCard {
   CALayer* _picture;
   CALayer* _face;
+  // One that was soft, on its way out.
+  CALayer* _soft;
   CALayer* _dark;
   CALayer* _edge;
   scoped_refptr<fiber::CardPicture> _look;
+  // How much of that shows.
+  float _shown;
 }
 
 @synthesize layer = _layer;
@@ -43,12 +49,15 @@ CGColorRef PlainColor() {
     _picture.masksToBounds = YES;
     _picture.backgroundColor = PlainColor();
     _face = [CALayer layer];
+    _soft = [CALayer layer];
+    _soft.masksToBounds = YES;
+    _soft.opacity = 0;
     _dark = [CALayer layer];
     _dark.backgroundColor = NSColor.blackColor.CGColor;
     _edge = [CALayer layer];
     _edge.borderColor = NSColor.whiteColor.CGColor;
     _edge.borderWidth = 1;
-    for (CALayer* layer in @[ _picture, _face, _dark, _edge ]) {
+    for (CALayer* layer in @[ _picture, _face, _soft, _dark, _edge ]) {
       [_layer addSublayer:layer];
     }
   }
@@ -60,7 +69,7 @@ CGColorRef PlainColor() {
   const CGRect bounds = CGRectMake(0, 0, place.width, place.height);
   _layer.frame = CGRectMake(place.x, place.y, place.width, place.height);
   _layer.opacity = place.opacity;
-  for (CALayer* layer in @[ _picture, _dark, _edge ]) {
+  for (CALayer* layer in @[ _picture, _soft, _dark, _edge ]) {
     layer.frame = bounds;
     layer.cornerRadius = place.radius;
   }
@@ -80,6 +89,18 @@ CGColorRef PlainColor() {
         std::min<CGFloat>(place.radius, bounds.size.height / 2), nullptr));
     _layer.shadowPath = path.get();
   }
+  const bool wasSoft = _look && _look->is_soft() && _shown > 0;
+  const bool isSoft = card.look && card.look->is_soft() && card.picture > 0;
+  if (wasSoft && !isSoft) {
+    // Over the picture or the page that it was for, as it comes into focus.
+    _soft.contents = (__bridge id)_look->surface();
+    CABasicAnimation* fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    fade.fromValue = @(_shown);
+    fade.toValue = @0;
+    fade.duration = kFocusTime;
+    [_soft addAnimation:fade forKey:@"opacity"];
+  }
+  _shown = card.picture;
   if (_look != card.look) {
     _look = card.look;
     const bool fills = _look && _look->size().IsEmpty();

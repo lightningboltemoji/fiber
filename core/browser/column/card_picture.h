@@ -4,6 +4,7 @@
 #include "base/memory/ref_counted.h"
 #include "build/build_config.h"
 #include "third_party/skia/include/core/SkBitmap.h"
+#include "ui/gfx/geometry/size.h"
 #include "ui/gfx/geometry/size_f.h"
 
 #if BUILDFLAG(IS_MAC)
@@ -23,14 +24,22 @@ class CardPicture : public base::RefCountedThreadSafe<CardPicture> {
   // own, in the middle of a plain one.
   static scoped_refptr<CardPicture> Make(const SkBitmap& bitmap,
                                          const gfx::SizeF& size = {});
+  // Of a page that was laid out as large as `page`. A soft one is too blurred
+  // to tell by, and so is right for the page at any size.
+  static scoped_refptr<CardPicture> MakeOfPage(const SkBitmap& bitmap,
+                                               const gfx::Size& page,
+                                               bool is_soft);
   CardPicture(const CardPicture&) = delete;
   CardPicture& operator=(const CardPicture&) = delete;
 
   // Empty for one that fills its card.
   const gfx::SizeF& size() const { return size_; }
+  const gfx::Size& page() const { return page_; }
+  bool is_soft() const { return is_soft_; }
   // What it takes, as it's ready to be drawn.
   size_t bytes() const { return bytes_; }
-  // How much of it, across and down, fills a card that big without stretching.
+  // How much of it, across and down, fills a card that big without stretching,
+  // unless it's soft.
   float ShownWidth(const gfx::SizeF& card) const;
   float ShownHeight(const gfx::SizeF& card) const;
 
@@ -47,6 +56,8 @@ class CardPicture : public base::RefCountedThreadSafe<CardPicture> {
   ~CardPicture();
 
   gfx::SizeF size_;
+  gfx::Size page_;
+  bool is_soft_ = false;
   // Its width by its height.
   float shape_ = 1;
   size_t bytes_ = 0;

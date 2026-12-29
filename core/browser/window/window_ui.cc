@@ -52,6 +52,9 @@ namespace {
 constexpr size_t kMostDrawingPages = 6;
 // After a page on a card last changed, as it loads.
 constexpr base::TimeDelta kLookDelay = base::Milliseconds(300);
+// After others were last in sight, as with an arrow held down, or the window
+// was last another size.
+constexpr base::TimeDelta kFreshenDelay = base::Milliseconds(60);
 
 // The palette's, but for the one that isn't Chrome's.
 constexpr auto kPaletteCommands = base::MakeFixedFlatMap<int, int>({
@@ -528,13 +531,68 @@ void WindowUI::DidTakePicture(base::WeakPtr<content::WebContents> page,
     PlacePages();
   }
   pictures_->Refresh(tab_id);
+  // There's room for another.
+  FreshenPictures();
   if (overlay_->StepsBack() && overlay_->BackdropTab() == tab_id) {
     SetBackdropOf(tab_id);
   }
 }
 
-void WindowUI::SetNearTabs(base::span<const int32_t> tabs) {
+void WindowUI::SetNearTabs(base::span<const int32_t> tabs,
+                           base::span<const int32_t> in_sight) {
   pictures_->SetNear(tabs);
+  if (std::ranges::equal(in_sight, in_sight_) &&
+      freshened_at_ == GetPages().GetSize()) {
+    return;
+  }
+  in_sight_.assign(in_sight.begin(), in_sight.end());
+  if (in_sight_.empty()) {
+    freshens_.Stop();
+    freshened_.clear();
+  } else {
+    freshens_.Start(FROM_HERE, kFreshenDelay, this, &WindowUI::FreshenPictures);
+  }
+}
+
+void WindowUI::FreshenPictures() {
+  const gfx::Size size = GetPages().GetSize();
+  if (std::exchange(freshened_at_, size) != size) {
+    freshened_.clear();
+  }
+  const std::vector<PagesView::Page> shown = GetShownPages();
+  std::vector<content::WebContents*> stale;
+  for (int32_t id : in_sight_) {
+    tabs::TabInterface* tab = tabs::TabHandle(id).Get();
+    content::WebContents* contents = tab ? tab->GetContents() : nullptr;
+    const gfx::Size pictured = GetPicturedSize(contents);
+    if (pictured.IsEmpty() || pictured == size || contents->IsCrashed() ||
+        contents->GetController().NeedsReload() ||
+        contents == card_page_.get() ||
+        std::ranges::contains(shown, contents, &PagesView::Page::contents) ||
+        drawing_pages_.size() == kMostDrawingPages ||
+        !freshened_.insert(id).second) {
+      continue;
+    }
+    WillOnlyShow(contents);
+    drawing_pages_.push_back(contents->GetWeakPtr());
+    stale.push_back(contents);
+  }
+  if (stale.empty()) {
+    return;
+  }
+  FrameLog::Other other(overlay_->frame_log(), "pages freshened");
+  PlacePages();
+  for (content::WebContents* contents : stale) {
+    WhenPageDraws(contents,
+                  base::BindOnce(
+                      [](base::WeakPtr<WindowUI> ui,
+                         base::WeakPtr<content::WebContents> contents) {
+                        if (ui && contents) {
+                          ui->TakePicture(contents.get());
+                        }
+                      },
+                      weak_factory_.GetWeakPtr(), contents->GetWeakPtr()));
+  }
 }
 
 void WindowUI::ShowCards(base::span<const FiberUiCard> cards) {
@@ -543,7 +601,8 @@ void WindowUI::ShowCards(base::span<const FiberUiCard> cards) {
     scoped_refptr<CardPicture> look;
     if (card.picture > 0) {
       const std::string_view key(card.key);
-      look = key == "closed" ? closed_picture_ : pictures_->Get(card.tab);
+      look = key == "closed" ? closed_picture_
+                             : pictures_->Get(card.tab, GetPages().GetSize());
       if (!look && key != "closed") {
         FrameLog::Other other(overlay_->frame_log(), "faces");
         const auto [title, icon] = overlay_->GetFace(card);
@@ -1095,6 +1154,8 @@ void WindowUI::DidShowTabs() {
   if (contents_) {
     TakePicture(contents_);
   }
+  overlay_->TellNearTabs();
+  FreshenPictures();
   if (downloads_) {
     downloads_->OnShown();
   }

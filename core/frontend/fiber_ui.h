@@ -523,8 +523,12 @@ int32_t fiber_ui_backdrop(FiberUi*);
 // How wide a page's card is, of the window's width.
 float fiber_ui_card_share(FiberUi*);
 // Writes up to `capacity` of the tabs whose pictures are to be ready, the likeliest
-// to show first, and returns how many.
-size_t fiber_ui_near_tabs(FiberUi*, int32_t* tabs, size_t capacity);
+// to show first, and returns how many. The first `in_sight` are of cards that show
+// now, or would with another key.
+size_t fiber_ui_near_tabs(FiberUi*,
+                          int32_t* tabs,
+                          size_t capacity,
+                          size_t* in_sight);
 // The tab that was active still shows, as the one that FIBER_UI_SHOW_PAGE asked
 // for does.
 void fiber_ui_keep_page(FiberUi*, int32_t tab);

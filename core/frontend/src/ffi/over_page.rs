@@ -630,9 +630,11 @@ pub unsafe extern "C" fn fiber_ui_near_tabs(
     ui: &mut FiberUi,
     tabs: *mut i32,
     capacity: usize,
+    in_sight: &mut usize,
 ) -> usize {
     let state = ui.host.known();
-    let near = state.back.near(&state.tabs, capacity);
+    let (near, seen) = state.back.near(&state.tabs, capacity);
+    *in_sight = seen;
     unsafe { std::ptr::copy_nonoverlapping(near.as_ptr(), tabs, near.len()) };
     near.len()
 }

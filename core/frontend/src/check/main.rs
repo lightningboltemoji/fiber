@@ -273,7 +273,7 @@ fn check_lost_gpu(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
 }
 
 type Part = fn(&mut Host, &Offscreen, &mut Checks);
-const PARTS: [(&str, Part); 29] = [
+const PARTS: [(&str, Part); 30] = [
     ("omnibar", omnibar::check_omnibar),
     ("tabs", tabs::check_tabs),
     ("long-list", tabs::check_long_list),
@@ -287,6 +287,7 @@ const PARTS: [(&str, Part); 29] = [
     ("naming", tabs::check_naming),
     ("split", tabs::check_split),
     ("no-card", tabs::check_no_card),
+    ("sizes", tabs::check_sizes),
     ("page", over_page::check_page),
     ("downloads", tabs::check_downloads),
     ("prompts", over_page::check_prompts),

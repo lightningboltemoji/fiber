@@ -89,8 +89,10 @@ class UiOverlay {
                            const FiberUiPanel* shown) = 0;
     // Draws these, or none, with the pages. See fiber_ui_cards().
     virtual void ShowCards(base::span<const FiberUiCard> cards) = 0;
-    // The tabs whose pictures the next ones may be of, or none.
-    virtual void SetNearTabs(base::span<const int32_t> tabs) = 0;
+    // The tabs whose pictures the next ones may be of, or none, and of those
+    // the ones whose cards are in sight, or would be with another key.
+    virtual void SetNearTabs(base::span<const int32_t> tabs,
+                             base::span<const int32_t> in_sight) = 0;
     // Shows the page of a tab that isn't active, or no longer any other.
     virtual void ShowPageOf(int32_t tab) = 0;
     // Has what's behind the cards be of the tab's page.
@@ -164,6 +166,7 @@ class UiOverlay {
   float GetCardScale();
   // Has the delegate put the pages where the cards are.
   void PlaceCards();
+  void TellNearTabs();
   // Has the next frame do so, as their pictures have changed.
   void RedrawCards();
   // The title and icon of what a card is of.

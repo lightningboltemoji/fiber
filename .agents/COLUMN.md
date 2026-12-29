@@ -55,8 +55,10 @@ getting lost was being somewhere new.
 ## Stepping back (⌘S)
 
 The page becomes a card, with those before and after it in the list above and
-below, and the list at its left. In a window under 960x600 there's no room for
-one, so the page goes and the list is over what's behind it ([below](#with-no-room-for-a-card)).
+below, and the list at its left. Where a card would be under 300x220, as in a window
+less than 720 wide, there's none: the page goes and the list is over what's behind it
+([below](#with-no-room-for-a-card)). It goes by the card's size, as by the window's a
+tall one had none at 944 wide, where it would be 524x761.
 
 - **The card is of the selected row,** so going down the list, by the keys, the
   pointer or scrolling over the cards, rolls the column up. Return, a click or ⌘S
@@ -103,11 +105,20 @@ one, so the page goes and the list is over what's behind it ([below](#with-no-ro
   shelf's page that isn't open, the one it opens at; pressing it goes there and
   edits it. An extension is for the card too: using one with another tab's card up
   goes to that tab first, with the tabs still open.
-- **A split is made in the list,** on the spot at its foot. A row held there has the
-  card go to the page it would be beside, and dropped, the card is the two of them.
-  Dropping it on the card itself wasn't something anyone would find, and showing half
-  of the page under the other's picture meanwhile looked like a mistake. An icon by the
-  address for the right tab looked like a pin.
+- **A split is made beside the list,** on the spot at the end of the shelves' row. A
+  row held there has the card go to the page it would be beside, and dropped, the card
+  is the two of them. Dropping it on the card itself wasn't something anyone would find,
+  and showing half of the page under the other's picture meanwhile looked like a
+  mistake. An icon by the address for the right tab, only once there was one, looked
+  like a pin, and a row at the list's foot that said what it's for was too much to see
+  each time, and in the way of a tab dragged to the end.
+- **No card is of a page as it was in a window of another size.** It would be laid out
+  differently, so all of it would shift as the page itself took over. So pictures say
+  how large the page was, and those of the cards in sight, and one further, are taken
+  anew if that isn't how large it is now (`WindowUI::FreshenPictures()`), out of sight,
+  from before the window starts to step back. Until that's done, which only shows for
+  someone quick, the card is a blur of the page, which is right at any size, and comes
+  into focus. That's also what one is until its picture is ready.
 - **What's behind a page with no picture is plain,** as a new tab, one that hasn't
   loaded and a pin that isn't open are, rather than the color of the one before.
 - **The keys win over a pointer that isn't moving,** as pages that move under it
@@ -179,7 +190,7 @@ go lands. It's the same view as ⌘S, passing through.
 | | Where | Does |
 |---|---|---|
 | `browser/` | `column/came_from.cc` | Where each tab was jumped to from, and what closing it goes to. `FiberBrowserWindow::UpdateUserTab()` tells it, and says how the pages move, once the tab strip has settled. |
-| | `column/page_pictures.cc` | A picture of each tab's page as it was last seen, as big as its card, as a JPEG: some hundreds of KB, where a bitmap is tens of MB. |
+| | `column/page_pictures.cc` | A picture of each tab's page as it was last seen, as big as its card, as a JPEG: some hundreds of KB, where a bitmap is tens of MB. And two tiny ones, blurred, for the card and for what's behind them all. |
 | | `column/page_drawn.cc` | When a page that was just put in the window has drawn. |
 | | `window/window_ui.cc` | Keeps the pages that are being left until they've gone, and puts them all where the UI has them. |
 | | `column/card_pictures.cc` | The pictures of the cards that show or are near, ready to draw (`card_picture.h`). |

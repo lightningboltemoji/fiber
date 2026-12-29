@@ -34,8 +34,9 @@ class CardPictures {
   // Gets the pictures of these tabs ready, and lets go of the others'. The
   // first of them are the ones to have whole.
   void SetNear(base::span<const int32_t> tabs);
-  // Null for a tab without one, or that isn't ready.
-  scoped_refptr<CardPicture> Get(int32_t tab) const;
+  // Of a page that's now laid out as large as `page`. It's a soft one until
+  // there's one of it like that, and null for a tab without any.
+  scoped_refptr<CardPicture> Get(int32_t tab, const gfx::Size& page);
   // The tab's page has been taken a picture of.
   void Refresh(int32_t tab);
   // For a page that there's no picture of: its icon and title, or if it has
@@ -69,6 +70,7 @@ class CardPictures {
   std::vector<int32_t> near_;
   Pictures whole_;
   Pictures small_;
+  Pictures soft_;
   // The last few, latest first.
   std::vector<Face> faces_;
   // Those that are being made ready.

@@ -217,6 +217,8 @@ void PagesViewLinux::Cover(content::WebContents* contents, float cover) {
 }
 
 void PagesViewLinux::Layout(PassKey) {
+  backdrop_->SetBoundsRect(GetLocalBounds());
+  last_backdrop_->SetBoundsRect(GetLocalBounds());
   LayOut();
 }
 

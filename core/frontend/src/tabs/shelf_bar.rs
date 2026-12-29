@@ -1,5 +1,5 @@
-//! Draws the shelf bar: a capsule with a segment for the window's own tabs and one for each
-//! shelf, which scrolls across when they don't all fit, and a button after it.
+//! Draws the shelf bar: a capsule with a segment for the window's own tabs and one for each shelf,
+//! which scroll across when they don't all fit, and a button at its end.
 
 use rune::{
     Align, Color, El, KeyEvent, Spring, Transition, Tx, el, row, text, text_input,
@@ -14,6 +14,7 @@ use super::{
 use crate::{
     accessibility::{Selected, option},
     icons::{BACK, HOUSE, PLUS},
+    rect::Rect,
     style::{glass, ink, place, rgba, selection_fill},
     ui::Ui,
 };
@@ -24,6 +25,8 @@ pub const HOME_WIDTH: f32 = 40.;
 /// The least a segment's field has to type in.
 pub const MIN_FIELD_WIDTH: f32 = 60.;
 const FIELD_INSET: f32 = 8.;
+/// Of the button at the end, with the rim after it.
+pub const ADD_WIDTH: f32 = 35.;
 pub const UNDO_WIDTH: f32 = 82.;
 const GLIDE: Spring = Spring::new(0.3, 0.15);
 
@@ -39,11 +42,8 @@ pub fn name_width(name: &str) -> f32 {
     rune::text::measure(name, &[], NAME, None).0.ceil()
 }
 
-pub fn view(tabs: &Tabs, layout: &Layout) -> Vec<El> {
-    let Some(bar) = &layout.bar else {
-        return vec![];
-    };
-    let away = (0., TRAVEL);
+pub fn view(tabs: &Tabs, layout: &Layout) -> Option<El> {
+    let bar = layout.bar.as_ref()?;
     let fade = |is_past: bool| if is_past { BAR_FADE } else { 0. };
     let capsule = |segment: usize| {
         let rect = bar.segments[segment];
@@ -98,25 +98,27 @@ pub fn view(tabs: &Tabs, layout: &Layout) -> Vec<El> {
     let strip = el()
         .key("segments")
         .absolute(-tabs.bar_scroll, 0.)
-        .size(bar.rect.w + bar.end, CAPSULE)
+        .size(bar.strip + bar.end, CAPSULE)
         .frame_motion(LAYOUT)
         .child(highlight)
         .children(segments)
         .children(field);
     let window = el()
         .absolute(0., 0.)
-        .size(bar.rect.w, bar.rect.h)
+        .size(bar.strip, bar.rect.h)
         .clip_rounded(CAPSULE / 2.)
         .mask_fade_x(fade(tabs.bar_scroll > 0.), fade(tabs.bar_scroll < bar.end))
         .child(strip);
-    let bar_view =
-        glass(place(el(), bar.rect), CAPSULE / 2.).key(BAR_KEY).frame_motion(LAYOUT).child(window);
-    let button = glass(place(row(), bar.button), CAPSULE / 2.)
+    let words = if tabs.can_undo() { "Undo" } else { "New Shelf" };
+    let at = Rect { x: bar.button.x - bar.rect.x, y: bar.button.y - bar.rect.y, ..bar.button };
+    let button = place(row(), at)
         .key(BUTTON_KEY)
         .center()
         .gap(6.)
-        .label(if tabs.can_undo() { "Undo" } else { "New Shelf" })
-        .hover_fill(rgba(0x3c3c42a6))
+        .radius(at.h / 2.)
+        .label(words)
+        .help(words)
+        .hover_fill(ink(0x24))
         .frame_motion(LAYOUT)
         .on_press(|ui: &mut Ui| ui.tabs.press_bar_button());
     let button = if tabs.can_undo() {
@@ -125,9 +127,14 @@ pub fn view(tabs: &Tabs, layout: &Layout) -> Vec<El> {
             .child(rune::icon(&BACK, 12.).color(Color::WHITE))
             .child(label.key("undo").transition(Transition::opacity()))
     } else {
-        button.child(rune::icon(&PLUS, 13.).color(ink(0x99)))
+        button.child(rune::icon(&PLUS, 12.).color(ink(0x73)))
     };
-    vec![arriving(bar_view, away), arriving(button, away)]
+    let bar = glass(place(el(), bar.rect), CAPSULE / 2.)
+        .key(BAR_KEY)
+        .frame_motion(LAYOUT)
+        .child(window)
+        .child(button);
+    Some(arriving(bar, (0., TRAVEL)))
 }
 
 fn name_field(tabs: &Tabs, width: f32) -> El {

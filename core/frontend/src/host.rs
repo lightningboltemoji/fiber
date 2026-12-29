@@ -489,7 +489,7 @@ impl Host {
             ("tab-panel".into(), PANEL_RADIUS),
             ("address".into(), CAPSULE / 2.),
             (tabs::BAR_KEY.into(), CAPSULE / 2.),
-            (tabs::BUTTON_KEY.into(), CAPSULE / 2.),
+            (tabs::SPOT_KEY.into(), CAPSULE),
             (tabs::DOWNLOADS_KEY.into(), tabs::downloads_radius(tabs)),
             (EXTENSIONS_KEY.into(), CAPSULE / 2.),
             (EXTENSIONS_MENU_KEY.into(), MENU_RADIUS),

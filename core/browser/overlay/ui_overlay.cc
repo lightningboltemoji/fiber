@@ -1213,14 +1213,24 @@ void UiOverlay::RedrawCards() {
   StartFrames();
 }
 
+void UiOverlay::TellNearTabs() {
+  if (!ui_) {
+    return;
+  }
+  std::array<int32_t, 64> tabs;
+  size_t in_sight = 0;
+  const size_t count =
+      Lib()->fiber_ui_near_tabs(ui_, tabs.data(), tabs.size(), &in_sight);
+  delegate_->SetNearTabs(base::span(tabs).first(count),
+                         base::span(tabs).first(in_sight));
+}
+
 void UiOverlay::PlaceCards() {
   if (!ui_) {
     return;
   }
   redraws_cards_ = false;
-  std::array<int32_t, 64> tabs;
-  delegate_->SetNearTabs(base::span(tabs).first(
-      Lib()->fiber_ui_near_tabs(ui_, tabs.data(), tabs.size())));
+  TellNearTabs();
   std::array<FiberUiCard, 16> cards;
   const size_t count = Lib()->fiber_ui_cards(ui_, cards.data(), cards.size());
   if (std::exchange(shows_cards_, count > 0) || count > 0) {

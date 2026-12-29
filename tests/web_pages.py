@@ -40,6 +40,15 @@ OUT_LINK = """<!doctype html><title>Out page</title>
   a { position: fixed; inset: 0; color: white }</style>
 <a href="/words" target="_blank">out</a>
 """
+# In stripes, but green once it's much narrower than it was to begin with.
+FITS = """<!doctype html><title>Fits page</title>
+<style>html { height: 100%; background: repeating-linear-gradient(90deg, #000, #000 20px, #fff 20px, #fff 40px) }
+  .narrow { background: #174 }</style>
+<script>
+const first = innerWidth;
+onresize = () => document.documentElement.className = innerWidth < first * 0.8 ? "narrow" : "";
+</script>
+"""
 # Goes in full screen once it's clicked, and says how wide it is.
 FULL = """<!doctype html><title>Full page</title><body style="margin: 0; background: #362">
 <script>
@@ -178,7 +187,7 @@ class Pages(http.server.BaseHTTPRequestHandler):
             time.sleep(1.5)
         self.send_header("Content-Type", "text/html")
         self.end_headers()
-        if page := {"ask": ASK, "words": WORDS, "out": OUT_LINK, "keys": KEYS, "drag": DRAG, "wheel": WHEEL, "sound": SOUND, "looks": LOOKS, "full": FULL, "frames": FRAMES, "dusk": DUSK}.get(name):
+        if page := {"ask": ASK, "words": WORDS, "out": OUT_LINK, "keys": KEYS, "drag": DRAG, "wheel": WHEEL, "sound": SOUND, "looks": LOOKS, "full": FULL, "frames": FRAMES, "dusk": DUSK, "fits": FITS}.get(name):
             self.wfile.write(page.encode())
             return
         self.wfile.write(PAGE.format(name.capitalize(), LINK if name == "slow" else "").encode())

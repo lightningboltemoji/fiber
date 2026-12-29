@@ -4,8 +4,7 @@ use rune::{Key, KeyEvent};
 
 use super::{
     Event, Shelf, Tabs,
-    layout::CAPSULE,
-    shelf_bar::{HOME_WIDTH, MIN_FIELD_WIDTH, SEGMENT_INSET, UNDO_WIDTH, name_width},
+    shelf_bar::{ADD_WIDTH, HOME_WIDTH, MIN_FIELD_WIDTH, SEGMENT_INSET, UNDO_WIDTH, name_width},
 };
 
 const NEW_NAME: &str = "Untitled";
@@ -135,7 +134,7 @@ impl Tabs {
         }
     }
 
-    /// The button after the bar adds a shelf, or for a while undoes deleting one.
+    /// The button at the bar's end adds a shelf, or for a while undoes deleting one.
     pub fn press_bar_button(&mut self) {
         if self.can_undo() {
             self.undo_deletion();
@@ -146,7 +145,7 @@ impl Tabs {
     }
 
     pub(super) fn bar_button_width(&self) -> f32 {
-        if self.can_undo() { UNDO_WIDTH } else { CAPSULE }
+        if self.can_undo() { UNDO_WIDTH } else { ADD_WIDTH }
     }
 
     pub fn can_undo(&self) -> bool {

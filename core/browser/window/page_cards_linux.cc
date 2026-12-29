@@ -8,11 +8,14 @@
 
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
+#include "base/time/time.h"
 #include "cc/paint/paint_flags.h"
 #include "fiber/browser/column/card_picture.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/compositor/layer.h"
+#include "ui/compositor/layer_animator.h"
+#include "ui/compositor/scoped_layer_animation_settings.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/rounded_corners_f.h"
@@ -28,6 +31,8 @@ namespace {
 
 constexpr SkColor kPlainColor = SkColorSetRGB(0x22, 0x22, 0x26);
 constexpr int kShadowBlur = 40;
+// How long a soft picture takes to go, for what's sharp.
+constexpr base::TimeDelta kFocusTime = base::Milliseconds(200);
 
 // A layer of a card, which is painted once and then only moves and fades.
 class Part : public views::View {
@@ -121,6 +126,7 @@ class PageCardsLinux::Card : public views::View {
     inside_->layer()->SetIsFastRoundedCorner(true);
     inside_->layer()->SetMasksToBounds(true);
     picture_ = inside_->AddChildView(std::make_unique<Part>());
+    soft_ = inside_->AddChildView(std::make_unique<Part>());
     dark_ = inside_->AddChildView(std::make_unique<Part>());
     dark_->SetPaint(
         base::BindRepeating([](gfx::Canvas* canvas, const gfx::Size&) {
@@ -153,6 +159,7 @@ class PageCardsLinux::Card : public views::View {
       const gfx::Rect all(natural);
       inside_->SetBoundsRect(all);
       picture_->SetBoundsRect(all);
+      soft_->SetBoundsRect(all);
       dark_->SetBoundsRect(all);
       edge_->SetBoundsRect(all);
       gfx::Rect shadow = all;
@@ -170,6 +177,18 @@ class PageCardsLinux::Card : public views::View {
     dark_->Fade(card.dimming);
     edge_->Fade(card.edge);
     shadow_->Fade(card.shadow);
+    const bool was_soft = look_ && look_->is_soft() && shown_ > 0;
+    const bool is_soft = card.look && card.look->is_soft() && card.picture > 0;
+    if (was_soft && !is_soft) {
+      // Over the picture or the page that it was for, as it comes into focus.
+      soft_->SetPaint(base::BindRepeating(&PaintLook, look_));
+      soft_->layer()->GetAnimator()->StopAnimating();
+      soft_->Fade(shown_);
+      ui::ScopedLayerAnimationSettings settings(soft_->layer()->GetAnimator());
+      settings.SetTransitionDuration(kFocusTime);
+      soft_->layer()->SetOpacity(0);
+    }
+    shown_ = card.picture;
     if (std::exchange(look_, card.look) != card.look) {
       picture_->SetPaint(base::BindRepeating(&PaintLook, look_));
     }
@@ -185,9 +204,13 @@ class PageCardsLinux::Card : public views::View {
   raw_ptr<Part> shadow_;
   raw_ptr<views::View> inside_;
   raw_ptr<Part> picture_;
+  // One that was soft, on its way out.
+  raw_ptr<Part> soft_;
   raw_ptr<Part> dark_;
   raw_ptr<Part> edge_;
   scoped_refptr<CardPicture> look_;
+  // How much of that shows.
+  float shown_ = 0;
   float radius_ = -1;
 };
 

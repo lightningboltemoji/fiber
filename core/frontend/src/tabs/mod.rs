@@ -28,7 +28,7 @@ pub use drag::{Carried, Dragged, Target};
 use held::Held;
 use layout::{Contents, Hold, Layout};
 pub use shelf_bar::{BAR_KEY, BUTTON_KEY, FIELD_KEY, segment_key};
-pub use split::{SEPARATE_KEY, SPOT_KEY, Split};
+pub use split::{SPOT_KEY, Split};
 pub use view::{
     DRAGGED_KEY, TITLE, bead_key, built_in_icon, carried_look, favicon, key, title_of, view,
 };
@@ -428,7 +428,6 @@ impl Tabs {
                 .downloads_summary()
                 .map(|summary| download_list::capsule_width(&summary)),
             extensions: self.extensions_width(),
-            has_split: self.split.is_some(),
         };
         let layout = Layout::new(self.size, contents, self.hold.get().filter(|_| self.open));
         if self.open {

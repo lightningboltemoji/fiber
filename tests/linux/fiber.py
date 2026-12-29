@@ -613,10 +613,59 @@ def go_cards(pointer):
 
 
 @part
+def go_resized(pointer):
+    """With only the tab hix. A page's card never has it as it was laid out in a window of another size."""
+    home = window()["address"]
+    url = f"http://127.0.0.1:{DEVTOOLS}/json/new?http://127.0.0.1:{PORT}/fits"
+    urllib.request.urlopen(urllib.request.Request(url, method="PUT")).close()
+    until(title, "Fits page")
+    time.sleep(0.5)
+    key("1", "CTRL")
+    until(title, "hix")
+    time.sleep(0.5)
+    wide = window()["size"][0]
+    key("n", "CTRL")
+    until(lambda: len(windows()), 2)
+    to = f'hl.dsp.focus({{ window = "address:{home}" }})'
+    subprocess.run(["hyprctl", "dispatch", to], stdout=subprocess.DEVNULL)
+    until(lambda: window()["address"], home)
+    time.sleep(0.8)
+    page = card()
+    check("a window beside another has cards", page is not None and window()["size"][0] < wide * 0.8, window()["size"])
+    row = round(page[0] + page[2] * 0.7), round(page[1] + page[3] * 0.7), 40, 1
+
+    def act():
+        key("s", "CTRL")
+        time.sleep(0.25)
+        key("Down")
+
+    _, frames = motion.watch(row, 1.2, act)
+    # Red, which tells the stripes from all that's on the other page, and from a blur of them.
+    reds = [pixels[2::4] for _, pixels in frames]
+    apart = max(max(red) - min(red) for red in reds)
+    check("no card is of a page as it was in a wider one", len(frames) > 60 and apart < 70, (len(frames), apart))
+    now = frames[-1][1][:3]
+    check("but as it is now", all(abs(a - b) < 12 for a, b in zip(now, (0x44, 0x77, 0x11))), tuple(now))
+    shot("116-resized")
+    key("Escape")
+    time.sleep(0.5)
+    other = next(w["address"] for w in windows() if w["address"] != home)
+    subprocess.run(["hyprctl", "dispatch", to.replace(home, other)], stdout=subprocess.DEVNULL)
+    until(lambda: window()["address"], other)
+    key("w", "CTRL|SHIFT")
+    until(lambda: len(windows()), 1)
+    close_page("fits")
+    until(pages, ["first"])
+    until(title, "hix")
+
+
+@part
 def go_motion(pointer):
     """With only the tab hix. As the display is shown it: as many frames as it has, with each as far on
     from the last as it should be."""
     (left, top), (width, height) = window()["at"], window()["size"]
+    # Out of the picture, which has it too.
+    pointer.move(left + width / 2, top + height - 20)
     row = round(left), round(top + height * 0.3), round(width), 1
     # A page's stripes, which nothing beside it is as colorful as.
     is_page = lambda color: max(color) - min(color) > 80
@@ -892,7 +941,7 @@ def check_unloaded(ours):
     to = f'hl.dsp.focus({{ window = "address:{third["address"]}" }})'
     subprocess.run(["hyprctl", "dispatch", to], stdout=subprocess.DEVNULL)
     until(lambda: window()["address"], third["address"])
-    # With the others beside it, it's too narrow for cards.
+    # With the others beside it, it may be too narrow for cards.
     key("F11")
     until(lambda: window()["fullscreen"] > 0, True)
     time.sleep(0.5)
@@ -930,7 +979,7 @@ def check_backdrop(ours):
     to = f'hl.dsp.focus({{ window = "address:{words["address"]}" }})'
     subprocess.run(["hyprctl", "dispatch", to], stdout=subprocess.DEVNULL)
     until(lambda: window()["address"], words["address"])
-    # With the other beside it, it's too narrow for cards.
+    # With the other beside it, it may be too narrow for cards.
     key("F11")
     until(lambda: window()["fullscreen"] > 0, True)
     time.sleep(0.6)
@@ -1830,14 +1879,14 @@ def go_recent(pointer):
 
 
 def card():
-    """Where the page is once the window has stepped back from it, or None for one too small to, as
+    """Where the page is once the window has stepped back from it, or None for one with no room, as
     core/frontend/src/tabs/layout.rs has it."""
     (left, top), (width, height) = window()["at"], window()["size"]
-    if width < 960 or height < 600:
-        return None
     room = width - 420, height - 144
     scale = min(room[0] / width, room[1] / height)
     across, down = round(width * scale), round(height * scale)
+    if across < 300 or down < 220:
+        return None
     x, y = 380 + round((room[0] - across) / 2), round((height - down) / 2)
     return left + x, top + y, across, down
 
@@ -1847,16 +1896,16 @@ def place(rows, pins, row=None, pin=None, bar=None, what="row"):
     `what` else there is: a row's "close" button, the split's "spot", the "address", the "puzzle"
     piece or the "downloads"."""
     (left, top), (width, height) = window()["at"], window()["size"]
-    list_height, foot = 18 + 36 * rows, 52
+    list_height = 18 + 36 * rows
     across = 308 if card() else min(440, width - 64)
     x = left + (32 if card() else round((width - across) / 2))
     above = 48 + 44 * -(-pins // ((across + 8) // 44))
     highest = 72 + above
-    panel = highest + max(round((height - highest - 96 - foot - list_height) / 2), 0)
-    below = panel + list_height + foot
+    panel = highest + max(round((height - highest - 96 - list_height) / 2), 0)
+    below = panel + list_height
     header = top + panel - above + 20
     puzzle = x + across - 21, header
-    spot = x + across / 2, top + below - 27
+    spot = x + across - 20, top + below + 28
     address = x + 30, header
     downloads = x + 60, top + below + 48 + 28
     if pin is not None:
@@ -1989,7 +2038,7 @@ def go_shelves(pointer):
     """With one tab, First page, and two pins that aren't open. Leaves First page pinned."""
     both = ["first", "second"]
     # Along the bar: its button while there's only Home, and then the first shelf.
-    button, shelf = 78, 70
+    button, shelf = 65, 70
 
     def menu(at, across, down):
         pick_in_menu(pointer, at, across, down)

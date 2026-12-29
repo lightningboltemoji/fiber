@@ -80,6 +80,7 @@ void CardPictures::SetNear(base::span<const int32_t> tabs) {
   LetGo();
   if (near_.empty()) {
     faces_.clear();
+    soft_.clear();
     passes_.Stop();
     return;
   }
@@ -126,16 +127,24 @@ size_t CardPictures::MostWhole() const {
              : kLeastWhole;
 }
 
-scoped_refptr<CardPicture> CardPictures::Get(int32_t tab) const {
+scoped_refptr<CardPicture> CardPictures::Get(int32_t tab,
+                                             const gfx::Size& page) {
   for (const Pictures* pictures : {&whole_, &small_}) {
-    if (auto picture = pictures->find(tab); picture != pictures->end()) {
+    if (auto picture = pictures->find(tab);
+        picture != pictures->end() && picture->second->page() == page) {
       return picture->second;
     }
   }
-  return nullptr;
+  const auto [soft, is_new] = soft_.try_emplace(tab);
+  if (is_new) {
+    tabs::TabInterface* it = tabs::TabHandle(tab).Get();
+    soft->second = GetSoftPicture(it ? it->GetContents() : nullptr);
+  }
+  return soft->second;
 }
 
 void CardPictures::Refresh(int32_t tab) {
+  soft_.erase(tab);
   for (PictureSize size : {PictureSize::kSmall, PictureSize::kWhole}) {
     if (IsNear(tab, size)) {
       Find(tab, size);

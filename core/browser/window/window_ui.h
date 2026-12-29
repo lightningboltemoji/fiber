@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -230,7 +231,8 @@ class WindowUI : public ui::BaseWindow,
   void PlaceColumn(const FiberUiPanel* front, const FiberUiPanel* left) final;
   void PlaceBack(const FiberUiPanel* active, const FiberUiPanel* shown) final;
   void ShowCards(base::span<const FiberUiCard> cards) final;
-  void SetNearTabs(base::span<const int32_t> tabs) final;
+  void SetNearTabs(base::span<const int32_t> tabs,
+                   base::span<const int32_t> in_sight) final;
   void ShowPageOf(int32_t tab) final;
   void SetBackdropOf(int32_t tab) final;
   void HandleTabEvent(const FiberUiEvent& event) final;
@@ -277,6 +279,9 @@ class WindowUI : public ui::BaseWindow,
   // then.
   void TakePicture(content::WebContents* contents);
   void DidTakePicture(base::WeakPtr<content::WebContents> page, int32_t tab);
+  // Takes new ones of the pages whose cards are in sight, if the window was
+  // another size as theirs were taken, and so has them laid out differently.
+  void FreshenPictures();
   void PutOutOfSight(content::WebContents* contents);
   // No longer shows the page of a tab that isn't active.
   void LeaveCardPage();
@@ -337,6 +342,11 @@ class WindowUI : public ui::BaseWindow,
   // Those that TakePicture() has yet to be done with.
   std::vector<base::WeakPtr<content::WebContents>> drawing_pages_;
   base::OneShotTimer looks_anew_;
+  std::vector<int32_t> in_sight_;
+  // Those that FreshenPictures() has been through, as large as the pages were.
+  std::set<int32_t> freshened_;
+  gfx::Size freshened_at_;
+  base::OneShotTimer freshens_;
   base::WeakPtrFactory<WindowUI> weak_factory_{this};
 };
 

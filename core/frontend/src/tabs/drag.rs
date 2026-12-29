@@ -64,8 +64,10 @@ pub struct Carried {
     top: Track,
     /// From that row, at 0, to a capsule at the pointer.
     lift: Track,
-    /// From that, at 0, to its icon, clear above the pointer, where it covers no name.
+    /// From that, at 0, to its icon.
     fold: Track,
+    /// From having that at the pointer, at 0, to clear above it.
+    rise: Track,
 }
 
 /// Where each of a carried row's tracks is.
@@ -74,22 +76,29 @@ pub struct Shape {
     pub top: f32,
     pub lift: f32,
     pub fold: f32,
+    pub rise: f32,
 }
 
 impl Carried {
     pub fn shape(&self, now: f64) -> Shape {
         let at = |track: Track| track.sample(now).0;
-        Shape { top: at(self.top), lift: at(self.lift), fold: at(self.fold) }
+        Shape { top: at(self.top), lift: at(self.lift), fold: at(self.fold), rise: at(self.rise) }
     }
 
     fn end(&self) -> Shape {
-        Shape { top: self.top.end(), lift: self.lift.end(), fold: self.fold.end() }
+        Shape {
+            top: self.top.end(),
+            lift: self.lift.end(),
+            fold: self.fold.end(),
+            rise: self.rise.end(),
+        }
     }
 
     fn steer(&mut self, now: f64, to: Shape) {
         self.top.steer(now, to.top);
         self.lift.steer(now, to.lift);
         self.fold.steer(now, to.fold);
+        self.rise.steer(now, to.rise);
     }
 
     /// Whether it looks as it will.
@@ -98,11 +107,12 @@ impl Carried {
         let is_near = |at: f32, to: f32| (at - to).abs() < 0.003;
         is_near(shape.lift, end.lift)
             && is_near(shape.fold, end.fold)
+            && is_near(shape.rise, end.rise)
             && (shape.top - end.top).abs() < 0.5
     }
 
     fn settle(&mut self) {
-        for track in [&mut self.top, &mut self.lift, &mut self.fold] {
+        for track in [&mut self.top, &mut self.lift, &mut self.fold, &mut self.rise] {
             track.finish();
         }
     }
@@ -171,12 +181,7 @@ impl Tabs {
                 let count = self.rows().len() + 1;
                 let top = pointer.1 - layout.panel.y + self.scroll - layout::ROW / 2.;
                 let top = top.clamp(layout::row_top(0), layout::row_top(count - 1));
-                let mut dragged =
-                    self.dragged_row(&layout, Item::Tab(split.right), top, count, true);
-                if let Some(spot) = layout.spot.filter(|_| dragged.to == Target::Split) {
-                    dragged.at.1 = spot.y - layout.panel.y + self.scroll;
-                }
-                dragged
+                self.dragged_row(&layout, Item::Tab(split.right), top, count, true)
             })
         } else {
             let rows = self.rows();
@@ -197,27 +202,27 @@ impl Tabs {
             return;
         };
         let (top, is_off) = (dragged.at.1, dragged.is_off_list());
-        // Over its own spot, the split's tab is only on its way off.
-        let is_taken = match dragged.to {
-            Target::Shelf(_) => true,
-            Target::Split => !dragged.from_spot,
-            Target::Place(_) | Target::Nowhere => false,
-        };
+        let is_taken = is_off && dragged.to != Target::Nowhere;
+        // Or it would cover the shelf's name, or the spot as that lights up.
+        let is_clear = is_taken && !(dragged.from_spot && dragged.to == Target::Split);
         let share = |is_so: bool| f32::from(u8::from(is_so));
         if self.carried.as_ref().is_none_or(|carried| carried.item != dragged.item) {
+            // The split's tab comes off its spot, as an icon already.
+            let from = Track::at(RESHAPE, share(dragged.from_spot));
             let (item, pointer) = (dragged.item.clone(), self.pull.pointer);
             self.carried = is_off.then_some(Carried {
                 item,
                 pointer,
                 top: Track::at(RESHAPE, top),
-                lift: Track::at(RESHAPE, 0.),
-                fold: Track::at(RESHAPE, 0.),
+                lift: from,
+                fold: from,
+                rise: Track::at(RESHAPE, 0.),
             });
         }
         if let Some(carried) = &mut self.carried {
             (carried.pointer, carried.top) = (self.pull.pointer, Track::at(RESHAPE, top));
-            let (lift, fold) = (share(is_off), share(is_taken));
-            carried.steer(self.now, Shape { top, lift, fold });
+            let (lift, fold, rise) = (share(is_off), share(is_taken), share(is_clear));
+            carried.steer(self.now, Shape { top, lift, fold, rise });
             self.reshapes = true;
         }
     }
@@ -229,7 +234,7 @@ impl Tabs {
         match (&mut self.carried, place) {
             (Some(carried), Some(place)) => {
                 let top = layout::row_top(place);
-                carried.steer(self.now, Shape { top, lift: 0., fold: 0. });
+                carried.steer(self.now, Shape { top, lift: 0., fold: 0., rise: 0. });
                 self.reshapes = true;
             }
             _ => self.carried = None,
