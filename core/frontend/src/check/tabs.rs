@@ -439,6 +439,7 @@ pub fn check_quiet(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     open_tabs(host, target, 9);
     host.update(|ui| ui.tabs.tabs.iter_mut().for_each(|tab| tab.loading = false));
     let (x, y) = center(host, "tab-11");
+    host.pointer_move(x - 1., y);
     host.pointer_move(x, y);
     checks.check("with nothing loading, drawing stops", run(host, target, 3.), ());
 
@@ -1000,7 +1001,10 @@ pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
 
     host.update(|ui| ui.show(Front::Tabs));
     run(host, target, 1.);
+    let before = selected(host);
     let (x, y) = center(host, "tab-18");
+    host.pointer_move(x - 1., y);
+    checks.check("what comes under the pointer isn't pointed at", selected(host) == before, ());
     host.pointer_move(x, y);
     run(host, target, 0.05);
     let sheets = |host: &Host| back::sheets(&host.rt.state.back);
@@ -1082,6 +1086,62 @@ pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     checks.check("a low window stays with its page", places(host).is_none(), places(host));
 }
 
+/// The tabs beside the page's card, which come and go with it.
+pub fn check_sidebar(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::tabs::Item;
+    let selected = |host: &Host| host.rt.state.tabs.selected.clone();
+    open_tabs(host, target, 40);
+    host.update(|ui| ui.tabs.tabs.iter_mut().for_each(|tab| tab.loading = false));
+    run(host, target, 1.);
+    let gap = |host: &Host| {
+        let [active, _] = host.rt.state.back.places()?;
+        let [x, _, w, _] = host.rect("tab-panel")?;
+        Some(active?.rect.x - (x + w))
+    };
+    let rest = gap(host);
+    checks.check("the list is beside the card", rest.is_some_and(|gap| gap > 0.), rest);
+
+    // Each frame of the way, and whether anything of it is ever see-through.
+    let go = |host: &mut Host, front: Front, seconds: f64| {
+        host.update(|ui| ui.show(front));
+        let (mut apart, mut opacity, mut frames) = (0f32, 1f32, 0);
+        let start = Instant::now();
+        while start.elapsed().as_secs_f64() < seconds && host.frame(target) != Drawn::Same {
+            if let (Some(gap), Some(rest)) = (gap(host), rest) {
+                apart = apart.max((gap - rest).abs());
+                let glass = host.glass().into_iter().map(|(_, _, opacity)| opacity);
+                opacity = glass.fold(opacity, f32::min);
+                frames += 1;
+            }
+            host.wait();
+        }
+        (apart < 0.1 && opacity == 1. && frames > 2, (apart, opacity, frames))
+    };
+    host.key(Key::Down, Mods::NONE);
+    run(host, target, 1.);
+    let passed = selected(host);
+    let (is_one, how) = go(host, Front::Nothing, 0.12);
+    checks.check("it goes with the card, as one", is_one, how);
+    save(host, "68-sidebar-going");
+    checks.check("as it was", selected(host) == passed, selected(host));
+    // Midway back in, it starts anew.
+    let (is_one, how) = go(host, Front::Tabs, 0.05);
+    checks.check("and turns around midway", is_one, how);
+    let is_first = selected(host) == Some(Item::Tab(13)) && host.rect("tab-13").is_some();
+    checks.check("for the page that the window is on", is_first, selected(host));
+    run(host, target, 1.);
+    checks.check("back where it was", gap(host) == rest, gap(host));
+    let (is_one, how) = go(host, Front::Nothing, 3.);
+    checks.check("it goes all the way", is_one, how);
+    let left = (host.rect("tab-panel"), host.glass().len());
+    checks.check("and nothing's left of it", left == (None, 0), left);
+    let (is_one, how) = go(host, Front::Tabs, 0.12);
+    checks.check("it comes with the card, as one", is_one, how);
+    save(host, "69-sidebar-coming");
+    host.update(|ui| ui.show(Front::Nothing));
+    run(host, target, 1.);
+}
+
 /// Going through the tabs used last, for as long as a key is held.
 pub fn check_held(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     use fiber_ui::tabs::{Event, Item};
@@ -1105,7 +1165,7 @@ pub fn check_held(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let start = Instant::now();
     run(host, target, 0.1);
     let (tapped, share) = (start.elapsed().as_secs_f64() < 0.13, host.rt.state.back.share());
-    let is_unseen = host.rect("tab-panel").is_none();
+    let is_unseen = host.rect("tab-panel").is_none_or(|[x, _, w, _]| x + w <= 0.);
     checks.check(
         "a tap shows no tabs, and hardly steps back",
         !tapped || (is_unseen && share < 0.4),

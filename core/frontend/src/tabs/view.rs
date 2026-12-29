@@ -148,32 +148,51 @@ pub fn favicon(pixels: Option<&Pixels>, origin: &str, loading: bool) -> El {
 /// `back` is the window as it steps back, with its cards.
 pub fn view(tabs: &Tabs, back: &Back) -> El {
     let root = el().key("tabs").absolute(0., 0.).size(tabs.size.0, tabs.size.1);
-    if !tabs.open || tabs.waits(back.share()) {
+    let shows = if tabs.is_sidebar() { back.is_shown() } else { tabs.open && !tabs.waits() };
+    if !shows {
         return root;
     }
     let layout = tabs.layout();
-    let outside = el()
-        .key("outside")
+    let root = root.children(tabs.open.then(|| outside(tabs))).children(back::targets(back));
+    let root = match layout.card {
+        Some(card) => root.child(sidebar(tabs, &layout, card, back)),
+        None => root.child(pool(tabs, &layout)).children(parts(tabs, &layout)),
+    };
+    root.children(carried_view(tabs))
+}
+
+fn outside(tabs: &Tabs) -> El {
+    el().key("outside")
         .absolute(0., 0.)
         .size(tabs.size.0, tabs.size.1)
         .on_pointer_move_local(|ui: &mut Ui, at, tx| {
             moved(ui.tabs.pointed((at.window_x, at.window_y)), tx);
         })
-        .on_press(|ui: &mut Ui| ui.tabs.events.push_back(Event::Dismiss));
-    root.child(outside)
-        .children(back::targets(back))
-        .children(layout.card.is_none().then(|| pool(tabs, &layout)))
-        .child(address(tabs, &layout))
-        .child(panel(tabs, &layout))
-        .children(
-            tabs.pins.iter().enumerate().map(|(index, pin)| pin_view(tabs, &layout, index, pin)),
-        )
-        .children(bead(tabs, &layout))
-        .children(shelf_bar::view(tabs, &layout))
-        .children(split::view(tabs, &layout))
-        .children(carried_view(tabs))
-        .children(download_list::view(tabs, &layout))
-        .children(extensions::view(tabs, &layout))
+        .on_press(|ui: &mut Ui| ui.tabs.events.push_back(Event::Dismiss))
+}
+
+/// All of it in one, as far from the page's edge the whole way in and out.
+fn sidebar(tabs: &Tabs, layout: &Layout, card: Rect, back: &Back) -> El {
+    el().key(format!("sidebar-{}", tabs.openings))
+        .absolute(back.edge() - card.x, 0.)
+        .size(tabs.size.0, tabs.size.1)
+        .frame_motion(Anim::INSTANT)
+        .transition(Transition::none())
+        .mount_whole()
+        .children(parts(tabs, layout))
+}
+
+fn parts(tabs: &Tabs, layout: &Layout) -> Vec<El> {
+    let pins = tabs.pins.iter().enumerate().map(|(index, pin)| pin_view(tabs, layout, index, pin));
+    [address(tabs, layout), panel(tabs, layout)]
+        .into_iter()
+        .chain(pins)
+        .chain(bead(tabs, layout))
+        .chain(shelf_bar::view(tabs, layout))
+        .chain(split::view(tabs, layout))
+        .chain(download_list::view(tabs, layout))
+        .chain(extensions::view(tabs, layout))
+        .collect()
 }
 
 impl Tabs {
@@ -234,7 +253,7 @@ fn address_of(tabs: &Tabs) -> Address<'_> {
     }
     // Beside a card it's the card's, as each is passed. A pin or a shelf's page that isn't open has
     // the one it opens at.
-    let url = match (tabs.shown_elsewhere(), &tabs.selected) {
+    let url = match (tabs.addressed_elsewhere(), &tabs.selected) {
         (Some(_), Some(item)) => tabs.row_of(item).and_then(|row| row.url()),
         // The one that's in use: a split's right tab too, or the peek over it.
         _ => tabs.active.and_then(|active| {

@@ -92,6 +92,8 @@ class FiberBrowserWindow : public BrowserWindow,
   // Closes the active tab if it's one the user opened from another and hasn't
   // opened anything in. Returns whether it was.
   bool DropNewTab();
+  // Goes back to the tab that the new one was opened from.
+  void LeaveNewTab();
   // The user isn't only passing through the tab they're on.
   void DidSettleOnTab();
   // Selects the tab, for the UI to find text in its page, which it returns:
@@ -327,6 +329,8 @@ class FiberBrowserWindow : public BrowserWindow,
   void StepTabs(int offset);
   // Notes where the user went from and to (see column/came_from.h), once the
   // tab strip has settled, and has the pages move accordingly.
+  // The tab that the user opened it from, if it's an empty new tab.
+  tabs::TabInterface* NewTabFrom(tabs::TabInterface* tab) const;
   void UpdateUserTab();
   // The user clicked into the page of the shown split's tab that isn't active.
   void ActivateSplitTab(int32_t tab_id);

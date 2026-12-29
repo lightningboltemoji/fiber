@@ -65,6 +65,16 @@ more. In a smaller one the list is over the page, as it always was.
   the window, out of sight, until it has (`WindowUI::TakePicture()`), as one that's
   in no window doesn't draw on the Mac. The 64 nearest have a small picture ready,
   so that no card is plain however fast they pass, and the next few a sharp one.
+- **The sidebar comes in with the page,** from beyond the window's edge and always
+  as far from the card, in one piece and with nothing in it fading. It goes the
+  same way, and turns around midway. The overlay's own way of coming, each part
+  from its own direction, was too much on top of the page's, and had the list over
+  the page until that was out of the way. That's still how it comes over a page.
+  Keeping it still, for the page to uncover, was the calmer other way: its rows
+  were cut off by the page's edge all the way.
+- **The pointer counts once it moves.** The browser only says where it is once the
+  tabs are open, so the first time it does isn't a move, or ⌘S would go to
+  whichever row came under it.
 - **It all moves by one share.** The card's place and size are each the same share
   of the way there, so that every point of the page goes in a straight line. With
   a curve of its own for its place, the page's right side went in, out and in
@@ -106,9 +116,21 @@ go lands. It's the same view as ⌘S, passing through.
 
 ## A new tab, and links opened behind
 
-- **A new tab stops short** of its place, with the end of the page before it in
-  sight over it, for as long as its omnibar is open. That covers the window, so
-  what's in sight of the other page can't be clicked.
+- **A new tab has the page it was opened from at its top:** the end of its card,
+  with its icon and title, for as long as nothing's opened in the new tab and
+  that one's there to go back to. A click on it does as Escape does.
+- **That's a part of the new tab's page,** as its mark is, and goes wherever that
+  does: up with it as it opens, onto its card with ⌘S, and off with it. Coming
+  down by itself once the new tab was there, it looked like something else had
+  happened, and with ⌘S it came and went each time. Only the dimming under the
+  omnibar isn't over it, so that it can be read and clicked.
+- **Stepped back, it's only an outline,** with its title as gray as the mark, or
+  it was the boldest thing on an empty page. It goes from one to the other by the
+  same share as the page. A new tab's page can be white, so its white title needs
+  its own fill under it, and the gray one doesn't.
+- **It isn't the end of the page itself.** A new tab once stopped short of its
+  place, with that in sight, but the last bit of a page says nothing, and as wide
+  as the window it looked like a mistake.
 - **A tab opened behind falls** from the pointer to below the window, and the
   top edge of its page shows there for a moment, as it's the next one down. A
   click goes to it, from where its edge is, and pulling it down puts it away.
@@ -158,7 +180,13 @@ go lands. It's the same view as ⌘S, passing through.
   again each time, and ten of them took 3.3 ms of each frame's 8.3 on an M5 Pro,
   where their layers take 0.06. They move what's in those (`sublayerTransform`),
   as AppKit sets a view's own `transform` itself. Cards are layers with no views.
-  Pages do move by their frames, at under 0.1 ms.
+  Nor is it hidden while it's away, or it's laid out as it's next shown.
+- **Nor do pages while they're moving.** Each time that a view moves, AppKit works
+  out where the window can be dragged by, which was a fifth of the main thread's
+  work, and it doesn't in a window that isn't on screen, so a test of one didn't
+  tell. Their layers move, and 100 ms after they stop the views go there too
+  (`PagesViewMac::Settle()`): a page's corners are only sure to be right where its
+  view is.
 - **A page is never clear.** Chromium doesn't have a visible window with no
   opacity, so one that's out of sight is put below the window.
 - **As a page is hidden, it mustn't have views' focus,** or views gives it to

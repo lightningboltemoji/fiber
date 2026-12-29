@@ -473,18 +473,22 @@ enum {
   FIBER_UI_SWITCHED,
   FIBER_UI_CLOSED_PAGE,
   FIBER_UI_REOPENED,
-  // A New Tab page, which stops short of its place, with the end of the page
-  // before it in sight, until fiber_ui_finish_column().
   FIBER_UI_OPENED_NEW_TAB,
   // Back from one that nothing was opened in, which falls away.
   FIBER_UI_DROPPED_NEW_TAB,
 };
 
 // The pages in `area` took the place of others, which are up the column if these
-// came from further `down` it.
-void fiber_ui_move_column(FiberUi*, int how, bool down, FiberUiRect area);
-// Something is opening in the new tab, which goes the rest of the way.
-void fiber_ui_finish_column(FiberUi*);
+// came from further `down` it. `left_from` is what fiber_ui_set_new_tab_from() had
+// for those.
+void fiber_ui_move_column(FiberUi*,
+                          int how,
+                          bool down,
+                          FiberUiRect area,
+                          int32_t left_from);
+// The tab that the active one goes back to, if that's an empty new tab, which has
+// the edge of its page at the top. 0 for none.
+void fiber_ui_set_new_tab_from(FiberUi*, int32_t tab);
 // They're where they belong at once.
 void fiber_ui_stop_column(FiberUi*);
 // Where all of the area with the pages that came goes, and with those that were
@@ -708,6 +712,8 @@ enum {
   // What a page that crashed offers: another try, and more about it.
   FIBER_UI_RELOAD_CRASHED,
   FIBER_UI_EXPLAIN_CRASH,
+  // Back to the page that the new tab was opened from.
+  FIBER_UI_LEAVE_NEW_TAB,
 
   // `text` is an extension's ID. `index` is whether it was in the menu of them.
   FIBER_UI_RUN_EXTENSION,

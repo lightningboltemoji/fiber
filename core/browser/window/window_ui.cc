@@ -549,7 +549,11 @@ void WindowUI::WillClosePage(content::WebContents* contents,
   closed_picture_ = contents == contents_ ? std::move(picture) : nullptr;
 }
 
-void WindowUI::DidGoToPage(int how, bool down) {
+void WindowUI::DidGoToPage(int how,
+                           bool down,
+                           int32_t from,
+                           int32_t left_from) {
+  overlay_->SetNewTabFrom(from);
   const bool was_closed =
       how == FIBER_UI_CLOSED_PAGE || how == FIBER_UI_DROPPED_NEW_TAB;
   if (!was_closed) {
@@ -585,7 +589,7 @@ void WindowUI::DidGoToPage(int how, bool down) {
     return std::ranges::contains(shown, left.contents.get(),
                                  &PagesView::Page::contents);
   });
-  overlay_->MoveColumn(how, down, came_to_);
+  overlay_->MoveColumn(how, down, came_to_, left_from);
 }
 
 void WindowUI::PlaceColumn(const FiberUiPanel* front,
@@ -754,9 +758,6 @@ void WindowUI::HideStatusText() {
 
 void WindowUI::SetPageState(const PageState& state) {
   UpdateTitle();
-  if (!state.new_tab_page) {
-    overlay_->FinishColumn();
-  }
   overlay_->SetAddress(state.display_url,
                        window_->browser()->GetProfile()->IsOffTheRecord());
   has_passthrough_ = state.key_passthrough;
@@ -940,6 +941,10 @@ void WindowUI::HandleTabEvent(const FiberUiEvent& event) {
     case FIBER_UI_EXPAND_PEEK:
       window_->ExpandPeek(event.tab);
       break;
+    case FIBER_UI_LEAVE_NEW_TAB:
+      overlay_->Close();
+      window_->LeaveNewTab();
+      break;
     case FIBER_UI_RELOAD_CRASHED:
       window_->PerformSadTabAction(SadTab::Action::kButton);
       break;
@@ -1043,7 +1048,7 @@ void WindowUI::RestoreFocus() {
   window_->RestoreFocus();
 }
 
-bool WindowUI::DidDismissOmnibar() {
+bool WindowUI::DropNewTab() {
   return window_->DropNewTab();
 }
 

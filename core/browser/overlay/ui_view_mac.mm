@@ -15,6 +15,8 @@ namespace {
 
 // How much the page is blurred around the tabs.
 constexpr CGFloat kPageBlur = 24;
+// Out of any window's sight.
+constexpr CGFloat kAway = 100000;
 
 // A layer of what's behind it, blurred, which its mask gives a shape. No public
 // API blurs that without a material's tint, so it's what NSVisualEffectView is
@@ -144,7 +146,10 @@ bool IsKeyBinding(NSEvent* event) {
   _place = frame;
   if (![self fits:frame radius:radius]) {
     const CGFloat rim = RimFor(radius);
-    self.frame = frame;
+    // In the window, though the sidebar's comes from beyond its edge: AppKit may
+    // leave out what's in no sight.
+    self.frame = NSMakeRect(std::max(NSMinX(frame), 0.0), NSMinY(frame),
+                            NSWidth(frame), NSHeight(frame));
     _outer.frame = self.bounds;
     _holder.frame = _outer.bounds;
     // Null for less than the rim.
@@ -159,6 +164,11 @@ bool IsKeyBinding(NSEvent* event) {
   self.layer.sublayerTransform =
       CATransform3DMakeTranslation(NSMinX(frame) - NSMinX(self.frame),
                                    NSMinY(frame) - NSMinY(self.frame), 0);
+}
+
+// Hidden, it would be laid out again as it's next shown.
+- (void)putAway {
+  self.layer.sublayerTransform = CATransform3DMakeTranslation(-kAway, 0, 0);
 }
 
 @end
@@ -380,11 +390,10 @@ bool IsKeyBinding(NSEvent* event) {
     [free removeObject:best];
     [best placeAt:place radius:panel.radius];
     best.alphaValue = panel.opacity;
-    best.hidden = NO;
     best.layer.zPosition = order++;
   }
   for (FiberGlassPanel* glass in free) {
-    glass.hidden = YES;
+    [glass putAway];
   }
   while (_shades.count < shades.size()) {
     CALayer* shade = [CALayer layer];

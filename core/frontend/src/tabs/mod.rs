@@ -208,9 +208,11 @@ pub struct Tabs {
     /// The digits typed so far, and when they're taken as they are.
     typed: Option<(usize, f64)>,
     hold: Cell<Option<Hold>>,
-    /// Where the pointer was as it opened, or as a key was last pressed. What has come under it since
-    /// isn't pointed at until it moves, which the browser may say it did as pages do.
-    resting: Option<(f32, f32)>,
+    /// Where the pointer has been since it opened, or since a key was last pressed. What has come
+    /// under it since isn't pointed at until it moves, which the browser may say it did as pages do.
+    resting: Option<Resting>,
+    /// How often it has opened, as each time it starts anew, though the last may still be going.
+    openings: u32,
     pub pointer: (f32, f32),
     /// None in a window that has no pins or shelves.
     shelves: Option<Vec<Shelf>>,
@@ -242,7 +244,20 @@ pub struct Tabs {
     finished_until: Option<f64>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Resting {
+    /// It isn't known where until the browser first says.
+    Somewhere,
+    At((f32, f32)),
+}
+
 impl Tabs {
+    /// Whether they're a sidebar beside the page's card, which comes and goes with that, rather than
+    /// over the page.
+    pub fn is_sidebar(&self) -> bool {
+        layout::card(self.size).is_some()
+    }
+
     pub fn set_open(&mut self, open: bool) {
         if self.open == open {
             return;
@@ -254,12 +269,17 @@ impl Tabs {
         self.open = open;
         self.held = None;
         self.settled = false;
-        self.hold.set(None);
-        self.resting = Some(self.pointer);
-        self.listed = self.shelf_of_active();
-        self.reveal_segment();
-        self.selected = self.initial_selection();
-        self.reveal_at_once();
+        self.resting = Some(Resting::Somewhere);
+        self.openings += u32::from(open);
+        // A sidebar that goes is still seen, as it was.
+        if open || !self.is_sidebar() {
+            self.hold.set(None);
+            self.finished_until = None;
+            self.listed = self.shelf_of_active();
+            self.reveal_segment();
+            self.selected = self.initial_selection();
+            self.reveal_at_once();
+        }
         self.reveal = open;
         (self.near_close, self.bead, self.dragged, self.typed) = (None, None, None, None);
         self.carried = None;
@@ -267,7 +287,6 @@ impl Tabs {
         self.numbered = false;
         self.show_downloads(false);
         self.show_extensions(false);
-        self.finished_until = None;
     }
 
     /// Has the list start out scrolled to the selection.
@@ -466,8 +485,13 @@ impl Tabs {
     /// The tab whose page is on the card, if it isn't the active one's, or none for a page that
     /// isn't open.
     pub fn shown_elsewhere(&self) -> Option<Option<&Tab>> {
+        self.addressed_elsewhere().filter(|_| self.open)
+    }
+
+    /// The same, for as long as the sidebar is seen.
+    fn addressed_elsewhere(&self) -> Option<Option<&Tab>> {
         let item = self.selected.as_ref().filter(|item| **item != Item::Spot)?;
-        let is_elsewhere = self.open && self.dragged.is_none() && layout::card(self.size).is_some();
+        let is_elsewhere = self.is_sidebar() && self.dragged.is_none();
         let tab = self.tab_of(item);
         let is_active = tab.is_some_and(|tab| self.leads(tab));
         (is_elsewhere && !is_active).then(|| self.tabs.iter().find(|it| Some(it.id) == tab))
@@ -603,12 +627,10 @@ impl Tabs {
     }
 
     pub fn hover(&mut self, item: &Item, pointer: (f32, f32)) -> bool {
-        self.pointer = pointer;
-        let is_going = self.dragged.is_some() || self.held.is_some();
-        if self.resting.is_some_and(|resting| resting == pointer) || is_going {
+        let rests = self.rests_at(pointer);
+        if rests || self.dragged.is_some() || self.held.is_some() {
             return false;
         }
-        self.resting = None;
         let changes = !self.is_selected(item);
         if changes {
             self.selected = Some(item.clone());
@@ -628,13 +650,23 @@ impl Tabs {
 
     /// The pointer moved with nothing of the overlay's under it.
     pub fn pointed(&mut self, pointer: (f32, f32)) -> bool {
-        self.pointer = pointer;
+        self.rests_at(pointer);
         self.near_close(None)
+    }
+
+    /// Whether the pointer, which the browser says is there, hasn't moved.
+    fn rests_at(&mut self, pointer: (f32, f32)) -> bool {
+        self.pointer = pointer;
+        self.resting = match self.resting.take() {
+            Some(Resting::Somewhere) => Some(Resting::At(pointer)),
+            resting => resting.filter(|resting| *resting == Resting::At(pointer)),
+        };
+        self.resting.is_some()
     }
 
     /// Whether the key was the tabs'.
     pub fn key(&mut self, event: &KeyEvent) -> bool {
-        self.resting = Some(self.pointer);
+        self.resting = Some(Resting::At(self.pointer));
         match &event.key {
             Key::Text(text) if event.mods.alt => {
                 if let Some(digit) = text.chars().next().and_then(|c| c.to_digit(10)) {

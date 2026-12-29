@@ -205,7 +205,8 @@ impl Host {
     /// Whether the pages are on their way without anything that the UI draws going with them.
     pub fn moves_apart(&self) -> bool {
         let ui = &self.rt.state;
-        (ui.back.is_shown() || ui.column.is_away()) && !ui.along().is_on_page()
+        let moves = ui.back.is_shown() || ui.column.is_away();
+        moves && !ui.along().is_on_page() && !ui.back.is_on_the_way()
     }
 
     /// Before each frame, whether there's anything to draw in it. Returns whether the pages move.

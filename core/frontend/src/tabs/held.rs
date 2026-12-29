@@ -1,6 +1,6 @@
 //! Going through the tabs used lately, most recent first, while the user holds the key that began it.
 
-use super::{Event, Item, Tabs, layout};
+use super::{Event, Item, Tabs};
 
 /// How long it's held before the tabs show, where there's no stepping back to see them by.
 const APPEARS: f64 = 0.18;
@@ -73,14 +73,10 @@ impl Tabs {
         recent.filter_map(|item| self.tab_of(item))
     }
 
-    /// Whether it's too soon for the tabs to show, as the key may only have been tapped. `back` is
-    /// how far the window has stepped back.
-    pub fn waits(&self, back: f32) -> bool {
-        const SEEN: f32 = 0.5;
-        self.held.as_ref().is_some_and(|held| match layout::card(self.size) {
-            Some(_) if !self.still => back < SEEN,
-            _ => self.now - held.since < APPEARS,
-        })
+    /// Whether it's too soon for the tabs to show over the page, as the key may only have been tapped.
+    pub fn waits(&self) -> bool {
+        let is_new = self.held.as_ref().is_some_and(|held| self.now - held.since < APPEARS);
+        is_new && !self.is_sidebar()
     }
 
     /// When they show, if nothing moves until then.

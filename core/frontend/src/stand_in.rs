@@ -51,6 +51,8 @@ pub enum StandIn {
 pub enum Event {
     /// The page was clicked, which is empty.
     OpenOmnibar,
+    /// Back to the page that the new tab was opened from.
+    GoBack,
     Button,
     Help,
 }

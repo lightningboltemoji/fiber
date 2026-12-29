@@ -146,8 +146,9 @@ class WindowUI : public ui::BaseWindow,
   void WillNavigate(content::WebContents* contents);
   // The user has gone to the active tab's page from another tab's, whether
   // that's further `down` the column (see .agents/COLUMN.md) or not. `how` is
-  // one of FIBER_UI_SWITCHED on.
-  void DidGoToPage(int how, bool down);
+  // one of FIBER_UI_SWITCHED on. Of an empty new tab, `from` is the tab that it
+  // goes back to, or 0, and so is `left_from` of the other tab.
+  void DidGoToPage(int how, bool down, int32_t from, int32_t left_from);
   // What the active tab's page looks like, as it's about to close.
   void WillClosePage(content::WebContents* contents,
                      scoped_refptr<CardPicture> picture);
@@ -221,7 +222,7 @@ class WindowUI : public ui::BaseWindow,
   // UiOverlay::Delegate:
   void FocusPage() final;
   void RestoreFocus() final;
-  bool DidDismissOmnibar() final;
+  bool DropNewTab() final;
   void DidShowTabs() override;
   void DidHideTabs() override;
   void PlacePeek(const FiberUiPanel* card, float cover) final;

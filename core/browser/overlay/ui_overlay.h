@@ -65,7 +65,7 @@ class UiOverlay {
     virtual void RestoreFocus() = 0;
     // The user closed the omnibar without going anywhere. Returns whether that
     // closes the tab it was for.
-    virtual bool DidDismissOmnibar() = 0;
+    virtual bool DropNewTab() = 0;
     // A key pressed in the UI that it has no use for, e.g. a shortcut. Returns
     // whether it did something.
     virtual bool ProcessUnusedKey(const ui::KeyEvent& event) = 0;
@@ -150,10 +150,10 @@ class UiOverlay {
   void EndSwipe();
   // `area` shows other pages than before, which are on their way there. `how`
   // is one of FIBER_UI_SWITCHED on. See fiber_ui_move_column().
-  void MoveColumn(int how, bool down, const gfx::Rect& area);
+  void MoveColumn(int how, bool down, const gfx::Rect& area, int32_t left_from);
   void StopColumn();
-  // Has a new tab that stopped short go the rest of the way.
-  void FinishColumn();
+  // See fiber_ui_set_new_tab_from().
+  void SetNewTabFrom(int32_t tab);
   // Has the delegate put the pages where the column has them.
   void PlaceColumn();
   // Whether the window is back from its page, or on its way there or home.
@@ -399,6 +399,7 @@ class UiOverlay {
   gfx::Rect page_bounds_;
   int page_corner_radius_ = 0;
   int stand_in_ = 0;
+  int32_t new_tab_from_ = 0;
   gfx::Rect split_gap_;
   gfx::Rect split_other_;
   int split_stand_in_ = 0;

@@ -25,9 +25,7 @@ const CLOSE_THROW: f32 = 0.5;
 /// How fast what's left of the way goes: to a third in one over this many seconds.
 const SPEED: f64 = 15.;
 const DROP_SPEED: f64 = 9.;
-/// How far short of its place a new tab stops, so that the end of the page before it is in sight,
-/// and how far off it starts, of the page's height.
-pub const SHORT: f32 = 78.;
+/// How far off a new tab starts, of the page's height, and the page that it's dropped for.
 const OPEN_THROW: f32 = 0.42;
 const TIME: f64 = 0.5;
 /// What a page that closed drops back to, and how dark it is by then.
@@ -46,7 +44,7 @@ pub enum How {
     Switched,
     Closed,
     Reopened,
-    /// It's a new tab, which stops short of its place until something's opened in it.
+    /// It's a new tab.
     Opened,
     /// Back from one of those, which nothing was.
     Dropped,
@@ -60,9 +58,8 @@ struct Moving {
     area: Rect,
     /// From when it's first drawn, however long the browser takes to get there.
     since: Option<f64>,
-    /// How far off the page that's come starts, and stops.
+    /// How far off the page that's come starts.
     from: f32,
-    to: f32,
 }
 
 #[derive(Default)]
@@ -72,6 +69,8 @@ pub struct Column {
     pub still: bool,
     /// Whether the next page comes from its edge at the bottom of the window.
     pub comes_from_edge: bool,
+    /// The tab that the new tab which was left was opened from, for as long as that's going.
+    left_from: Option<i32>,
     moving: Option<Moving>,
 }
 
@@ -153,7 +152,7 @@ impl Moving {
 
     /// How far from its place the page that's come is.
     fn offset(&self, now: f64) -> f32 {
-        self.sign() * mix(self.from, self.to, self.share(now, SPEED))
+        self.sign() * self.from * (1. - self.share(now, SPEED))
     }
 
     fn frame(&self, now: f64) -> Frame {
@@ -169,6 +168,11 @@ impl Moving {
                 left: Some(away(area, -step * self.share(now, DROP_SPEED))),
             },
         }
+    }
+
+    /// The new tab that nothing was opened in, under the page that's come.
+    fn falling(&self, now: f64) -> Placed {
+        away(self.area, self.offset(now) + self.area.h + GAP)
     }
 
     /// The part of the area that the page in front, or the one that's leaving over it, isn't on.
@@ -188,33 +192,20 @@ impl Moving {
 }
 
 impl Column {
-    pub fn go(&mut self, how: How, is_down: bool, area: Rect) {
+    /// `left_from` is the tab that the page that's left was opened from, if it's a new tab.
+    pub fn go(&mut self, how: How, is_down: bool, area: Rect, left_from: Option<i32>) {
+        self.left_from = left_from;
         let is_shown = area.w > 0. && area.h > 0.;
         let from_edge = std::mem::take(&mut self.comes_from_edge) && is_down;
-        let (from, to) = match how {
-            How::Switched if from_edge => (area.h - edge::SHOWN, 0.),
-            How::Switched => (throw(area.h), 0.),
-            How::Closed => (area.h * CLOSE_THROW, 0.),
-            How::Reopened => (0., 0.),
-            How::Opened => (area.h * OPEN_THROW, SHORT),
-            How::Dropped => (area.h + GAP - SHORT, 0.),
+        let from = match how {
+            How::Switched if from_edge => area.h - edge::SHOWN,
+            How::Switched => throw(area.h),
+            How::Closed => area.h * CLOSE_THROW,
+            How::Reopened => 0.,
+            How::Opened | How::Dropped => area.h * OPEN_THROW,
         };
-        let moving = Moving { how, is_down, area, since: None, from, to };
+        let moving = Moving { how, is_down, area, since: None, from };
         self.moving = (!self.still && is_shown).then_some(moving);
-    }
-
-    /// Something was opened in the new tab, which goes the rest of the way.
-    pub fn finish(&mut self) {
-        let now = self.now;
-        if let Some(moving) = self.moving.as_mut().filter(|moving| moving.to != 0.) {
-            moving.from = moving.offset(now).abs();
-            (moving.to, moving.since) = (0., None);
-        }
-    }
-
-    /// Whether a new tab is short of its place, or on its way to be.
-    pub fn stops_short(&self) -> bool {
-        self.moving.as_ref().is_some_and(|moving| moving.to != 0.)
     }
 
     /// Has the pages be where they're going.
@@ -228,8 +219,7 @@ impl Column {
     }
 
     pub fn is_moving(&self) -> bool {
-        let is_there = |moving: &Moving| moving.to != 0. && moving.time(self.now) >= TIME;
-        self.moving.as_ref().is_some_and(|moving| !is_there(moving))
+        self.moving.is_some()
     }
 
     /// As a frame is drawn.
@@ -237,7 +227,7 @@ impl Column {
         let now = self.now;
         if let Some(moving) = &mut self.moving {
             let since = *moving.since.get_or_insert(now);
-            if self.still || (now - since >= TIME && moving.to == 0.) {
+            if self.still || now - since >= TIME {
                 self.moving = None;
             }
         }
@@ -250,7 +240,16 @@ impl Column {
 
     /// Whether there's something here that the UI draws, which moves.
     pub fn draws(&self) -> bool {
-        self.moving.as_ref().is_some_and(|moving| moving.how == How::Dropped)
+        let falls = self.moving.as_ref().is_some_and(|moving| moving.how == How::Dropped);
+        falls || self.leaving_new_tab().is_some()
+    }
+
+    /// The tab that the new tab which is going was opened from, and where that is.
+    pub fn leaving_new_tab(&self) -> Option<(i32, Rect)> {
+        let (moving, from) = (self.moving.as_ref()?, self.left_from?);
+        let left = moving.frame(self.now).left.map(|left| left.rect);
+        let falls = (moving.how == How::Dropped).then(|| moving.falling(self.now).rect);
+        Some((from, left.or(falls)?))
     }
 
     /// How far down what goes over the page is, to stay with it.
@@ -293,11 +292,11 @@ pub fn sheets(column: &Column) -> Vec<Sheet> {
 /// The new tab that nothing was opened in, which falls away as empty as it was.
 pub fn view(column: &Column) -> Option<El> {
     let moving = column.moving.as_ref().filter(|moving| moving.how == How::Dropped)?;
-    let (area, now) = (moving.area, column.now);
+    let now = column.now;
     let shown = moving.uncovered(now);
     let inside =
         |rect: Rect| place(el(), Rect { x: rect.x - shown.x, y: rect.y - shown.y, ..rect });
-    let Placed { rect, radius } = away(area, moving.offset(now) + area.h + GAP);
+    let Placed { rect, radius } = moving.falling(now);
     let mark = rune::icon(&MARK, MARK_SIZE).color(rgba(FAINT));
     let tab = inside(rect).radius(radius).fill(rgba(NEW_TAB)).center().child(mark);
     Some(
@@ -319,7 +318,7 @@ mod tests {
 
     fn column(how: How, is_down: bool) -> Column {
         let mut column = Column::default();
-        column.go(how, is_down, AREA);
+        column.go(how, is_down, AREA, Some(7));
         column.now = 5.;
         column.step();
         column
@@ -388,36 +387,32 @@ mod tests {
     }
 
     #[test]
-    fn a_new_tab_waits_short_of_its_place() {
-        let mut column = column(How::Opened, true);
-        after(&mut column, 0.6);
-        assert!(column.stops_short() && !column.is_moving(), "it draws nothing as it waits");
-        let Frame { front, left } = after(&mut column, 9.);
-        assert_eq!(front.rect.y, SHORT);
-        assert_eq!(left.unwrap().rect.bottom(), SHORT - GAP, "the page before it is in sight");
-        column.finish();
-        column.step();
-        assert_eq!(column.offset(), SHORT, "from where it is");
-        column.now += 0.2;
-        column.step();
-        assert!(column.offset() < 10. && !column.stops_short());
-        column.now += 1.;
-        column.step();
-        assert!(!column.is_away());
+    fn a_new_tab_goes_with_what_is_on_it() {
+        for (how, is_down) in [(How::Switched, false), (How::Dropped, false)] {
+            let mut column = column(how, is_down);
+            let (from, rect) = column.leaving_new_tab().expect("it's on its way");
+            let front = after(&mut column, 0.).front.rect;
+            assert_eq!(
+                (from, rect.y),
+                (7, front.y + AREA.h + GAP),
+                "right after the page that's come"
+            );
+            column.now += 1.;
+            column.step();
+            assert_eq!(column.leaving_new_tab(), None);
+        }
     }
 
     #[test]
-    fn dropping_one_carries_on_from_there() {
-        let mut opened = column(How::Opened, true);
-        let left = after(&mut opened, 1.).left.unwrap().rect;
-        let mut dropped = column(How::Dropped, false);
-        assert_eq!(after(&mut dropped, 0.).front.rect, left);
+    fn dropping_one_is_the_same_way_back() {
+        let from = |how, is_down| after(&mut column(how, is_down), 0.).front.rect.y;
+        assert_eq!(from(How::Dropped, false), -from(How::Opened, true));
     }
 
     #[test]
     fn cuts_for_those_who_would_rather() {
         let mut column = Column { still: true, ..Column::default() };
-        column.go(How::Switched, true, AREA);
+        column.go(How::Switched, true, AREA, None);
         assert!(!column.is_moving());
     }
 }

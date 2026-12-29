@@ -631,6 +631,21 @@ def go_motion(pointer):
         held += sum(move > 1.5 * statistics.median(moves) for move in moves)
         key("Escape")
         time.sleep(0.8)
+    # Over the backdrop, from the list's edge to the page's.
+    row = round(left), round(place(1, 0, row=0)[1]), round(width), 1
+    is_gap = lambda color: 20 < max(color) - min(color) <= 80
+    gaps = []
+    for _ in ("comes", "goes"):
+        strip, frames = motion.watch(row, 0.75, lambda: key("s", "CTRL"))
+        for _, pixels in frames:
+            page = next(iter(strip.edges(pixels, is_page)), 0)
+            colors = [pixels[i * 4 : i * 4 + 3] for i in range(page)]
+            gap = next((n for n, color in enumerate(reversed(colors[:-3])) if not is_gap(color)), None)
+            # With the page as wide as the window, there's nothing to go by.
+            gaps += [gap + 3] if gap is not None and 120 < page < strip.size[0] * 0.3 else []
+        time.sleep(0.5)
+    apart = max(gaps, default=99) - min(gaps, default=0)
+    check("the list comes and goes as far from it all the way", len(gaps) > 60 and apart <= 3, sorted(set(gaps)))
     check("a page steps back in even steps", len(steps) > 40 and statistics.median(steps) < 0.15, steps[:20])
     check("without missing more than a frame or two", held <= 3, held)
 
@@ -1583,6 +1598,33 @@ def go_return(pointer):
     check("a new tab goes back to the one it's from", goes("R1 page"), title())
     (left, top), (width, height) = window()["at"], window()["size"]
     key("t", "CTRL")
+    until(title, "New Tab")
+    time.sleep(0.8)
+    shot("112-new-tab-from")
+    pointer.click(left + width * 0.4, top + 26)
+    check("whose card is at its top, for a click to go back", goes("R1 page"), title())
+    key("t", "CTRL")
+    until(title, "New Tab")
+    time.sleep(0.8)
+    # Beside its title, which is in the middle.
+    on_card = lambda: (pixel(round(width * 0.3), 40), pixel(round(width * 0.3), 90))
+    before = on_card()
+    check("which isn't the new tab's color", before[0] != before[1], before)
+    key("s", "CTRL")
+    time.sleep(0.8)
+    shot("113-new-tab-from-back")
+    key("s", "CTRL")
+    time.sleep(0.8)
+    check("it's still there after stepping back", on_card() == before, on_card())
+    key("1", "CTRL")
+    goes("R1 page")
+    key("2", "CTRL")
+    until(title, "New Tab")
+    time.sleep(0.8)
+    check("and after going elsewhere", on_card() == before, on_card())
+    key("Escape")
+    check("for Escape to go back too", goes("R1 page"), title())
+    key("t", "CTRL")
     time.sleep(0.5)
     type_text(f"127.0.0.1:{PORT}/slow")
     key("Return")
@@ -1603,8 +1645,22 @@ def go_return(pointer):
     type_text(f"127.0.0.1:{PORT}/first")
     key("Return")
     goes("First page")
-    close_page("r1")
-    until(pages, ["first"])
+    key("1", "CTRL")
+    goes("R1 page")
+    key("t", "CTRL")
+    until(title, "New Tab")
+    time.sleep(0.8)
+    pointer.move(left + width - 59, top + 26)
+    time.sleep(0.3)
+    pointer.click(left + width - 59, top + 27)
+    others = ["chrome://newtab/", "first"]
+    check("or its close button to close that", until(pages, others) == others, pages())
+    time.sleep(0.5)
+    card_there = pixel(round(width * 0.3), 40)
+    check("which takes it away", card_there == pixel(round(width * 0.3), 90), card_there)
+    key("Escape")
+    key("w", "CTRL")
+    goes("First page")
     type_text("hix")
     until(title, "hix")
 

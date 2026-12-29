@@ -513,7 +513,7 @@ pub fn check_edge(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let got = tab_events(host);
     checks.check("a click goes to it", got == [Event::Select(15)], got);
     let area = fiber_ui::rect::Rect { x: 0., y: 0., w: 1280., h: 800. };
-    host.update(|ui| ui.column.go(fiber_ui::column::How::Switched, true, area));
+    host.update(|ui| ui.column.go(fiber_ui::column::How::Switched, true, area, None));
     let from = host.rt.state.column.offset();
     checks.check("from where its edge is", from == 746., from);
     run(host, target, 1.);
@@ -764,7 +764,7 @@ pub fn check_column(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     use fiber_ui::column::{CLOSED, How};
     let area = fiber_ui::rect::Rect { x: 0., y: 0., w: 1280., h: 800. };
     let go = |host: &mut Host, how: How, down: bool| {
-        host.update(|ui| ui.column.go(how, down, area));
+        host.update(|ui| ui.column.go(how, down, area, None));
         run(host, target, 0.05);
         host.rt.state.column.frame()
     };
@@ -792,20 +792,98 @@ pub fn check_column(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
 
     go(host, How::Opened, true);
     let ends = run(host, target, 2.);
-    let short = host.rt.state.column.offset();
-    checks.check("a new tab stops short, and nothing's drawn", ends && short == 78., (ends, short));
-    host.set_size((1280., 900.), 2.);
-    run(host, target, 0.5);
-    checks.check("another size of window has it whole", at_rest(host), ());
-    host.set_size((1280., 800.), 2.);
-    go(host, How::Opened, true);
-    host.update(|ui| ui.column.finish());
-    let ends = run(host, target, 2.);
-    checks.check("and so does something opened in it", ends && at_rest(host), ends);
+    checks.check("a new tab goes all the way", ends && at_rest(host), ends);
+    check_new_tab_edge(host, target, checks, area);
     host.update(|ui| {
+        ui.stand_in = fiber_ui::stand_in::StandIn::None;
         ui.column.still = true;
-        ui.column.go(How::Switched, true, area);
+        ui.column.go(How::Switched, true, area, None);
     });
     checks.check("with less motion, it's there at once", at_rest(host), ());
     host.update(|ui| ui.column.still = false);
+}
+
+/// The edge of the page that a new tab was opened from, which is as much on it as its mark is.
+fn check_new_tab_edge(
+    host: &mut Host,
+    target: &Offscreen,
+    checks: &mut Checks,
+    area: fiber_ui::rect::Rect,
+) {
+    use fiber_ui::{
+        column::{How, edge},
+        stand_in::{Event, StandIn},
+    };
+    let shown = |host: &Host| host.rect(&edge::edge_key(12));
+    // Where that is from the page's top, for each frame until it's there.
+    let steps = |host: &mut Host, seconds: f64| {
+        let start = Instant::now();
+        let mut off = vec![];
+        while start.elapsed().as_secs_f64() < seconds {
+            let drew = host.frame(target) != Drawn::Same;
+            let ui = &host.rt.state;
+            let (top, scale) = match ui.back.page_place() {
+                Some((rect, scale)) => (rect.y, scale),
+                None => (ui.column.offset(), 1.),
+            };
+            if drew && let Some([_, y, _, h]) = shown(host) {
+                off.push(((y - top) / scale + 54.).abs().max((h / scale - 108.).abs()));
+            }
+            host.wait();
+        }
+        (off.len() > 3 && off.iter().all(|off| *off < 0.6), off)
+    };
+    host.update(|ui| {
+        ui.page.set_place(area, 0.);
+        ui.stand_in = StandIn::NewTab;
+        ui.new_tab_from = Some(12);
+        ui.column.go(How::Opened, true, area, None);
+        ui.show(Front::Omnibar);
+    });
+    let (is_on_it, off) = steps(host, 0.7);
+    checks.check("a new tab comes with the edge of the page it's from", is_on_it, off);
+    let edge = [32., -54., 1216., 108.];
+    checks.check("at its top", shown(host) == Some(edge), shown(host));
+    run(host, target, 0.5);
+    save(host, "53-new-tab-from");
+    host.pointer_move(640., 20.);
+    host.pointer_move(641., 20.);
+    run(host, target, 0.5);
+    save(host, "54-new-tab-from-hovered");
+    click(host, &edge::close_key(12));
+    let got = tab_events(host);
+    checks.check("its close button", got == [fiber_ui::tabs::Event::Close(12)], got);
+    host.rt.state.stand_in_events.clear();
+    host.pointer_down(500., 30.);
+    host.pointer_up(500., 30.);
+    let got: Vec<_> = host.rt.state.stand_in_events.drain(..).collect();
+    checks.check("a click goes back to it", got == [Event::GoBack], got);
+
+    host.update(|ui| ui.show(Front::Tabs));
+    let (is_on_it, off) = steps(host, 0.7);
+    checks.check("stepping back, it stays on the page", is_on_it, off);
+    let opacity = |host: &Host, key: &str| host.rt.presented(key).map(|(_, opacity)| opacity);
+    let outline = |host: &Host| opacity(host, "new-tab-edge-outline");
+    run(host, target, 0.6);
+    let looks = (opacity(host, &edge::edge_key(12)), outline(host));
+    checks.check("as an outline", looks == (Some(0.), Some(1.)), looks);
+    save(host, "55-new-tab-from-back");
+    host.update(|ui| ui.show(Front::Nothing));
+    let (is_on_it, off) = steps(host, 0.7);
+    checks.check("and as that comes back", is_on_it, off);
+    checks.check("where it was", shown(host) == Some(edge), shown(host));
+    run(host, target, 0.6);
+    let looks = (opacity(host, &edge::edge_key(12)), outline(host));
+    checks.check("and as it was", looks == (Some(1.), None), looks);
+
+    host.update(|ui| {
+        ui.stand_in = StandIn::None;
+        ui.column.go(How::Switched, false, area, Some(12));
+    });
+    run(host, target, 0.05);
+    let left = host.rt.state.column.leaving_new_tab().map(|(_, rect)| rect.y - 54.);
+    let is_with_it = shown(host).zip(left).is_some_and(|(edge, y)| (edge[1] - y).abs() < 0.6);
+    checks.check("it goes with the new tab", is_with_it, (shown(host), left));
+    let ends = run(host, target, 2.);
+    checks.check("and nothing's left of it", ends && shown(host).is_none(), shown(host));
 }

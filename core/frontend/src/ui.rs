@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-use rune::{Anim, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, el};
+use rune::{Anim, Cx, El, Key, KeyEvent, Mods, TextEdit, Transition, Tx, el};
 
 use crate::{
     bubbles::{self, Bubbles},
@@ -68,6 +68,9 @@ pub struct Ui {
     pub back: Back,
     pub edge: Edge,
     pub stand_in: StandIn,
+    /// The tab that the active one was opened from, if it's a new tab.
+    pub new_tab_from: Option<i32>,
+    pub is_on_new_tab_edge: bool,
     /// Where a split's other page is, and what's in place of it.
     pub beside: (Rect, StandIn),
     pub stand_in_events: VecDeque<stand_in::Event>,
@@ -103,7 +106,8 @@ pub struct Along {
     falls: Option<f32>,
     near: f32,
     is_back: bool,
-    waits: bool,
+    /// Where the page's edge is, which the sidebar goes by.
+    edge: f32,
 }
 
 impl Along {
@@ -181,8 +185,20 @@ impl Ui {
             falls: self.column.draws().then(|| self.column.offset()),
             near: self.near(),
             is_back: self.back.is_shown(),
-            waits: self.tabs.waits(self.back.share()),
+            edge: self.back.edge(),
         }
+    }
+
+    /// The tab whose edge the active one has at its top, as it's a new tab.
+    fn new_tab_edge(&self) -> Option<i32> {
+        let is_new_tab = matches!(self.stand_in, StandIn::NewTab | StandIn::Incognito);
+        self.new_tab_from.filter(|_| is_new_tab)
+    }
+
+    /// Whether there are tabs in sight with none of the lists of them open.
+    pub fn shows_edges(&self) -> bool {
+        let new_tab = self.new_tab_edge().is_some() || self.column.leaving_new_tab().is_some();
+        self.edge.is_shown() || new_tab
     }
 
     /// How much there is of what's over the page, which goes as it's stepped back from.
@@ -362,9 +378,48 @@ impl Ui {
     }
 }
 
+/// The edges of the pages that the new tab was opened from, and one that's going.
+fn new_tab_edges(ui: &Ui) -> Vec<El> {
+    if ui.profiles.open {
+        return vec![];
+    }
+    let find = |id: i32| ui.tabs.tabs.iter().find(|tab| tab.id == id);
+    let on = |key: &'static str, (x, y): (f32, f32), scale: f32| {
+        el().key(key)
+            .absolute(x, y)
+            .size(ui.size.0, ui.size.1)
+            .frame_motion(Anim::INSTANT)
+            .origin(0., 0.)
+            .scale(scale)
+            .scale_motion(Anim::INSTANT)
+            .opacity_motion(Anim::INSTANT)
+            .transition(Transition::none())
+    };
+    let here = ui.new_tab_edge().and_then(find).and_then(|tab| {
+        let (at, scale) = match ui.back.page_place() {
+            Some((rect, scale)) => ((rect.x, rect.y), scale),
+            None if ui.back.is_shown() => return None,
+            None => ((0., ui.column.offset()), 1.),
+        };
+        let back = ui.back.share();
+        let edge = edge::over_new_tab(tab, ui.over_page(), ui.is_on_new_tab_edge, back);
+        Some(on("on-new-tab", at, scale).opacity(1. - ui.back.page_dimming()).child(edge))
+    });
+    let leaving = ui.column.leaving_new_tab().and_then(|(from, rect)| {
+        let page = Rect { x: 0., y: 0., ..rect };
+        let edge = edge::over_new_tab(find(from)?, page, false, 0.);
+        Some(on("on-left-new-tab", (rect.x, rect.y), 1.).child(edge))
+    });
+    here.into_iter().chain(leaving).collect()
+}
+
 pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
     let page = ui.over_page();
     let size = (page.w, page.h);
+    let new_tab = new_tab_edges(ui);
+    // Under what else is over the page, but otherwise over what dims that, as it can be clicked.
+    let is_under = ui.prompts.shown().is_some() || ui.find.open || ui.notices.shows_anything();
+    let (under, over) = if is_under { (new_tab, vec![]) } else { (vec![], new_tab) };
     // What's in the page's place, or right on it, moves with it.
     let (on_page_at, scale) = match ui.back.page_place() {
         Some((rect, scale)) => ((rect.x, rect.y), scale),
@@ -405,6 +460,7 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
         .children(swipe::view(&ui.swipe, ui.page.place()))
         .children(column::view(&ui.column))
         .child(on_page)
+        .children(under)
         .children((!ui.is_covered()).then(|| page::grip(&ui.page)).flatten())
         .child(
             el().key("near")
@@ -420,9 +476,10 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
         .children(
             (ui.omnibar.open
                 || ui.palette.open
-                || (ui.tabs.open && !ui.back.is_shown() && !ui.tabs.waits(0.)))
+                || (ui.tabs.open && !ui.back.is_shown() && !ui.tabs.waits()))
             .then(|| panel::dimming(ui.size)),
         )
+        .children(over)
         .children(omnibar::view(&ui.omnibar, ui.size))
         .children(omnibar::numbers(&ui.omnibar))
         .children(palette::view(&ui.palette, ui.size))

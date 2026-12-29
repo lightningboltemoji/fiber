@@ -5,6 +5,8 @@
 #include <algorithm>
 
 #include "base/apple/scoped_cftyperef.h"
+#include "base/functional/bind.h"
+#include "base/location.h"
 #include "content/public/browser/web_contents.h"
 #import "fiber/browser/window/page_cards_mac.h"
 #import "fiber/browser/window/view_blur_mac.h"
@@ -14,14 +16,23 @@ namespace {
 
 constexpr CGFloat kVeilBlur = 24;
 constexpr CFTimeInterval kBackdropFade = 0.25;
+// How long after a page last moved it's there to stay.
+constexpr base::TimeDelta kSettleDelay = base::Milliseconds(100);
 
 }  // namespace
 
-// What a page is in: where it goes, and what a peek does to it.
+// What a page is in: where it goes, and what a peek does to it. As big as all of
+// the pages, for that to be anywhere in it.
 @interface FiberPagePane : NSView
 - (instancetype)initWithPage:(NSView*)page;
 // Its page is `size`, wherever its place is, shrunk to fit it.
 - (void)place:(NSRect)place ofSize:(NSSize)size;
+// The same, for as long as it's on the move: only its layer does, as AppKit works
+// out where the window can be dragged by each time that a view does. Returns
+// whether it has to settle() there afterwards.
+- (BOOL)move:(NSRect)place ofSize:(NSSize)size;
+- (void)settle;
+- (void)round:(CGFloat)radius;
 - (void)slide:(CGFloat)x;
 - (void)cover:(CGFloat)cover blur:(CGFloat)blur dimming:(CGFloat)dimming;
 // Leaves it as it was, for wherever it goes next.
@@ -29,27 +40,46 @@ constexpr CFTimeInterval kBackdropFade = 0.25;
 @end
 
 @implementation FiberPagePane {
+  // Has the page's corners.
+  NSView* _clip;
   NSView* _page;
   CALayer* _dimming;
   FiberViewBlur* _blur;
+  // Where it shows, though its view may be where it was.
+  NSRect _place;
+  CGFloat _radius;
 }
 
 - (instancetype)initWithPage:(NSView*)page {
   if ((self = [super initWithFrame:NSZeroRect])) {
     _page = page;
     self.wantsLayer = YES;
-    self.layer.masksToBounds = YES;
+    self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    _clip = [[NSView alloc] initWithFrame:NSZeroRect];
+    _clip.wantsLayer = YES;
+    _clip.layer.masksToBounds = YES;
+    [self addSubview:_clip];
     // A tab moved here from the background may be hidden.
     page.hidden = NO;
     page.autoresizingMask = NSViewNotSizable;
-    [self addSubview:page];
+    [_clip addSubview:page];
   }
   return self;
 }
 
+- (BOOL)isFlipped {
+  return YES;
+}
+
+- (NSView*)hitTest:(NSPoint)point {
+  NSView* view = [super hitTest:point];
+  return view == self ? nil : view;
+}
+
 - (void)place:(NSRect)place ofSize:(NSSize)size {
-  if (!NSEqualRects(self.frame, place)) {
-    self.frame = place;
+  _place = place;
+  if (!NSEqualRects(_clip.frame, place)) {
+    _clip.frame = place;
   }
   const NSRect page = {NSZeroPoint, size};
   if (!NSEqualRects(_page.frame, page)) {
@@ -57,19 +87,60 @@ constexpr CFTimeInterval kBackdropFade = 0.25;
   }
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
-  self.layer.sublayerTransform =
+  self.layer.sublayerTransform = CATransform3DIdentity;
+  _clip.layer.sublayerTransform =
       size.width > 0 && size.height > 0
           ? CATransform3DMakeScale(NSWidth(place) / size.width,
                                    NSHeight(place) / size.height, 1)
           : CATransform3DIdentity;
+  _clip.layer.cornerRadius = _radius;
   _dimming.frame = CGRect{CGPointZero, size};
+  [CATransaction commit];
+}
+
+- (BOOL)move:(NSRect)place ofSize:(NSSize)size {
+  const NSRect from = _clip.frame;
+  // From out of sight, or to there, it's only once.
+  if (!NSIntersectsRect(place, self.bounds) ||
+      !NSIntersectsRect(from, self.bounds) ||
+      !NSEqualSizes(_page.frame.size, size)) {
+    [self place:place ofSize:size];
+    return NO;
+  }
+  _place = place;
+  const CGFloat across = NSWidth(place) / NSWidth(from);
+  const CGFloat down = NSHeight(place) / NSHeight(from);
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  self.layer.sublayerTransform = CATransform3DScale(
+      CATransform3DMakeTranslation(NSMinX(place) - NSMinX(from) * across,
+                                   NSMinY(place) - NSMinY(from) * down, 0),
+      across, down, 1);
+  _clip.layer.cornerRadius = _radius / across;
+  [CATransaction commit];
+  return !NSEqualRects(place, from);
+}
+
+- (void)settle {
+  if (!NSEqualRects(_place, _clip.frame)) {
+    [self place:_place ofSize:_page.frame.size];
+  }
+}
+
+- (void)round:(CGFloat)radius {
+  _radius = radius;
+  const CGFloat across =
+      NSIsEmptyRect(_clip.frame) ? 1 : NSWidth(_place) / NSWidth(_clip.frame);
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  _clip.layer.cornerRadius = radius / across;
   [CATransaction commit];
 }
 
 - (void)slide:(CGFloat)x {
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
-  self.layer.sublayerTransform = CATransform3DMakeTranslation(x, 0, 0);
+  _clip.layer.sublayerTransform = CATransform3DMakeTranslation(x, 0, 0);
   [CATransaction commit];
 }
 
@@ -82,7 +153,7 @@ constexpr CFTimeInterval kBackdropFade = 0.25;
     _dimming.backgroundColor = NSColor.blackColor.CGColor;
     _dimming.zPosition = 1;
     _dimming.frame = _page.frame;
-    [self.layer addSublayer:_dimming];
+    [_clip.layer addSublayer:_dimming];
     _blur = [[FiberViewBlur alloc] initWithView:_page];
   }
   [CATransaction begin];
@@ -94,7 +165,7 @@ constexpr CFTimeInterval kBackdropFade = 0.25;
 
 - (void)letGo {
   [_blur setRadius:0 duration:0];
-  if (_page.superview == self) {
+  if (_page.superview == _clip) {
     [_page removeFromSuperview];
   }
 }
@@ -171,7 +242,11 @@ namespace fiber {
 PagesViewMac::PagesViewMac(Delegate* delegate, NSView* parent)
     : PagesView(delegate),
       container_([[FiberPagesContainer alloc] initWithFrame:parent.bounds]),
-      blur_([[FiberViewBlur alloc] initWithView:container_]) {
+      blur_([[FiberViewBlur alloc] initWithView:container_]),
+      settles_(FROM_HERE,
+               kSettleDelay,
+               base::BindRepeating(&PagesViewMac::Settle,
+                                   base::Unretained(this))) {
   container_.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   container_.wantsLayer = YES;
   container_.layer.masksToBounds = YES;
@@ -257,9 +332,10 @@ void PagesViewMac::ShowPages() {
         // the tab whether it's visible.
         pane = [[FiberPagePane alloc]
             initWithPage:page.contents->GetNativeView().GetNativeNSView()];
+        pane.frame = container_.bounds;
         panes_[page.contents.get()] = pane;
       }
-      pane.layer.cornerRadius = RadiusAt(page.place);
+      [pane round:RadiusAt(page.place)];
       pane.hidden = IsHidden(page.contents);
       // Moving a view that's in its place already would take its focus.
       if (container_.subviews.lastObject != pane &&
@@ -288,7 +364,12 @@ void PagesViewMac::Transform(content::WebContents* contents,
   const NSRect place =
       card ? NSMakeRect(card->x, card->y, card->width, card->height)
            : bounds.ToCGRect();
-  [pane place:place ofSize:bounds.size().ToCGSize()];
+  const NSSize size = bounds.size().ToCGSize();
+  if (!card) {
+    [pane place:place ofSize:size];
+  } else if ([pane move:place ofSize:size]) {
+    settles_.Reset();
+  }
   pane.alphaValue = card ? card->opacity : 1;
 }
 
@@ -344,14 +425,16 @@ void PagesViewMac::ShowCards(const std::vector<Card>& cards) {
   [CATransaction commit];
 }
 
+void PagesViewMac::Settle() {
+  for (auto& [contents, pane] : panes_) {
+    [pane settle];
+  }
+}
+
 void PagesViewMac::Round(content::WebContents* contents, const float* radius) {
   auto page = std::ranges::find(pages(), contents, &Page::contents);
   if (page != pages().end()) {
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    PaneFor(contents).layer.cornerRadius =
-        radius ? *radius : RadiusAt(page->place);
-    [CATransaction commit];
+    [PaneFor(contents) round:radius ? *radius : RadiusAt(page->place)];
   }
 }
 

@@ -1,14 +1,16 @@
-//! The tabs a page opened behind it: the top edges of the next pages in the column, which show for a
-//! moment at the bottom of the window. Each falls there from where it was opened.
+//! The edges of pages in the column that aren't there. The tabs a page opened behind it are the next
+//! ones: theirs show for a moment at the bottom of the window, where each falls from where it was
+//! opened. That of the page a new tab was opened from is at the top.
 
 use rune::{
-    Color, Drag, El, GesturePhase, Phase, Spring, SpringPair, Transition, Tx, el, row, text,
+    Anim, Color, Drag, El, GesturePhase, Phase, Spring, SpringPair, Transition, Tx, el, row, text,
 };
 
 use crate::{
     host::FINGERS,
     icons::CLOSE,
     rect::Rect,
+    stand_in,
     style::{ink, moved, place, rgba, solid, weigh},
     tabs::{self, TITLE, Tab, favicon},
     ui::Ui,
@@ -33,6 +35,9 @@ const FALL: f64 = 0.24;
 const FALLING: Spring = Spring::new(0.4, 0.);
 const RISE: Spring = Spring::new(0.4, 0.2);
 const SINK: Spring = Spring::new(0.3, 0.);
+/// Of the one on a new tab that's a card itself, whose page may be light or dark.
+const OUTLINE: u32 = 0x80808040;
+const QUIET: u32 = 0x808080ff;
 const SEED: (f32, f32) = (96., 60.);
 /// How far down it's pulled before it goes, and how far the pointer moves before it's pulling.
 const PULL: f32 = 24.;
@@ -170,31 +175,31 @@ impl Edge {
     }
 }
 
-fn edge(edge: &Edge, tab: &Tab, index: usize, window: (f32, f32)) -> El {
-    let id = tab.id;
-    let inset = INSET + index as f32 * STACKED_INSET;
-    let up = SHOWN + index as f32 * STACKED - edge.pulled;
-    let rect = Rect { x: inset, y: window.1 - up, w: window.0 - 2. * inset, h: 2. * SHOWN };
-    let is_hovered = edge.hovered == Some(id);
-    let come = Transition::offset(0., 1.5 * SHOWN).springs(SpringPair::new(RISE, SINK));
-    let title = row()
-        .absolute(48., 0.)
-        .size((rect.w - 96.).max(0.), SHOWN)
+fn title(tab: &Tab, width: f32, top: f32, color: Color) -> El {
+    row()
+        .absolute(48., top)
+        .size((width - 96.).max(0.), SHOWN)
         .center()
         .gap(9.)
         .child(favicon(tab.favicon.as_ref(), &tab.url.0, tab.loading))
         .child(
             text(tabs::title_of(&tab.title))
                 .font(weigh(TITLE, 500.))
-                .color(if is_hovered { Color::WHITE } else { ink(0xd9) })
+                .color(color)
                 .min_w(0.)
                 .truncate(),
-        );
+        )
+}
+
+/// The end of a tab's card that's in sight, `top` down it.
+fn card(tab: &Tab, rect: Rect, top: f32, is_hovered: bool) -> El {
+    let id = tab.id;
+    let title = title(tab, rect.w, top, if is_hovered { Color::WHITE } else { ink(0xd9) });
     let close = is_hovered.then(|| {
         row()
             .key(close_key(id))
             .label("Close tab")
-            .absolute(rect.w - 15. - CLOSE_BUTTON, (SHOWN - CLOSE_BUTTON) / 2.)
+            .absolute(rect.w - 15. - CLOSE_BUTTON, top + (SHOWN - CLOSE_BUTTON) / 2.)
             .size(CLOSE_BUTTON, CLOSE_BUTTON)
             .center()
             .radius(CLOSE_BUTTON / 2.)
@@ -211,10 +216,52 @@ fn edge(edge: &Edge, tab: &Tab, index: usize, window: (f32, f32)) -> El {
         .continuous_corners()
         .fill(rgba(if is_hovered { 0x323238ff } else { FILL }))
         .border(1., ink(0x24))
+        .motion(RISE)
+        .on_secondary_press(move |ui: &mut Ui, at, _| {
+            ui.menu.show((at.x, at.y), ui.tabs.menu(&tabs::Item::Tab(id)));
+        })
+        .child(title)
+        .children(close)
+}
+
+/// On a new tab, at the top of its `page`: the end of the card of the one it was opened from, which
+/// is up from there. It's as much a part of the page as its mark is, wherever that goes, and as
+/// quiet once that's a card itself, `back` being how far it is from the window to there.
+pub fn over_new_tab(tab: &Tab, page: Rect, is_hovered: bool, back: f32) -> El {
+    let rect = Rect { x: INSET, y: -SHOWN, w: page.w - 2. * INSET, h: 2. * SHOWN };
+    let goes = Transition::offset(0., -1.5 * SHOWN).springs(SpringPair::new(RISE, SINK));
+    let edge = card(tab, rect, SHOWN, is_hovered)
+        .shadow(4., 26., rgba(0x00000073))
+        .opacity(1. - back)
+        .opacity_motion(Anim::INSTANT)
+        .transition(goes)
+        .on_hover_change(|ui: &mut Ui, on, _| ui.is_on_new_tab_edge = on)
+        .on_press(|ui: &mut Ui| ui.stand_in_events.push_back(stand_in::Event::GoBack));
+    let outline = (back > 0.).then(|| {
+        place(el(), rect)
+            .key("new-tab-edge-outline")
+            .radius(RADIUS)
+            .continuous_corners()
+            .border(1., rgba(OUTLINE))
+            .opacity(back)
+            .opacity_motion(Anim::INSTANT)
+            .transition(Transition::none())
+            .child(title(tab, rect.w, SHOWN, rgba(QUIET)).opacity(0.8))
+    });
+    let clip = place(el(), page).key("new-tab-edge").clip_rounded(0.).instant_entrances();
+    clip.child(edge).children(outline)
+}
+
+fn edge(edge: &Edge, tab: &Tab, index: usize, window: (f32, f32)) -> El {
+    let id = tab.id;
+    let inset = INSET + index as f32 * STACKED_INSET;
+    let up = SHOWN + index as f32 * STACKED - edge.pulled;
+    let rect = Rect { x: inset, y: window.1 - up, w: window.0 - 2. * inset, h: 2. * SHOWN };
+    let come = Transition::offset(0., 1.5 * SHOWN).springs(SpringPair::new(RISE, SINK));
+    card(tab, rect, 0., edge.hovered == Some(id))
         .shadow(-4., 26., rgba(0x00000073))
         // The latest is in front.
         .paint_order(-(index as i16))
-        .motion(RISE)
         .transition(come)
         .on_hover_change(|ui: &mut Ui, on, _| ui.edge.hold(on))
         .on_pointer_move_local(move |ui: &mut Ui, _, tx| {
@@ -230,11 +277,6 @@ fn edge(edge: &Edge, tab: &Tab, index: usize, window: (f32, f32)) -> El {
                 _ => {}
             }
         })
-        .on_secondary_press(move |ui: &mut Ui, at, _| {
-            ui.menu.show((at.x, at.y), ui.tabs.menu(&tabs::Item::Tab(id)));
-        })
-        .child(title)
-        .children(close)
 }
 
 pub fn view(shown: &Edge, all: &[Tab], window: (f32, f32)) -> Vec<El> {

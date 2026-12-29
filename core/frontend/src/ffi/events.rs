@@ -73,6 +73,7 @@ enum Kind {
     CloseMenu,
     ReloadCrashed,
     ExplainCrash,
+    LeaveNewTab,
     RunExtension,
     PinExtension,
     ExtensionMenu,
@@ -237,6 +238,7 @@ fn tell_profiles(event: profiles::Event) -> Told {
 fn tell_stand_in(event: stand_in::Event) -> Told {
     let kind = match event {
         stand_in::Event::OpenOmnibar => Kind::EditAddress,
+        stand_in::Event::GoBack => Kind::LeaveNewTab,
         stand_in::Event::Button => Kind::ReloadCrashed,
         stand_in::Event::Help => Kind::ExplainCrash,
     };

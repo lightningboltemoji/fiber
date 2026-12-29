@@ -6,6 +6,7 @@
 #include <map>
 
 #include "base/memory/raw_ptr.h"
+#include "base/timer/timer.h"
 #include "fiber/browser/window/pages_view.h"
 
 @class FiberPageCards;
@@ -58,6 +59,8 @@ class PagesViewMac : public PagesView {
 
   FiberPagePane* PaneFor(content::WebContents* contents) const;
   CGFloat RadiusAt(Page::Place place) const;
+  // Has the pages that moved be where they show.
+  void Settle();
 
   FiberPagesContainer* __strong container_;
   FiberViewBlur* __strong blur_;
@@ -67,6 +70,7 @@ class PagesViewMac : public PagesView {
   bool has_veil_ = false;
   // Each of the pages', by its address, as they may be gone before their panes.
   std::map<const void*, FiberPagePane * __strong> panes_;
+  base::RetainingOneShotTimer settles_;
 };
 
 }  // namespace fiber

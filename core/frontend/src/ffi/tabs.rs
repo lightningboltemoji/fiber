@@ -269,7 +269,7 @@ pub extern "C" fn fiber_ui_show_downloads(ui: &mut FiberUi) {
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_lists_tabs(ui: &mut FiberUi) -> bool {
     let state = ui.state();
-    state.tabs.open || state.palette.open || state.edge.is_shown()
+    state.tabs.open || state.palette.open || state.shows_edges()
 }
 
 #[repr(C)]

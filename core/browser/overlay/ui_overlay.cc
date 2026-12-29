@@ -305,10 +305,6 @@ void UiOverlay::Show(Shown shown) {
     // Tries again to make it.
     StartFrames();
   }
-  if (before == Shown::kOmnibar) {
-    // It's for a new tab that it's kept short of its place.
-    FinishColumn();
-  }
   if (before == Shown::kProfiles) {
     std::exchange(profile_switcher_, nullptr)->DidCloseSoon();
   }
@@ -548,7 +544,7 @@ void UiOverlay::CloseByUser() {
   const bool showed_tabs = shown_ == Shown::kTabs;
   const bool showed_omnibar = shown_ == Shown::kOmnibar;
   Close();
-  if (showed_omnibar && delegate_->DidDismissOmnibar()) {
+  if (showed_omnibar && delegate_->DropNewTab()) {
     return;
   }
   if (showed_tabs) {
@@ -710,12 +706,15 @@ void UiOverlay::BeginSwipe(bool back, const SkBitmap& bitmap) {
   }
 }
 
-void UiOverlay::MoveColumn(int how, bool down, const gfx::Rect& area) {
+void UiOverlay::MoveColumn(int how,
+                           bool down,
+                           const gfx::Rect& area,
+                           int32_t left_from) {
   if (!ui_) {
     delegate_->PlaceColumn(nullptr, nullptr);
     return;
   }
-  Lib()->fiber_ui_move_column(ui_, how, down, ToUiRect(area));
+  Lib()->fiber_ui_move_column(ui_, how, down, ToUiRect(area), left_from);
   // So that they don't show where they belong first, until the UI's next frame.
   placed_column_ = true;
   PlaceColumn();
@@ -994,6 +993,7 @@ bool UiOverlay::UpdateSize() {
     tabs_->SendTo(ui_, scale_);
     SendPage();
     SendStandIn();
+    SetNewTabFrom(new_tab_from_);
     SetSplitSides(split_gap_, split_other_, split_stand_in_);
     SetPageAlone(is_page_alone_);
     Lib()->fiber_ui_show_passthrough(ui_, shows_passthrough_);
@@ -1202,9 +1202,10 @@ void UiOverlay::PlaceColumn() {
   }
 }
 
-void UiOverlay::FinishColumn() {
+void UiOverlay::SetNewTabFrom(int32_t tab) {
+  new_tab_from_ = tab;
   if (ui_) {
-    Lib()->fiber_ui_finish_column(ui_);
+    Lib()->fiber_ui_set_new_tab_from(ui_, tab);
   }
 }
 

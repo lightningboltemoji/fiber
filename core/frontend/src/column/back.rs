@@ -159,6 +159,16 @@ impl Back {
         if self.is_gentle { share.powi(3) } else { share }
     }
 
+    /// How far the page's left edge has come.
+    pub fn edge(&self) -> f32 {
+        mix(0., self.card_rect().x, self.share())
+    }
+
+    /// Whether it's between the page and all the way back from it, as the sidebar moves too then.
+    pub fn is_on_the_way(&self) -> bool {
+        (0.0..1.).contains(&self.share()) && self.is_shown()
+    }
+
     /// Whether any of it shows.
     pub fn is_shown(&self) -> bool {
         self.is_back || self.share() > 0.
@@ -505,6 +515,17 @@ impl Back {
         Some((rect, rect.w / self.size.0.max(1.)))
     }
 
+    /// How dark that is, away from the middle.
+    pub fn page_dimming(&self) -> f32 {
+        let middle = self.slot(0.).y - self.roll.sample(self.now).0;
+        let away = |(rect, _): (Rect, f32)| ((rect.y - middle) / self.pitch()).abs();
+        self.page_place().map_or(0., |place| self.dimming(away(place)))
+    }
+
+    fn dimming(&self, away: f32) -> f32 {
+        DIMMING * away.min(1.) * smooth(0., 0.5, self.share())
+    }
+
     /// Whether the browser has the card's page, and it can be seen.
     fn is_live(&self, card: &Card, place: i32) -> bool {
         if !self.is_back && place == 0 {
@@ -560,7 +581,7 @@ pub fn sheets(back: &Back) -> Vec<Sheet> {
         Sheet {
             tab: card.tab,
             picture: if back.is_live(card, places) { 0. } else { 1. - uncovered },
-            dimming: DIMMING * away.min(1.) * smooth(0., 0.5, share),
+            dimming: back.dimming(away),
             edge: EDGE * share,
             ..Sheet::new(key(&card.item), Placed { rect, radius: back.radius() })
         }

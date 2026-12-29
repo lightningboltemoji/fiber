@@ -784,6 +784,10 @@ void FiberBrowserWindow::UpdateUserTab() {
   if (!passes_through_ && from != tab) {
     DidGoToTab(tab, stepping_ || closed ? nullptr : from);
   }
+  auto new_tab_from = [this](tabs::TabInterface* tab) {
+    tabs::TabInterface* from = tab ? NewTabFrom(tab) : nullptr;
+    return from ? from->GetHandle().raw_value() : 0;
+  };
   ui_->DidGoToPage(
       dropping_    ? FIBER_UI_DROPPED_NEW_TAB
       : closed     ? FIBER_UI_CLOSED_PAGE
@@ -791,7 +795,10 @@ void FiberBrowserWindow::UpdateUserTab() {
       : !stepping_ && IsEmptyNewTabPage(tab->GetContents())
           ? FIBER_UI_OPENED_NEW_TAB
           : FIBER_UI_SWITCHED,
-      /*down=*/closed ? index >= closed_index_ : index > index_before);
+      /*down=*/closed ? index >= closed_index_ : index > index_before,
+      new_tab_from(tab),
+      // One that's dropped goes back to where it's from.
+      dropping_ ? tab->GetHandle().raw_value() : new_tab_from(before));
 }
 
 bool FiberBrowserWindow::WillCloseTabs(
@@ -832,13 +839,27 @@ bool FiberBrowserWindow::WillCloseTabs(
   return true;
 }
 
+tabs::TabInterface* FiberBrowserWindow::NewTabFrom(
+    tabs::TabInterface* tab) const {
+  // An extension's has something in it.
+  return IsEmptyNewTabPage(tab->GetContents())
+             ? TabCameFrom(*browser_->GetTabStripModel(), tab)
+             : nullptr;
+}
+
+void FiberBrowserWindow::LeaveNewTab() {
+  tabs::TabInterface* tab = browser_->GetTabStripModel()->GetActiveTab();
+  tabs::TabInterface* from = tab ? NewTabFrom(tab) : nullptr;
+  if (from && !DropNewTab()) {
+    SelectTab(from->GetHandle().raw_value());
+  }
+}
+
 bool FiberBrowserWindow::DropNewTab() {
   TabStripModel* model = browser_->GetTabStripModel();
   tabs::TabInterface* tab = model->GetActiveTab();
-  // An extension's has something in it, and the window keeps one tab that isn't
-  // a pin's.
-  if (!tab || !IsEmptyNewTabPage(tab->GetContents()) ||
-      !TabCameFrom(*model, tab) ||
+  // The window keeps one tab that isn't a pin's.
+  if (!tab || !NewTabFrom(tab) ||
       model->count() - model->IndexOfFirstNonPinnedTab() < 2) {
     return false;
   }

@@ -501,6 +501,7 @@ pub extern "C" fn fiber_ui_move_column(
     how: c_int,
     down: bool,
     area: FiberUiRect,
+    left_from: i32,
 ) {
     let how = match how {
         0 => column::How::Switched,
@@ -509,7 +510,8 @@ pub extern "C" fn fiber_ui_move_column(
         3 => column::How::Opened,
         _ => column::How::Dropped,
     };
-    ui.host.update(|ui| ui.column.go(how, down, area.into()));
+    let left_from = (left_from != 0).then_some(left_from);
+    ui.host.update(|ui| ui.column.go(how, down, area.into(), left_from));
 }
 
 #[unsafe(no_mangle)]
@@ -518,9 +520,10 @@ pub extern "C" fn fiber_ui_stop_column(ui: &mut FiberUi) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn fiber_ui_finish_column(ui: &mut FiberUi) {
-    if ui.host.rt.state.column.stops_short() {
-        ui.host.update(|ui| ui.column.finish());
+pub extern "C" fn fiber_ui_set_new_tab_from(ui: &mut FiberUi, tab: i32) {
+    let from = (tab != 0).then_some(tab);
+    if ui.host.rt.state.new_tab_from != from {
+        ui.host.update(|ui| ui.new_tab_from = from);
     }
 }
 

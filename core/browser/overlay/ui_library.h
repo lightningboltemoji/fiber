@@ -118,7 +118,7 @@ struct UiLibrary {
   F(fiber_ui_set_peeks)             \
   F(fiber_ui_move_column)           \
   F(fiber_ui_stop_column)           \
-  F(fiber_ui_finish_column)         \
+  F(fiber_ui_set_new_tab_from)      \
   F(fiber_ui_column)                \
   F(fiber_ui_back)                  \
   F(fiber_ui_cards)                 \
