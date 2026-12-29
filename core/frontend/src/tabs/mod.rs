@@ -755,6 +755,7 @@ impl Tabs {
             Key::Escape if self.extensions_open => self.show_extensions(false),
             Key::Escape => self.events.push_back(Event::Dismiss),
             Key::Command('s') => self.finish(),
+            Key::Command('l') if self.held.is_none() => self.press_address(),
             Key::Command('w') if !event.mods.shift => self.close_selected(),
             Key::Command('z') if !event.mods.shift => self.undo_deletion(),
             Key::Backspace | Key::Delete => self.remove_selected(),

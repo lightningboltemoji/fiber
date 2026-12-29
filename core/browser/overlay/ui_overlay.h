@@ -187,6 +187,8 @@ class UiOverlay {
   bool ShowsTabs() const { return shown_ == Shown::kTabs; }
   bool ShowsPalette() const { return shown_ == Shown::kPalette; }
   void ToggleTabs();
+  // Now, rather than with the next frame.
+  void SendTabs();
   // The tabs, to go through `recent` for as long as Control is held, `by` on
   // from its first, the active tab. See fiber_ui_hold_tabs().
   void HoldTabs(const std::vector<int32_t>& recent, int by);

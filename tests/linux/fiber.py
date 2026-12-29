@@ -613,6 +613,38 @@ def go_cards(pointer):
 
 
 @part
+def go_address(pointer):
+    """With only the tab hix. The address, and a new tab's, from the tabs."""
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/second")
+    key("Return")
+    until(title, "Second page")
+    key("s", "CTRL")
+    time.sleep(0.6)
+    key("Up")
+    time.sleep(0.6)
+    key("l", "CTRL")
+    check("Ctrl+L goes to the page on the card", until(title, "hix") == "hix", title())
+    type_text(f"127.0.0.1:{PORT}/third")
+    key("Return")
+    both = ["second", "third"]
+    check("whose address it edits", until(lambda: sorted(pages()), both) == both, pages())
+    key("s", "CTRL")
+    time.sleep(0.6)
+    key("t", "CTRL")
+    type_text(f"127.0.0.1:{PORT}/first")
+    key("Return")
+    every = ["first", "second", "third"]
+    check("a new tab is typed in as it comes", until(lambda: sorted(pages()), every) == every, pages())
+    close_page("second")
+    close_page("third")
+    until(pages, ["first"])
+    type_text("hix")
+    until(title, "hix")
+
+
+@part
 def go_resized(pointer):
     """With only the tab hix. A page's card never has it as it was laid out in a window of another size."""
     home = window()["address"]

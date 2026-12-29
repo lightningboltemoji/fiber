@@ -571,6 +571,12 @@ bool UiOverlay::ListsTabs() const {
   return ui_ && Lib()->fiber_ui_lists_tabs(ui_);
 }
 
+void UiOverlay::SendTabs() {
+  if (ui_) {
+    tabs_->SendTo(ui_, scale_);
+  }
+}
+
 void UiOverlay::UpdateList() {
   if (ListsTabs()) {
     StartFrames();

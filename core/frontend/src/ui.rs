@@ -7,7 +7,7 @@ use rune::{Anim, Cx, El, Key, KeyEvent, Mods, TextEdit, Transition, Tx, el};
 use crate::{
     bubbles::{self, Bubbles},
     column::{
-        self, Column,
+        self, Column, Placed,
         back::Back,
         edge::{self, Edge},
     },
@@ -25,7 +25,7 @@ use crate::{
     prompt::{self, Prompts},
     rect::Rect,
     stand_in::{self, StandIn},
-    style::place,
+    style::{has_native_glass, place},
     swipe::{self, Swipe},
     tabs::{self, Tab, Tabs},
 };
@@ -177,6 +177,7 @@ impl Ui {
     /// and not whenever they move.
     pub fn along(&self) -> Along {
         let has_on_page = self.peek.shows_anything()
+            || self.omnibar.is_seen()
             || self.stand_in != StandIn::None
             || self.beside.1 != StandIn::None;
         let place = self.back.page_place().map(|(rect, scale)| (rect.x, rect.y, scale));
@@ -199,6 +200,29 @@ impl Ui {
     pub fn shows_edges(&self) -> bool {
         let new_tab = self.new_tab_edge().is_some() || self.column.leaving_new_tab().is_some();
         self.edge.is_shown() || new_tab
+    }
+
+    fn whole(&self) -> Placed {
+        Placed { rect: Rect { x: 0., y: 0., w: self.size.0, h: self.size.1 }, radius: 0. }
+    }
+
+    /// Where the page is that the omnibar is on, which it goes with, and how much there is of it
+    /// there: less the further the window steps back, as the list has the address then.
+    pub fn omnibar_place(&self) -> (Placed, f32) {
+        let there = self.whole();
+        if !self.omnibar.is_seen() {
+            return (there, 1.);
+        }
+        let is_left = self.omnibar.tab != self.active_tab;
+        if let Some([active, asked]) = self.back.places() {
+            let placed = if is_left { asked } else { active };
+            let share = 1. - self.back.share();
+            return placed.map_or((there, 0.), |it| (it, share * self.back.opacity(it.rect)));
+        }
+        // The falling tab is drawn over the browser's glass, and would leave only the words on it.
+        let is_hidden = is_left && self.column.drops() && has_native_glass();
+        let placed = self.column.place(is_left, self.size).unwrap_or(there);
+        (placed, if is_hidden { 0. } else { 1. })
     }
 
     /// How much there is of what's over the page, which goes as it's stepped back from.
@@ -244,6 +268,9 @@ impl Ui {
         let (prompts, finds) = (self.focused && self.keyboard == Keyboard::Prompt, self.finds());
         // Rune takes it from a field as something else is pressed.
         let types = self.omnibar.open;
+        if self.omnibar.open {
+            (self.omnibar.tab, self.omnibar.trip) = (self.active_tab, self.column.trips);
+        }
         let changed = self.prompts.set_focused(prompts)
             | (self.find.field.focused != finds)
             | (self.omnibar.field.focused != types)
@@ -355,7 +382,7 @@ impl Ui {
         self.page.hide_status();
         self.notices.dismiss();
         self.edge.dismiss();
-        self.omnibar.open = front == Front::Omnibar;
+        self.omnibar.set_open(front == Front::Omnibar);
         self.tabs.set_open(front == Front::Tabs);
         self.profiles.set_open(front == Front::Profiles);
         self.palette.set_open(front == Front::Palette);
@@ -378,23 +405,44 @@ impl Ui {
     }
 }
 
+/// For what's on a page, as large as the window, whose place that is and how much smaller.
+fn on_page(ui: &Ui, key: impl Into<String>, (x, y): (f32, f32), scale: f32) -> El {
+    el().key(key.into())
+        .absolute(x, y)
+        .size(ui.size.0, ui.size.1)
+        .frame_motion(Anim::INSTANT)
+        .origin(0., 0.)
+        .scale(scale)
+        .scale_motion(Anim::INSTANT)
+        .opacity_motion(Anim::INSTANT)
+        .transition(Transition::none())
+}
+
+/// What dims the page under the omnibar or the palette, and the omnibar. The palette is of all the
+/// tabs, so that stays as the pages go.
+fn omnibar(ui: &Ui) -> (El, El) {
+    let on = |key: &str, (Placed { rect, radius }, opacity): (Placed, f32)| {
+        let scale = rect.w / ui.size.0.max(1.);
+        // Anew with each page, or it would come from the one before.
+        let key = format!("{key}-{}", ui.omnibar.trip);
+        let on = on_page(ui, key, (rect.x, rect.y), scale).opacity(opacity);
+        let on = if ui.column.sets_out() { on.instant_entrances() } else { on };
+        (on, radius / scale.max(0.01))
+    };
+    let place = ui.omnibar_place();
+    // One for both, so that going from one to the other doesn't brighten the page.
+    let (dimming, radius) = on("dims", if ui.palette.open { (ui.whole(), 1.) } else { place });
+    let dims = ui.omnibar.open || ui.palette.open;
+    let dimming = dimming.children(dims.then(|| panel::dimming(ui.size, radius)));
+    (dimming, on("omnibar", place).0.children(omnibar::view(&ui.omnibar, ui.size)))
+}
+
 /// The edges of the pages that the new tab was opened from, and one that's going.
 fn new_tab_edges(ui: &Ui) -> Vec<El> {
     if ui.profiles.open {
         return vec![];
     }
     let find = |id: i32| ui.tabs.tabs.iter().find(|tab| tab.id == id);
-    let on = |key: &'static str, (x, y): (f32, f32), scale: f32| {
-        el().key(key)
-            .absolute(x, y)
-            .size(ui.size.0, ui.size.1)
-            .frame_motion(Anim::INSTANT)
-            .origin(0., 0.)
-            .scale(scale)
-            .scale_motion(Anim::INSTANT)
-            .opacity_motion(Anim::INSTANT)
-            .transition(Transition::none())
-    };
     let here = ui.new_tab_edge().and_then(find).and_then(|tab| {
         let (at, scale) = match ui.back.page_place() {
             Some((rect, scale)) => ((rect.x, rect.y), scale),
@@ -404,12 +452,14 @@ fn new_tab_edges(ui: &Ui) -> Vec<El> {
         let back = ui.back.share();
         let edge = edge::over_new_tab(tab, ui.over_page(), ui.is_on_new_tab_edge, back);
         let opacity = ui.back.page_opacity() * (1. - ui.back.page_dimming());
-        Some(on("on-new-tab", at, scale).opacity(opacity).child(edge))
+        // By where it's from, which the browser says a moment after it's there.
+        let key = format!("on-new-tab-{}", tab.id);
+        Some(on_page(ui, key, at, scale).opacity(opacity).child(edge))
     });
     let leaving = ui.column.leaving_new_tab().and_then(|(from, rect)| {
         let page = Rect { x: 0., y: 0., ..rect };
         let edge = edge::over_new_tab(find(from)?, page, false, 0.);
-        Some(on("on-left-new-tab", (rect.x, rect.y), 1.).child(edge))
+        Some(on_page(ui, "on-left-new-tab", (rect.x, rect.y), 1.).child(edge))
     });
     here.into_iter().chain(leaving).collect()
 }
@@ -418,6 +468,7 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
     let page = ui.over_page();
     let size = (page.w, page.h);
     let new_tab = new_tab_edges(ui);
+    let (dimming, omnibar) = omnibar(ui);
     // Under what else is over the page, but otherwise over what dims that, as it can be clicked.
     let is_under = ui.prompts.shown().is_some() || ui.find.open || ui.notices.shows_anything();
     let (under, over) = if is_under { (new_tab, vec![]) } else { (vec![], new_tab) };
@@ -426,23 +477,18 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
         Some((rect, scale)) => ((rect.x, rect.y), scale),
         None => (ui.column.offset(), 1.),
     };
-    let on_page = el()
-        .key("on-page")
-        .absolute(on_page_at.0, on_page_at.1)
-        .size(ui.size.0, ui.size.1)
-        .frame_motion(Anim::INSTANT)
-        .origin(0., 0.)
-        .scale(scale)
-        .scale_motion(Anim::INSTANT)
+    let in_place = place(el(), ui.whole().rect).key(format!("in-place-{}", ui.column.trips));
+    let in_place = if ui.column.sets_out() { in_place.instant_entrances() } else { in_place };
+    let on_page = on_page(ui, "on-page", on_page_at, scale)
         .opacity(ui.back.page_opacity())
-        .opacity_motion(Anim::INSTANT)
         .children(peek::view(&ui.peek))
         // What the UI draws isn't blurred under the profiles.
-        .children(
-            (!ui.profiles.open)
-                .then(|| stand_in::view(&ui.stand_in, ui.page.place().0, ui.page.place().1))
-                .into_iter()
-                .flatten(),
+        .child(
+            in_place.children(
+                (!ui.profiles.open)
+                    .then(|| stand_in::view(&ui.stand_in, ui.page.place().0, ui.page.place().1))
+                    .flatten(),
+            ),
         )
         .children(
             (!ui.profiles.open).then(|| stand_in::beside(&ui.beside.1, ui.beside.0)).flatten(),
@@ -472,10 +518,9 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
                 .children(page::view(&ui.page))
                 .child(over_page),
         )
-        // One for both, so that going from one to the other doesn't brighten the page.
-        .children((ui.omnibar.open || ui.palette.open).then(|| panel::dimming(ui.size)))
+        .child(dimming)
         .children(over)
-        .children(omnibar::view(&ui.omnibar, ui.size))
+        .child(omnibar)
         .children(omnibar::numbers(&ui.omnibar))
         .children(palette::view(&ui.palette, ui.size))
         .child(tabs::view(&ui.tabs, &ui.back))

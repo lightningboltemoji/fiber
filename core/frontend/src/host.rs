@@ -40,6 +40,7 @@ const BURST: f64 = 0.004;
 /// Black over the page.
 pub struct Shade {
     pub rect: [f32; 4],
+    pub radius: f32,
     pub opacity: f32,
 }
 
@@ -240,6 +241,7 @@ impl Host {
         (ui.notices.now, ui.peek.now, ui.profiles.now) = (now, now, now);
         (ui.passthrough.now, ui.swipe.now) = (now, now);
         (ui.column.now, ui.back.now, ui.edge.now) = (now, now, now);
+        ui.omnibar.now = now;
     }
 
     /// For what the user did, which it knows before it's worked out how that looks.
@@ -479,10 +481,12 @@ impl Host {
     /// The panels the page is blurred under, as they were last drawn: each one's place, corner
     /// radius and opacity.
     pub fn glass(&mut self) -> Vec<([f32; 4], f32, f32)> {
-        let tabs = &self.rt.state.tabs;
+        let ui = &self.rt.state;
+        let tabs = &ui.tabs;
+        let omnibar_scale = ui.omnibar_place().0.rect.w / ui.size.0.max(1.);
         let keys = tabs.pins.iter().map(|pin| (tabs::key(&Item::Pin(pin.id.clone())), PIN / 2.));
         let keys = keys.chain(tabs.bead.iter().map(|id| (tabs::bead_key(id), BEAD / 2.))).chain([
-            (omnibar::KEY.into(), panel::CORNER_RADIUS),
+            (omnibar::KEY.into(), panel::CORNER_RADIUS * omnibar_scale),
             (palette::KEY.into(), panel::CORNER_RADIUS),
             (find::KEY.into(), find::RADIUS),
             (notice::AGAIN_KEY.into(), notice::RADIUS),
@@ -531,11 +535,15 @@ impl Host {
         if !style::has_native_glass() {
             return vec![];
         }
-        let shades =
-            [(panel::DIMMING_KEY, panel::DIMMING), (profiles::VEIL_KEY, profiles::DIMMING)];
-        let shades = shades.into_iter().filter_map(|(key, shade)| {
+        let ui = &self.rt.state;
+        let radius = if ui.palette.open { 0. } else { ui.omnibar_place().0.radius };
+        let shades = [
+            (panel::DIMMING_KEY, radius, panel::DIMMING),
+            (profiles::VEIL_KEY, 0., profiles::DIMMING),
+        ];
+        let shades = shades.into_iter().filter_map(|(key, radius, shade)| {
             let (rect, opacity) = self.rt.presented(key)?;
-            Some(Shade { rect, opacity: shade * opacity })
+            Some(Shade { rect, radius, opacity: shade * opacity })
         });
         shades.collect()
     }

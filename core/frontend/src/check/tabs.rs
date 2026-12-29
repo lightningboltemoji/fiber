@@ -329,7 +329,7 @@ pub fn check_tabs(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let got = events(host);
     checks.check("Ctrl+W on a pin with no tab does nothing", got.is_empty(), got);
     let kept: String = ('a'..='z').filter(|c| host.key(Key::Command(*c), CONTROL)).collect();
-    checks.check("of Ctrl and a letter, the tabs have three", kept == "swz", kept);
+    checks.check("of Ctrl and a letter, the tabs have four", kept == "lswz", kept);
     events(host);
 
     host.set_alt(true);

@@ -17,7 +17,7 @@ pub mod notice;
 pub mod omnibar;
 pub mod page;
 pub mod palette;
-mod panel;
+pub mod panel;
 pub mod passthrough;
 pub mod peek;
 pub mod popup;

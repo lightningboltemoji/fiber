@@ -45,10 +45,11 @@ pub fn fade() -> Transition {
 }
 
 /// Under the panel, where a click leaves it. It stays from one panel to the next.
-pub fn dimming((width, height): (f32, f32)) -> El {
+pub fn dimming((width, height): (f32, f32), radius: f32) -> El {
     el().key(DIMMING_KEY)
         .absolute(0., 0.)
         .size(width, height)
+        .radius(radius)
         .fill(shade(DIMMING))
         .transition(fade())
         .on_press(Ui::dismiss)

@@ -829,7 +829,7 @@ fn check_new_tab_edge(
                 None => (ui.column.offset().1, 1.),
             };
             if drew && let Some([_, y, _, h]) = shown(host) {
-                off.push(((y - top) / scale + 54.).abs().max((h / scale - 108.).abs()));
+                off.push(((y - top) / scale + edge::OVER).abs().max((h / scale - 72.).abs()));
             }
             host.wait();
         }
@@ -842,9 +842,22 @@ fn check_new_tab_edge(
         ui.column.go(How::Opened, Way::Down, area, None);
         ui.show(Front::Omnibar);
     });
+    run(host, target, 0.05);
+    // The browser says that it's a new tab before it says where it's from.
+    host.update(|ui| ui.new_tab_from = Some(13));
+    run(host, target, 0.02);
+    host.update(|ui| ui.new_tab_from = Some(12));
+    run(host, target, 0.01);
+    let other = host.rect(&edge::edge_key(13));
+    checks.check("it's never seen as from another", other.is_none(), other);
+    let top = shown(host).map_or(0., |[_, y, ..]| y);
+    let at = (((top + edge::OVER / 2.) * 2.) as u32 * target.width + 200) as usize * 4;
+    let alpha = target.read(&host.gpu.device)[at + 3];
+    checks.check("on its way, its top is in sight", top > 0. && alpha == 255, (top, alpha));
+    save(host, "52-new-tab-from-moving");
     let (is_on_it, off) = steps(host, 0.7);
     checks.check("a new tab comes with the edge of the page it's from", is_on_it, off);
-    let edge = [32., -54., 1216., 108.];
+    let edge = [32., -edge::OVER, 1216., 72.];
     checks.check("at its top", shown(host) == Some(edge), shown(host));
     run(host, target, 0.5);
     save(host, "53-new-tab-from");
@@ -883,9 +896,182 @@ fn check_new_tab_edge(
         ui.column.go(How::Switched, Way::Up, area, Some(12));
     });
     run(host, target, 0.05);
-    let left = host.rt.state.column.leaving_new_tab().map(|(_, rect)| rect.y - 54.);
+    let left = host.rt.state.column.leaving_new_tab().map(|(_, rect)| rect.y - edge::OVER);
     let is_with_it = shown(host).zip(left).is_some_and(|(edge, y)| (edge[1] - y).abs() < 0.6);
     checks.check("it goes with the new tab", is_with_it, (shown(host), left));
     let ends = run(host, target, 2.);
     checks.check("and nothing's left of it", ends && shown(host).is_none(), shown(host));
+}
+
+/// The omnibar is on the page it's for, and goes where that does.
+pub fn check_omnibar_on_page(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::{
+        column::{How, Way},
+        omnibar::KEY,
+        panel::{CORNER_RADIUS, DIMMING_KEY},
+        rect::Rect,
+        stand_in::StandIn,
+        tabs::{Event, Item},
+    };
+    const AREA: Rect = Rect { x: 0., y: 0., w: 1280., h: 800. };
+    const REST: [f32; 4] = [320., 160., 640., 99.];
+    type Seen = Option<([f32; 4], f32)>;
+    let seen = |host: &Host, key: &str| -> Seen { host.rt.presented(key) };
+    // As slow as the browser may be from one to the next, which has each laid out.
+    let say = |host: &mut Host, update: &dyn Fn(&mut fiber_ui::ui::Ui)| {
+        host.update(update);
+        std::thread::sleep(Duration::from_millis(6));
+    };
+    // In the browser's order: what was open closes, a new tab's own opens, and the pages go.
+    let go = |host: &mut Host, how: How, is_down: bool, to: i32| {
+        let is_new_tab = to == 18;
+        say(host, &|ui| ui.show(Front::Nothing));
+        if is_new_tab {
+            say(host, &|ui| ui.show(Front::Omnibar));
+        }
+        say(host, &|ui| {
+            ui.tabs.active = Some(to);
+            ui.set_active_tab(Some(to));
+        });
+        say(host, &|ui| {
+            ui.stand_in = if is_new_tab { StandIn::NewTab } else { StandIn::None };
+            ui.column.go(how, Way::vertical(is_down), AREA, None);
+        });
+    };
+    // For each frame, where the omnibar is, how much of it there is, and what's dimmed.
+    let frames = |host: &mut Host, seconds: f64| {
+        let (start, mut all) = (Instant::now(), vec![]);
+        loop {
+            if host.frame(target) == Drawn::Drew {
+                all.push((seen(host, KEY), seen(host, DIMMING_KEY), host.rt.state.omnibar_place()));
+            }
+            host.wait();
+            if start.elapsed().as_secs_f64() >= seconds {
+                return all;
+            }
+        }
+    };
+    let is_near = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1.);
+    // Whether each is on the page, wherever that is by then.
+    let is_on = |(panel, dims, (page, _)): &(Seen, Seen, (fiber_ui::column::Placed, f32))| {
+        let (rect, scale) = (page.rect, page.rect.w / 1280.);
+        let [x, y, w, h] = REST.map(|it| it * scale);
+        let is_there = |seen: &Seen, at| seen.is_none_or(|(rect, _)| is_near(rect, at));
+        is_there(panel, [rect.x + x, rect.y + y, w, h])
+            && is_there(dims, [rect.x, rect.y, rect.w, rect.h])
+    };
+    host.update(|ui| {
+        ui.show(Front::Nothing);
+        sample::tabs(ui, 9);
+        ui.tabs.tabs.iter_mut().for_each(|tab| tab.loading = false);
+        ui.page.set_place(AREA, 0.);
+        ui.set_active_tab(Some(13));
+    });
+    run(host, target, 1.);
+
+    host.update(|ui| ui.show(Front::Omnibar));
+    let all = frames(host, 0.4);
+    let stays = all.iter().all(|it| it.2.0.rect == AREA && is_on(it));
+    let fades = all.first().and_then(|it| it.0).is_some_and(|(_, opacity)| opacity < 0.9);
+    checks.check("over a page that stays, it only fades in", stays && fades, all.first());
+    checks.check("in its place", seen(host, KEY) == Some((REST, 1.)), seen(host, KEY));
+    go(host, How::Switched, true, 14);
+    let all = frames(host, 0.5);
+    let is_away = |seen: &Seen| seen.is_none_or(|([_, y, _, h], _)| y + h <= 0. || y >= 800.);
+    let goes = all.iter().all(|it| is_on(it) && is_away(&it.0));
+    checks.check("going to another tab, it leaves with its page", goes, all.first());
+
+    go(host, How::Opened, true, 18);
+    let mut all = frames(host, 0.03);
+    let mark = seen(host, fiber_ui::stand_in::KEY).map(|(_, opacity)| opacity);
+    checks.check("a new tab's mark is on it from the start", mark == Some(1.), mark);
+    all.extend(frames(host, 0.07));
+    save(host, "57-omnibar-coming");
+    all.extend(frames(host, 0.6));
+    let comes = all.iter().all(|it| is_on(it) && it.0.is_some_and(|(_, opacity)| opacity == 1.));
+    let far = all.first().and_then(|it| it.0).map_or(0., |(rect, _)| rect[1]);
+    checks.check("a new tab comes with it", comes && far > 300., (far, all.first()));
+    checks.check("to its place", seen(host, KEY) == Some((REST, 1.)), seen(host, KEY));
+
+    host.update(|ui| ui.show(Front::Tabs));
+    let mut all = frames(host, 0.);
+    while all.len() < 60 && all.last().is_none_or(|it| it.2.0.rect.w > 1270.) {
+        all.extend(frames(host, 0.));
+    }
+    let glass = host.glass().into_iter().find(|(rect, ..)| Some(*rect) == host.rect(KEY));
+    let is_round = glass.is_some_and(|([_, _, w, _], radius, _)| {
+        w < 640. && (radius - CORNER_RADIUS * w / 640.).abs() < 0.1
+    });
+    checks.check("stepping back, its glass is as round as it's drawn", is_round, glass);
+    save(host, "58-omnibar-stepping-back");
+    all.extend(frames(host, 0.3));
+    let shrinks = all.iter().any(|it| it.0.is_some() && it.2.0.rect.w < 1279.);
+    checks.check("as it shrinks with the page", shrinks && all.iter().all(is_on), all.first());
+    run(host, target, 1.);
+    checks.check("and is gone from the card", seen(host, KEY).is_none(), seen(host, KEY));
+    say(host, &|ui| ui.show(Front::Nothing));
+    say(host, &|ui| ui.show(Front::Omnibar));
+    type_text(host, "a");
+    let typed = host.rt.state.omnibar.field.text.to_string();
+    checks.check("landing, it's typed in from the start", typed == "a", typed);
+    let all = frames(host, 0.6);
+    let grows = all.first().is_some_and(|it| it.2.0.rect.w < 1279.) && all.iter().all(is_on);
+    checks.check("and grows with the page", grows, all.first());
+    run(host, target, 1.);
+    checks.check("to where it was", seen(host, KEY) == Some((REST, 1.)), seen(host, KEY));
+
+    go(host, How::Dropped, false, 14);
+    let all = frames(host, 0.6);
+    let fell = all.iter().filter_map(|it| it.0).all(|(rect, _)| rect[1] > 500.);
+    checks.check("closed, the new tab falls with it", fell && all.iter().all(is_on), all.first());
+    checks.check("and that's all", seen(host, KEY).is_none() && host.glass().is_empty(), ());
+
+    tab_events(host);
+    host.update(|ui| ui.show(Front::Tabs));
+    run(host, target, 0.6);
+    host.key(Key::Command('l'), CONTROL);
+    let got = tab_events(host);
+    checks.check("Ctrl+L edits the card's address", got == [Event::EditAddress], got);
+    host.update(|ui| ui.tabs.show(&Item::Tab(12)));
+    host.key(Key::Command('l'), CONTROL);
+    let got = tab_events(host);
+    let expected = [Event::Select(12), Event::EditAddress];
+    checks.check("going to its page first", got == expected, got);
+    host.update(|ui| ui.show(Front::Nothing));
+    run(host, target, 1.);
+
+    // One that opens from there is already in the list as that closes.
+    host.update(|ui| ui.show(Front::Tabs));
+    run(host, target, 0.6);
+    let card = host.rt.state.back.page_place().map(|(rect, _)| rect);
+    say(host, &|ui| {
+        let mut tabs = std::mem::take(&mut ui.tabs.tabs);
+        tabs.retain(|tab| tab.id != 18);
+        ui.set_tabs(tabs, Some(14));
+    });
+    run(host, target, 0.6);
+    say(host, &|ui| {
+        let mut all = fiber_ui::ui::Ui::default();
+        sample::tabs(&mut all, 9);
+        ui.set_tabs(std::mem::take(&mut all.tabs.tabs), Some(18));
+        ui.set_active_tab(Some(18));
+        ui.stand_in = StandIn::NewTab;
+    });
+    say(host, &|ui| ui.show(Front::Nothing));
+    say(host, &|ui| ui.show(Front::Omnibar));
+    let all = frames(host, 0.08);
+    save(host, "60-omnibar-from-back");
+    let first = all.first().map(|it| it.2.0.rect);
+    let is_under = first.zip(card).is_some_and(|(first, card)| first.y > card.y + 100.);
+    checks.check("a new tab from there rolls in with it", is_under && all.iter().all(is_on), first);
+    run(host, target, 1.);
+    checks.check("to its place too", seen(host, KEY) == Some((REST, 1.)), seen(host, KEY));
+
+    host.update(|ui| ui.show(Front::Omnibar));
+    run(host, target, 0.5);
+    let left = Rect { w: 635., ..AREA };
+    host.update(|ui| ui.column.go(How::Switched, Way::Down, left, None));
+    let all = frames(host, 0.3);
+    let stays = all.iter().all(|it| it.0.is_some_and(|(rect, _)| rect == REST));
+    checks.check("over both sides of a split, it stays as one goes", stays, all.first());
 }

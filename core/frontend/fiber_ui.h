@@ -20,6 +20,7 @@ typedef struct {
 
 typedef struct {
   FiberUiRect rect;
+  float radius;
   float opacity;
 } FiberUiShade;
 

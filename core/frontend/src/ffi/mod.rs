@@ -239,12 +239,13 @@ pub struct FiberUiRect {
 #[repr(C)]
 pub struct FiberUiShade {
     rect: FiberUiRect,
+    radius: f32,
     opacity: f32,
 }
 
 impl From<Shade> for FiberUiShade {
-    fn from(Shade { rect: [x, y, width, height], opacity }: Shade) -> Self {
-        Self { rect: FiberUiRect { x, y, width, height }, opacity }
+    fn from(Shade { rect: [x, y, width, height], radius, opacity }: Shade) -> Self {
+        Self { rect: FiberUiRect { x, y, width, height }, radius, opacity }
     }
 }
 

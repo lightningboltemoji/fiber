@@ -376,6 +376,7 @@ bool IsKeyBinding(NSEvent* event) {
   layer.frame = CGRectMake(shade.rect.x, shade.rect.y, shade.rect.width,
                            shade.rect.height);
   layer.backgroundColor = NSColor.blackColor.CGColor;
+  layer.cornerRadius = shade.radius;
   layer.opacity = shade.opacity;
 }
 

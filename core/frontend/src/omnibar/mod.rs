@@ -10,6 +10,9 @@ use rune::{Key, KeyEvent, Mods, Pixels, TextEdit, Tx};
 
 pub use view::{FIELD_KEY, KEY, number_key, numbers, part_key, row_key, text_width, view};
 
+/// More than enough for it to have gone.
+const GOES: f64 = 0.3;
+
 /// Where the UTF-16 unit `utf16` is in `text`'s bytes.
 pub fn utf8_offset(text: &str, utf16: usize) -> usize {
     let mut units = 0;
@@ -130,7 +133,14 @@ pub struct Omnibar {
     pub suggestions: Vec<Suggestion>,
     pub selected: Option<(usize, Part)>,
     hovered: Option<usize>,
+    pub now: f64,
     pub open: bool,
+    /// Until when it's still seen going.
+    goes_until: f64,
+    /// The tab whose page it's on, for as long as it's seen.
+    pub tab: Option<i32>,
+    /// Which of the column's moves that page came with, if it's come since.
+    pub trip: u32,
     pub events: VecDeque<Event>,
     /// What both sides last knew the field to have in it.
     known: Contents,
@@ -157,7 +167,11 @@ impl Default for Omnibar {
             suggestions: vec![],
             selected: None,
             hovered: None,
+            now: 0.,
             open: false,
+            goes_until: 0.,
+            tab: None,
+            trip: 0,
             events: VecDeque::new(),
             known: Contents::default(),
             parts: None,
@@ -167,6 +181,18 @@ impl Default for Omnibar {
 }
 
 impl Omnibar {
+    pub fn set_open(&mut self, open: bool) {
+        if self.open && !open {
+            self.goes_until = self.now + GOES;
+        }
+        self.open = open;
+    }
+
+    /// Whether any of it shows.
+    pub fn is_seen(&self) -> bool {
+        self.open || self.now < self.goes_until
+    }
+
     pub fn set(&mut self, text: &str, selection: (usize, usize)) {
         Contents::set(&mut self.field, text, selection);
         self.known = Contents::of(&self.field);

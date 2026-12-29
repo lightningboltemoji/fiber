@@ -52,6 +52,25 @@ getting lost was being somewhere new.
   leaves no blank tab, and nothing for ⇧⌘T to bring back. A window's first one,
   and an extension's New Tab page, stay as they were.
 
+## The omnibar
+
+- **It's on the page it's for,** as is what it dims, and goes wherever that does. It
+  used to stay in the window's middle and fade, so a new tab slid in under it, and it
+  went on fading over the page that the user had gone to.
+- **A new tab comes with it,** open and whole from the first frame, as its mark is and
+  the end of the card at its top. Closed, that falls with it.
+- **Only its page is dimmed.** One that's leaving is as bright as in any other move.
+- **Stepping back, it goes as the page gets smaller,** by the same share, since the list
+  has the address then. Landing on a new tab has it back the same way, and what's typed
+  meanwhile goes in it.
+- **⌘S is a cancel,** so what was typed goes too. An omnibar kept open on a page would
+  be a surprise to whoever came back to that from another tab.
+- **⌘L from there is for the page on the card,** as a click on the address is. It was
+  for the one the window had left, which isn't what the user is looking at.
+- **⌘T from there rolls down to the new tab's card,** and lands on it.
+- **With a split it stays where it is,** in the middle of both, as only one side moves.
+- **The palette isn't on a page:** it's of all the window's tabs, so it stays as they go.
+
 ## Stepping back (⌘S)
 
 The page becomes a card, with those before and after it in the list above and
@@ -172,6 +191,9 @@ go lands. It's the same view as ⌘S, passing through.
   down by itself once the new tab was there, it looked like something else had
   happened, and with ⌘S it came and went each time. Only the dimming under the
   omnibar isn't over it, so that it can be read and clicked.
+- **On its way it's a whole card,** whose round top is in the gap over the page and
+  leaves the window as the page gets there. Cut off at the page's top, it looked
+  unfinished, as a dark page is hardly lighter than what's behind it.
 - **Stepped back, it's only an outline,** with its title as gray as the mark, or
   it was the boldest thing on an empty page. It goes from one to the other by the
   same share as the page. A new tab's page can be white, so its white title needs
@@ -198,6 +220,7 @@ go lands. It's the same view as ⌘S, passing through.
 | `frontend/src/` | `column/mod.rs` | Going from one page to another. |
 | | `column/back.rs` | Stepping back: the cards, and which pages are live. |
 | | `column/edge.rs` | Pages opened behind. |
+| | `ui.rs` | What's on a page, and goes with it (`Ui::omnibar_place()`). |
 | | `tabs/held.rs` | The quick switch. |
 | | `tabs/layout.rs` | Where the list goes, and the card, if there's room. |
 

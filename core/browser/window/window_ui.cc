@@ -886,6 +886,8 @@ void WindowUI::SetTabs(const TabStripModel& model) {
   const bool is_new = active && !overlay_->HasTab(active_id);
   overlay_->SetTabs(std::move(tabs), active_id);
   if (is_new && overlay_->ShowsTabs()) {
+    // For the window to land on its card.
+    overlay_->SendTabs();
     overlay_->Close();
     RestoreFocus();
   }

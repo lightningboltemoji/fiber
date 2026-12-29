@@ -24,6 +24,9 @@ const STACKED_INSET: f32 = 16.;
 /// How many show at once, the latest.
 const MOST: usize = 3;
 const RADIUS: f32 = 16.;
+/// How far over a new tab's page the one at its top goes: far enough for the window to cut off all
+/// of its round corners once it's there, and not as far as the page before, a `GAP` away.
+pub const OVER: f32 = 18.;
 const FILL: u32 = 0x26262aff;
 /// How long it's there, and how long after the pointer leaves.
 const TIME: f64 = 2.8;
@@ -228,9 +231,9 @@ fn card(tab: &Tab, rect: Rect, top: f32, is_hovered: bool) -> El {
 /// is up from there. It's as much a part of the page as its mark is, wherever that goes, and as
 /// quiet once that's a card itself, `back` being how far it is from the window to there.
 pub fn over_new_tab(tab: &Tab, page: Rect, is_hovered: bool, back: f32) -> El {
-    let rect = Rect { x: INSET, y: -SHOWN, w: page.w - 2. * INSET, h: 2. * SHOWN };
+    let rect = Rect { x: INSET, y: -OVER, w: page.w - 2. * INSET, h: OVER + SHOWN };
     let goes = Transition::offset(0., -1.5 * SHOWN).springs(SpringPair::new(RISE, SINK));
-    let edge = card(tab, rect, SHOWN, is_hovered)
+    let edge = card(tab, rect, OVER, is_hovered)
         .shadow(4., 26., rgba(0x00000073))
         .opacity(1. - back)
         .opacity_motion(Anim::INSTANT)
@@ -246,10 +249,12 @@ pub fn over_new_tab(tab: &Tab, page: Rect, is_hovered: bool, back: f32) -> El {
             .opacity(back)
             .opacity_motion(Anim::INSTANT)
             .transition(Transition::none())
-            .child(title(tab, rect.w, SHOWN, rgba(QUIET)).opacity(0.8))
+            .child(title(tab, rect.w, OVER, rgba(QUIET)).opacity(0.8))
     });
-    let clip = place(el(), page).key("new-tab-edge").clip_rounded(0.).instant_entrances();
-    clip.child(edge).children(outline)
+    let on_page = place(el(), page).key("new-tab-edge").instant_entrances();
+    // It would stick out of the page's card, where the window doesn't cut it off.
+    let on_page = if back > 0. { on_page.clip_rounded(0.) } else { on_page };
+    on_page.child(edge).children(outline)
 }
 
 fn edge(edge: &Edge, tab: &Tab, index: usize, window: (f32, f32)) -> El {

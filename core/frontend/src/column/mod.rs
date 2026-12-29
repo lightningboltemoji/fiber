@@ -28,6 +28,8 @@ const DROP_SPEED: f64 = 9.;
 /// How far off a new tab starts, of the page's height, and the page that it's dropped for.
 const OPEN_THROW: f32 = 0.42;
 const TIME: f64 = 0.5;
+/// How long after a page set out something that opens on it still came with it.
+const SETS_OUT: f64 = 0.1;
 /// What a page that closed drops back to, and how dark it is by then.
 const FAR: f32 = 0.84;
 const FAR_DARKNESS: f32 = 0.75;
@@ -98,6 +100,8 @@ pub struct Column {
     pub still: bool,
     /// Whether the next page comes from its edge at the bottom of the window.
     pub comes_from_edge: bool,
+    /// How many times the window has gone to another page.
+    pub trips: u32,
     /// The tab that the new tab which was left was opened from, for as long as that's going.
     left_from: Option<i32>,
     moving: Option<Moving>,
@@ -199,9 +203,14 @@ impl Moving {
         }
     }
 
-    /// The new tab that nothing was opened in, under the page that's come.
-    fn falling(&self, now: f64) -> Placed {
-        away(self.area, (0., self.offset(now).1 + self.area.h + GAP))
+    /// Where the page that was left is, or what's in its place.
+    fn left(&self, now: f64) -> Placed {
+        match (self.how, self.frame(now).left) {
+            (_, Some(left)) => left,
+            // The new tab that nothing was opened in, under the page that's come.
+            (How::Dropped, None) => away(self.area, (0., self.offset(now).1 + self.area.h + GAP)),
+            (_, None) => far(self.area, mix(1., FAR, self.share(now, DROP_SPEED))),
+        }
     }
 
     /// The part of the area that the page in front, or the one that's leaving over it, isn't on.
@@ -224,6 +233,7 @@ impl Column {
     /// `left_from` is the tab that the page that's left was opened from, if it's a new tab.
     pub fn go(&mut self, how: How, way: Way, area: Rect, left_from: Option<i32>) {
         self.left_from = left_from;
+        self.trips += 1;
         let is_shown = area.w > 0. && area.h > 0.;
         let from_edge = std::mem::take(&mut self.comes_from_edge) && way == Way::Down;
         let from = match how {
@@ -270,16 +280,30 @@ impl Column {
 
     /// Whether there's something here that the UI draws, which moves.
     pub fn draws(&self) -> bool {
-        let falls = self.moving.as_ref().is_some_and(|moving| moving.how == How::Dropped);
-        falls || self.leaving_new_tab().is_some()
+        self.drops() || self.leaving_new_tab().is_some()
+    }
+
+    /// Whether the page that was left is a new tab that falls, which the UI draws.
+    pub fn drops(&self) -> bool {
+        self.moving.as_ref().is_some_and(|moving| moving.how == How::Dropped)
+    }
+
+    /// Whether the page has only now come.
+    pub fn sets_out(&self) -> bool {
+        self.moving.as_ref().is_some_and(|moving| moving.time(self.now) < SETS_OUT)
+    }
+
+    /// Where the page that's come is, or the one that was left, unless `window` is more than what
+    /// moves, as it is with a split.
+    pub fn place(&self, is_left: bool, window: (f32, f32)) -> Option<Placed> {
+        let moving = self.moving.as_ref().filter(|it| (it.area.w, it.area.h) == window)?;
+        Some(if is_left { moving.left(self.now) } else { moving.frame(self.now).front })
     }
 
     /// The tab that the new tab which is going was opened from, and where that is.
     pub fn leaving_new_tab(&self) -> Option<(i32, Rect)> {
         let (moving, from) = (self.moving.as_ref()?, self.left_from?);
-        let left = moving.frame(self.now).left.map(|left| left.rect);
-        let falls = (moving.how == How::Dropped).then(|| moving.falling(self.now).rect);
-        Some((from, left.or(falls)?))
+        Some((from, moving.left(self.now).rect))
     }
 
     /// How far off what goes over the page is, to stay with it.
@@ -305,7 +329,7 @@ pub fn sheets(column: &Column) -> Vec<Sheet> {
             let closed = Sheet {
                 picture: 1.,
                 dimming: FAR_DARKNESS * share,
-                ..behind(CLOSED, far(area, mix(1., FAR, share)))
+                ..behind(CLOSED, moving.left(column.now))
             };
             vec![ground, closed, Sheet { shadow: SHADOW, ..behind("shadow", frame.front) }]
         }
@@ -327,7 +351,7 @@ pub fn view(column: &Column) -> Option<El> {
     let shown = moving.uncovered(now);
     let inside =
         |rect: Rect| place(el(), Rect { x: rect.x - shown.x, y: rect.y - shown.y, ..rect });
-    let Placed { rect, radius } = moving.falling(now);
+    let Placed { rect, radius } = moving.left(now);
     let mark = rune::icon(&MARK, MARK_SIZE).color(rgba(FAINT));
     let tab = inside(rect).radius(radius).fill(rgba(NEW_TAB)).center().child(mark);
     Some(

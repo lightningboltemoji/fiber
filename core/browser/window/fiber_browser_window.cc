@@ -1124,6 +1124,10 @@ void FiberBrowserWindow::OnActiveTabChanged(content::WebContents* old_contents,
     UpdatePeeks();
   }
   ui_->SetContents(new_contents);
+  if (ui_->overlay() && ui_->overlay()->ShowsTabs()) {
+    // Before the focus, which a new tab closes them with, to land on its card.
+    UpdateTabs();
+  }
   UpdateDevTools();
   new_contents->SetColorProviderSource(this);
   Observe(new_contents);
