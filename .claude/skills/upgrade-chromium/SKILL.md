@@ -6,8 +6,8 @@ description: Upgrade Fiber to a newer Chromium release, point or milestone. Cove
 # Upgrading Chromium
 
 Fiber builds on a Chromium Stable release for Mac, pinned in `CHROMIUM_VERSION`.
-Read `.agents/PRINCIPLES.md` and the Hooking Chromium section of
-`.agents/IMPLEMENTATION.md` first: every resolution below keeps their rules.
+Read the tenets in `.agents/OVERVIEW.md` and `.agents/docs/chromium.md`
+first: every resolution below keeps their rules.
 
 - **Point releases** (155.0.8059.12 → 155.0.8059.26) are fixes on the same
   branch. The patches usually merge cleanly, though a fix can land beside a
@@ -99,7 +99,7 @@ cut took out, drop the cut.
 
 The files under `third_party/ffmpeg/chromium/config/`, and
 `ffmpeg_generated.gni`, are generated. Their patches add the ADTS demuxer and
-the AAC parser (`.agents/MEDIA.md`). If Chromium rolled ffmpeg, add those same
+the AAC parser (`.agents/docs/media.md`). If Chromium rolled ffmpeg, add those same
 entries to the new files rather than merging them line by line. Files in the
 nested repositories (ffmpeg, `third_party/devtools-frontend/src`) otherwise
 resolve like any other.
@@ -153,8 +153,8 @@ release's commits against it.
 hunk in `patches/chromium/` (its `Fiber:` comment says why), `core/browser/`
 (the Chrome interfaces it implements, the factories and observers it uses, and
 `hooks/`, with its feature and pref overrides), and the docs
-(`IMPLEMENTATION.md`'s Features and what has no replacement yet, and
-`MEDIA.md`). Write two lists to a scratch file:
+(`.agents/docs/chromium.md`, with what has no replacement, `interface.md`
+and `media.md`). Write two lists to a scratch file:
 
 - **Touch points:** each place in Chrome that Fiber hooks, cuts, relaxes or
   relies on, as a file and symbol, with what Fiber does there.
@@ -173,7 +173,7 @@ Subagents running during `make sync` read the patches from `git show HEAD:…`,
 since the sync rewrites `patches/`.
 
 This is the one time all of Fiber is read at once, so also report anything
-that contradicts the docs or `PRINCIPLES.md`, even where it has nothing to do
+that contradicts the docs or the tenets, even where it has nothing to do
 with the release.
 
 Write the touch points' files to a watch file, one per line, with the
@@ -199,14 +199,14 @@ repositories' included. Fiber's builds aren't official, so a default keyed on
 relies on being off can also stop mattering when a sibling flag turns on the
 same surface, as `IsContextualTasksUIEnabled()` does, so read what consumes it.
 
-**Triage** each batch against the inventory and `.agents/PRINCIPLES.md`. For
+**Triage** each batch against the inventory and the tenets in `.agents/OVERVIEW.md`. For
 a milestone, give each batch to its own subagent, in parallel, at most a dozen
 at a time. Flag:
 
 - any marked commit whose change could move or bypass a touch point, or change
   what Fiber relies on there;
 - any commit that adds or turns on something of a kind in the inventory;
-- anything else that would break a rule in `PRINCIPLES.md` or `MEDIA.md`.
+- anything else that would break a tenet or a rule in `.agents/docs/media.md`.
 
 When a subject doesn't say enough, read the commit's message and diff:
 `changes.py --show <hash> --watch <watch file>` shows only the hunks in watched
@@ -221,18 +221,18 @@ has no `\b` (use `-w`). Both fail quietly, as an empty result.
 **Investigate** each flag in the new tree, and decide what it needs: a hook, a
 cut, a feature or pref turned off, a fail-safe, or nothing. Make the change,
 and keep the decision for the commit message (step 8). If a flag is of a kind
-the docs don't describe yet, add it to `IMPLEMENTATION.md`.
+the docs don't describe yet, add it to `.agents/docs/chromium.md`.
 
 ## 7. Verify
 
 - `make size`: what Fiber cut stays cut. `chrome/browser/ui/views` and the New
   Tab page's directories mustn't grow back. For media, check the decoders
-  `.agents/MEDIA.md` lists as dead-stripped. A flag being off doesn't keep code
+  `.agents/docs/media.md` lists as dead-stripped. A flag being off doesn't keep code
   out: when a directory grows, list its live objects from
   `out/Release/size/link.map` and find what references them. Upstream's keyed
   service factories are a common way in, since each is registered at startup
   whether or not its feature is on.
-- Launch `out/Default`'s app as described under The real app in
+- Launch `out/Default`'s app as described under The app in
   `.agents/TESTING.md`. It should open a window and load a page with no crash
   or DCHECK on stderr. Only this build has sequence checks, so only it shows
   Chrome's thread-bound code reaching what Fiber moved off the main thread

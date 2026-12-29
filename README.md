@@ -28,7 +28,7 @@ make size       # what Chrome's code costs by directory, what the linker strips,
 make frontend   # just the UI, which `make build` includes
 make patches    # regenerate patches/chromium/ from edits in chromium/src
 make icon       # regenerate the app icon (core/branding/icon)
-make demo       # record and cut the demo video (.agents/DEMO.md)
+make demo       # record and cut the demo video (.agents/docs/demo.md)
 
 make frontend-check   # test the UI without a browser
 make frontend-preview # the UI in a window by itself
@@ -38,7 +38,7 @@ make test-linux       # drive the built browser on Hyprland
 make dist       # self-contained dist/Fiber.app from out/Release, plus a zip
 make install    # the same app, into /Applications
                 # on Linux, dist/fiber-*.tar.zst and ~/.local, or Fiber.app
-                # with OUT=Release-mac (.agents/LINUX.md)
+                # with OUT=Release-mac (.agents/docs/build.md)
 make release    # release main as V=0.2.0: set the version, tag it, push both
 ```
 

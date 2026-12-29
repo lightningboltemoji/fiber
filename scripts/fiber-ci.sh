@@ -16,7 +16,7 @@ fail() { echo "error: $*" >&2; exit 1; }
 for tool in podman gh; do
   command -v "$tool" >/dev/null || fail "$tool isn't installed"
 done
-[[ -d "$SDK/xcode_binaries" ]] || fail "no macOS SDK in $SDK (see .agents/LINUX.md)"
+[[ -d "$SDK/xcode_binaries" ]] || fail "no macOS SDK in $SDK; copy one from a Mac"
 ! podman container exists fiber-ci || fail "it's already running"
 REPO="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
 

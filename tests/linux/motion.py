@@ -1,5 +1,5 @@
 """What the display is really shown, frame by frame: a strip of it with the time of each, from Wayland's
-screencopy protocol, and how evenly an edge in it moves. See .agents/TESTING.md."""
+screencopy protocol, and how evenly an edge in it moves."""
 
 import mmap
 import socket

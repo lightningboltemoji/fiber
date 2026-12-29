@@ -32,7 +32,7 @@ else
     ARGS=//fiber/build/args.gni
     SDK="$ROOT/chromium/src/build/mac_files/xcode_binaries/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
     if [[ ! -d "$SDK" ]]; then
-      echo "error: no macOS SDK in chromium/src/build/mac_files (see .agents/LINUX.md)" >&2
+      echo "error: no macOS SDK in chromium/src/build/mac_files; copy one from a Mac" >&2
       exit 1
     fi
   fi

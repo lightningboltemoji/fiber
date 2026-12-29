@@ -218,7 +218,7 @@ def go_typing():
 
 @part
 def go_column():
-    """Where the window goes as its tabs open and close (.agents/COLUMN.md)."""
+    """Where the window goes as its tabs open and close."""
     start("first", "second", "words")
     key("cmd+3", 0.8)
     key("cmd+1", 0.8)

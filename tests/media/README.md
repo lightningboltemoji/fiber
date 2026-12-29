@@ -1,7 +1,7 @@
 # Media tests
 
 Checks that H.264, HEVC and AAC play through the system's decoders as they did
-through Chromium's (see [`.agents/MEDIA.md`](../../.agents/MEDIA.md)). Run them
+through Chromium's (see [`.agents/docs/media.md`](../../.agents/docs/media.md)). Run them
 after changing `core/media/` or its patches, and after each Chromium rebase.
 
 Needs ffmpeg with libx264, libx265, libmp3lame and libopus (Homebrew's has
@@ -48,7 +48,7 @@ without it `video/webrtc.html`'s peers can't resolve each other's `.local`
 candidates (error -105). Those failures aren't the codecs': use real addresses
 with `./runner.py video/webrtc.html -- --disable-features=WebRtcHideLocalIpsWithMdns`.
 
-A page's `known` tests are limitations `.agents/MEDIA.md` describes: they
+A page's `known` tests are limitations `.agents/docs/media.md` describes: they
 run, show as `KNOWN`, and don't fail the page. One that starts passing is
 listed under `fixed`.
 
