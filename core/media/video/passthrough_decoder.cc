@@ -80,9 +80,8 @@ PassthroughDecoder::DecodeResult PassthroughDecoder::Decode() {
         return kDecodeError;
     }
 
-    // A new size, profile, bit depth or chroma sampling is a new
-    // configuration, which the client hears about before the frame is
-    // decoded. It calls Decode() again to go on.
+    // The client hears of a new configuration before the frame is decoded,
+    // and calls Decode() again to go on.
     const Config& config = frame_->config;
     const bool changed = config.pic_size != config_.pic_size ||
                          config.profile != config_.profile ||

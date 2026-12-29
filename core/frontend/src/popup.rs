@@ -26,8 +26,8 @@ pub struct Popup {
     pub size: (f32, f32),
 }
 
-/// Above the extension's button, or below it if there's no room there, in the middle of it. In the
-/// window's corner while the tabs are closed.
+/// Centered above the extension's button, or below it if there's no room there. In the window's
+/// corner while the tabs are closed.
 fn rect(popup: &Popup, tabs: &Tabs, window: (f32, f32)) -> Rect {
     let w = (popup.size.0 + 2. * RIM).min(window.0 - 2. * MARGIN);
     let h = (popup.size.1 + 2. * RIM).min(window.1 - 2. * MARGIN);

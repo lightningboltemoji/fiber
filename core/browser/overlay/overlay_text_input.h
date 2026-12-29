@@ -22,8 +22,8 @@ namespace fiber {
 
 class UiOverlay;
 
-// The text field with the focus in a UiOverlay, which owns this, for the input
-// method and the clipboard.
+// The text field with the focus in a UiOverlay, for the input method. The
+// overlay's surface owns this.
 class OverlayTextInput : public ui::TextInputClient {
  public:
   // `parent` is the window that the overlay is over.

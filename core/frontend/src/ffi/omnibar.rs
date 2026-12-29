@@ -1,5 +1,3 @@
-//! The omnibox.
-
 use std::ffi::{c_char, c_int};
 
 use super::{FiberUi, favicon, items, string};

@@ -19,8 +19,8 @@ namespace fiber {
 
 namespace {
 
-// What the snapshots may take, all tabs together: about 20 full-window
-// snapshots of a large Retina window.
+// What the snapshots may take, all tabs together: about 7 of a page that fills
+// a 14-inch MacBook Pro's screen (3024 × 1964 pixels, 4 bytes each).
 constexpr size_t kBudgetBytes = 160 * 1024 * 1024;
 
 // Snapshots by navigation entry (their IDs are unique across tabs), the most

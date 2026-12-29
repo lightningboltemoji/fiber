@@ -17,8 +17,7 @@ final class Fiber {
   var pid: pid_t { process.processIdentifier }
   var app: AXElement { .application(pid) }
 
-  /// Starts the app at `bundle` with `urls` as its first window's tabs, with
-  /// `serving`, the site server's flags.
+  /// `serving` is the site server's flags; `urls` are the first window's tabs.
   init(bundle: URL, profile: URL, serving: [String], urls: [String]) throws {
     self.profile = profile
     let name = bundle.deletingPathExtension().lastPathComponent
@@ -97,7 +96,6 @@ final class Fiber {
   }
 }
 
-/// The take's profile: what Fiber would have after `visits`, with `pins`.
 enum Profile {
   /// Pins as PinStore keeps them in Preferences, each with its site's
   /// favicon.svg as the icon it last saw.
@@ -121,7 +119,6 @@ enum Profile {
     try? FileManager.default.removeItem(at: profile.appending(path: "Default/Sessions"))
   }
 
-  /// A 64-pixel PNG of an SVG favicon.
   private static func favicon(at url: URL) -> Data? {
     guard let image = NSImage(contentsOf: url) else {
       return nil

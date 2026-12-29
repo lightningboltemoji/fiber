@@ -16,12 +16,13 @@
 struct AVCodecContext;
 struct AVFrame;
 
-// H.264, HEVC and AAC on Linux, decoded by the ffmpeg that's installed there, which
-// Fiber doesn't ship (see .agents/MEDIA.md).
+// H.264, HEVC and AAC on Linux, decoded by the ffmpeg that's installed there.
+// Fiber ships none that can.
 namespace fiber {
 
-// Loads ffmpeg, if there's one it knows. In the zygote, for the renderers it
-// forks, whose sandbox keeps them from opening files.
+// Loads ffmpeg, if there's one it knows. Called in the zygote, by
+// PreSandboxInit(), for the renderers it forks, whose sandbox keeps them from
+// opening files.
 COMPONENT_EXPORT(FIBER_SYSTEM_FFMPEG) void PreloadSystemFfmpeg();
 
 enum class SystemCodec { kH264, kHevc, kAac };
@@ -69,7 +70,6 @@ class COMPONENT_EXPORT(FIBER_SYSTEM_FFMPEG) SystemFfmpegFrame {
   raw_ptr<AVFrame> frame_;
 };
 
-// Decodes a stream.
 class COMPONENT_EXPORT(FIBER_SYSTEM_FFMPEG) SystemFfmpegDecoder {
  public:
   struct Options {

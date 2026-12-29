@@ -267,7 +267,6 @@ fn bar_view(page: &Page) -> Option<El> {
     Some(bar.child(fill))
 }
 
-/// The grip in the gap between a split's pages.
 pub fn grip(page: &Page) -> Option<El> {
     let (gap, is_hovered) = (page.gap, page.is_over_gap());
     let (w, h) = if is_hovered { (5., 52.) } else { (4., 36.) };

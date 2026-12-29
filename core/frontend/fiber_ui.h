@@ -30,29 +30,30 @@ typedef enum {
   FIBER_UI_SAME,
   // It isn't, but there's nothing to draw into yet.
   FIBER_UI_WAITS,
-  // It is, but the pages have moved.
+  // Either of those, but the pages have moved.
   FIBER_UI_MOVED,
   FIBER_UI_DREW,
 } FiberUiFrame;
 
 // Everything is called on the thread that made the UI, and lengths are in DIPs.
+// Strings are UTF-8, and those passed in are copied.
 
 // `changed` is called once there's something for fiber_ui_frame() to draw, from
 // within any function but that, and `wake`, on any thread, once there is for
 // fiber_ui_run_tasks() to run. Returns null without a GPU to draw with.
 #ifdef __APPLE__
-// Draws into `layer`, a CAMetalLayer that presents with transactions.
+// Draws into `layer`, a CAMetalLayer.
 FiberUi* fiber_ui_new(float width, float height, float scale, void* layer,
                       void (*changed)(void*), void (*wake)(void*), void* data);
 // Draws the UI if it has changed, and shows it as the current CATransaction
-// commits. It doesn't wait for the GPU, which the window server does. `ahead` is
-// how many seconds it is until the display shows it, which what moves goes by: by
-// when it's drawn, it would go unevenly.
+// commits, if the layer presents with those. It doesn't wait for the GPU, which
+// the window server does. `ahead` is how many seconds it is until the display
+// shows it, which what moves goes by: by when it's drawn, it would go unevenly.
 FiberUiFrame fiber_ui_frame(FiberUi*, double ahead);
 // Whether the pages move without anything that the UI draws going with them, so
 // that they needn't wait for the GPU to have drawn that.
 bool fiber_ui_moves_apart(FiberUi*);
-// Gives back the layer's memory until the next frame, once its contents go too.
+// Gives back the layer's memory until the next frame.
 void fiber_ui_clear(FiberUi*);
 #else
 // The GPU, by PCI IDs, has to be the one that shows the buffers; 0 is any.
@@ -68,9 +69,10 @@ typedef struct {
 // Makes a BGRA buffer the size of the window, in pixels, to draw into. The caller
 // owns the `fd`.
 bool fiber_ui_add_buffer(FiberUi*, FiberUiBuffer* buffer);
-// Draws the UI into the buffer if it has changed, and waits for the GPU. `ahead`
-// is how many seconds it is until the display shows it, which what moves goes by:
-// by when it's drawn, it would go unevenly.
+// Draws the UI into the buffer if it has changed, and waits for the GPU.
+// `buffer` counts from 0 in the order they were added. `ahead` is how many
+// seconds it is until the display shows it, which what moves goes by: by when
+// it's drawn, it would go unevenly.
 FiberUiFrame fiber_ui_frame(FiberUi*, size_t buffer, double ahead);
 #endif
 // `wake` can still be called after this.
@@ -82,7 +84,6 @@ void fiber_ui_run_tasks(FiberUi*);
 bool fiber_ui_has_lost_gpu(FiberUi*);
 // It forgets the buffers, which are the old size.
 void fiber_ui_set_size(FiberUi*, float width, float height, float scale);
-// Whether the user would rather that things didn't move.
 void fiber_ui_set_reduced_motion(FiberUi*, bool reduced);
 // The desktop's accent color, 0xRRGGBB, for every UI. It's blue until then.
 void fiber_ui_set_accent(FiberUi*, uint32_t rgb);
@@ -97,11 +98,12 @@ size_t fiber_ui_shades(FiberUi*, FiberUiShade* shades, size_t capacity);
 // `kind` is 0 for a move, 1 for a press and 2 for a release, or 3 and 4 for the
 // right button's.
 bool fiber_ui_mouse(FiberUi*, int kind, float x, float y, bool shift);
-// `command` is the shortcuts' modifier: Command on the Mac, and otherwise Control.
+// `command` is the shortcuts' modifier: Command on the Mac, and otherwise
+// Control. `text` is what the key types, or null.
 bool fiber_ui_key(FiberUi*, const char* key, const char* text, bool command,
                   bool shift, bool alt);
-// `dx` and `dy` are above 0 toward the left and the top. `phase` is 0 for a wheel, or for fingers 1 as
-// they start, 2 as they move and 3 as they lift.
+// `dx` and `dy` are above 0 toward the left and the top. `phase` is 0 for a
+// wheel, or for fingers 1 as they start, 2 as they move and 3 as they lift.
 void fiber_ui_scroll(FiberUi*,
                      float x,
                      float y,
@@ -115,8 +117,8 @@ void fiber_ui_set_alt(FiberUi*, bool held);
 void fiber_ui_compose(FiberUi*, const char* text, size_t selection_start,
                       size_t selection_end);
 void fiber_ui_commit(FiberUi*, const char* text);
-// The focused text field's text, or an empty one, and the selection in it. It's
-// valid until the next call that returns text.
+// The focused text field's text, or an empty one, and the selection in it, in
+// UTF-16 units. It's valid until the next call that returns text.
 const char* fiber_ui_typed_text(FiberUi*, size_t* start, size_t* end);
 void fiber_ui_select(FiberUi*, size_t start, size_t end);
 // Where an input method's popup goes, if a text field is focused.
@@ -185,9 +187,9 @@ void fiber_ui_set_status(FiberUi*, const char* text);
 // Where the pointer is over the page, for the status to keep out of its way.
 void fiber_ui_point_at_page(FiberUi*, float x, float y);
 
-// The omnibox: once any of these is called, the panel shows what it's given,
-// and leaves it to fiber_ui_take_event()'s caller to say what changes. Ranges
-// are in UTF-16 units, and a selection that starts after its end is reversed.
+// The omnibox. The panel shows what it's given, and leaves it to
+// fiber_ui_take_event()'s caller to say what changes. Ranges are in UTF-16
+// units, and a selection that starts after its end is reversed.
 typedef struct {
   uint32_t start, end;
   // Bits: 1 a URL, 2 what matched, 4 dim.
@@ -237,7 +239,7 @@ typedef struct {
   const uint8_t* favicon;
   uint32_t favicon_size;
   bool loading;
-  // When it was last active, in seconds from any one time.
+  // When it was last active, in seconds since 1970.
   double last_used;
 } FiberUiTab;
 
@@ -315,7 +317,7 @@ void fiber_ui_hold_tabs(FiberUi*, const int32_t* recent, size_t count, int by);
 void fiber_ui_step_held_tabs(FiberUi*, int by);
 void fiber_ui_let_go_of_tabs(FiberUi*);
 // The user is done with the tabs, as the shortcut that opened them says: goes to
-// the one whose page is on the card, if there's one.
+// what's selected, or if nothing is, only closes them.
 void fiber_ui_finish_tabs(FiberUi*);
 
 enum {
@@ -389,8 +391,8 @@ typedef struct {
 void fiber_ui_show_prompt(FiberUi*, int32_t id, int32_t tab,
                           const FiberUiPrompt* prompt);
 void fiber_ui_close_prompt(FiberUi*, int32_t id);
-// The one over the page that hasn't been answered, or 0. None is while the
-// omnibox or the tabs are open.
+// The one over the page that hasn't been answered, or 0. None is while
+// something covers the window (fiber_ui_show()).
 int32_t fiber_ui_shown_prompt(FiberUi*);
 // What's in one of its text fields, until the next call.
 const char* fiber_ui_prompt_field(FiberUi*, int32_t id, size_t field);
@@ -791,7 +793,6 @@ typedef struct FiberUiEvent {
   bool composing;
 } FiberUiEvent;
 
-// The next thing the user did, if any. Its strings last until the next call.
 typedef struct {
   // As Chrome numbers its default avatars.
   int index;
@@ -900,6 +901,7 @@ enum {
 // `commands` has a bit for each that can run now: 1 << FIBER_UI_PRINT_COMMAND.
 void fiber_ui_set_commands(FiberUi*, int commands);
 
+// The next thing the user did, if any. Its strings last until the next call.
 bool fiber_ui_take_event(FiberUi*, FiberUiEvent* event);
 
 #ifdef __cplusplus

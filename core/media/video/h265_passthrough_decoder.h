@@ -43,8 +43,6 @@ class H265PassthroughDecoder : public PassthroughDecoder {
       const Frame& frame) override;
   void OnReset() override;
 
-  // Parses the NAL units of the buffer the parser's on into `frame` and
-  // `picture`.
   ParseResult ParseNalus(Frame& frame, std::unique_ptr<Picture>& picture);
 
   // Records that the frame uses the parameter sets `pps_id` refers to. False
@@ -54,8 +52,6 @@ class H265PassthroughDecoder : public PassthroughDecoder {
   // What `sps` says about the frames that use it. False if it's unusable.
   bool ParseConfig(const media::H265SPS& sps, Config& config);
 
-  // What to do with a frame that can't be parsed: skip it while waiting for
-  // somewhere to start, and fail after.
   ParseResult Unusable() const {
     return waiting_ ? ParseResult::kSkip : ParseResult::kError;
   }

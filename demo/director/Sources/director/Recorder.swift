@@ -9,9 +9,8 @@ func hostNow() -> Double {
   CMClockGetTime(CMClockGetHostTimeClock()).seconds
 }
 
-/// Records one window, without its shadow, into an HEVC movie at the
-/// window's pixel size. ScreenCaptureKit sends only frames that changed, so the
-/// movie's frame rate varies; each frame keeps its host time.
+/// ScreenCaptureKit sends only frames that changed, so the movie's frame rate
+/// varies; each frame keeps its host time.
 final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
   private let queue = DispatchQueue(label: "recorder")
   private let filter: SCContentFilter

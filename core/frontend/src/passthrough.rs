@@ -1,5 +1,5 @@
-//! Over the page's top right corner while its tab has key passthrough: a keyboard over a button that
-//! ends it. Holding Escape ends it too, as a ring around the keyboard fills.
+//! Over the page's top right corner while its tab has key passthrough: a keyboard over a button
+//! that ends it. Holding Escape ends it too, as a ring around the keyboard fills.
 
 use rune::{El, Spring, SpringPair, Transition, el, row};
 
@@ -55,7 +55,6 @@ impl Passthrough {
         self.is_held = is_held && self.shown;
     }
 
-    /// Whether the ring is filling or draining.
     pub fn is_moving(&self) -> bool {
         self.is_held || self.level > 0.
     }

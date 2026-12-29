@@ -5,7 +5,7 @@ import ScreenCaptureKit
 //
 // Plays TAPE on Fiber and records the take into demo/takes/<tape>/: take.mov,
 // window.png (its mask) and timeline.json. --rehearse plays it without
-// recording. See .agents/DEMO.md.
+// recording.
 
 // ScreenCaptureKit and the window server calls need a connection to it.
 _ = NSApplication.shared

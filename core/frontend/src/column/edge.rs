@@ -1,6 +1,6 @@
-//! The edges of pages in the column that aren't there. The tabs a page opened behind it are the next
-//! ones: theirs show for a moment at the bottom of the window, where each falls from where it was
-//! opened. That of the page a new tab was opened from is at the top.
+//! The edges of pages in the column that aren't there. The tabs a page opened behind it are the
+//! next ones: theirs show for a moment at the bottom of the window, where each falls from where it
+//! was opened. That of the page a new tab was opened from is at the top.
 
 use rune::{
     Anim, Color, Drag, El, GesturePhase, Phase, Spring, SpringPair, Transition, Tx, el, row, text,
@@ -154,7 +154,8 @@ impl Edge {
         }
     }
 
-    /// Whether that lets go of it far enough down for it to go.
+    /// `by` is how far down it's pulled, from where it rests. If that's far enough, it goes once
+    /// it's let go of.
     fn pull(&mut self, by: f32, lets_go: bool) {
         self.pulled = by.clamp(-6., SHOWN);
         if lets_go {
@@ -194,7 +195,7 @@ fn title(tab: &Tab, width: f32, top: f32, color: Color) -> El {
         )
 }
 
-/// The end of a tab's card that's in sight, `top` down it.
+/// The end of a tab's card that's in sight, whose title is `top` down it.
 fn card(tab: &Tab, rect: Rect, top: f32, is_hovered: bool) -> El {
     let id = tab.id;
     let title = title(tab, rect.w, top, if is_hovered { Color::WHITE } else { ink(0xd9) });

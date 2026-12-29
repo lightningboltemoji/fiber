@@ -12,17 +12,16 @@ struct TabStripUserGestureDetails;
 
 namespace fiber {
 
-// A window shows one of Chrome's splits (two adjacent tabs side by side): the
-// active tab's, or else its first. Its left tab is the one the user was on
-// last, and its right the one they keep there whatever they go to (see
-// FiberSplit). A split takes its first tab's pinning, so beside a pin's or
-// shelf page's tab, which are Chrome-pinned, the right tab is pinned too,
-// though it's no pin (see IsBesidePin()); a pin's is never on the right.
+// A window shows one of Chrome's splits (two adjacent tabs): the active tab's,
+// or else its first. Its left tab is the one the user was on last, and its
+// right the one they keep there whatever they go to. A split takes its first
+// tab's pinning, so beside a pin's or shelf page's tab, which are
+// Chrome-pinned, the right tab is pinned too, though it's no pin (see
+// IsBesidePin()); a pin's is never on the right.
 
 std::optional<split_tabs::SplitTabId> ShownSplit(const TabStripModel& model);
 
-// The shown split's right tab, which the tab overlay keeps apart from the
-// list, if there's a split.
+// The shown split's right tab, if there's a split.
 tabs::TabInterface* KeptTab(const TabStripModel& model);
 
 // A split Chrome ended without the user asking: its left tab closed, left the

@@ -84,7 +84,6 @@ std::vector<FiberBrowserWindow*>& AllWindows() {
   return *windows;
 }
 
-// Chrome's sad tab for `contents`, if its renderer is gone.
 SadTab* SadTabFor(content::WebContents* contents) {
   tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(contents);
   SadTabHelper* helper = tab ? SadTabHelper::From(tab) : nullptr;
@@ -106,8 +105,6 @@ bool IsNewTabPage(content::WebContents* contents) {
 
 }  // namespace
 
-// Shows the hovered link, or failing that the page's load status, in the
-// window's status bubble.
 class FiberStatusBubble : public StatusBubble {
  public:
   explicit FiberStatusBubble(WindowUI* ui) : ui_(ui) {}
@@ -166,8 +163,8 @@ class FiberBrowserWindow::SplitFocusObserver
   const raw_ptr<FiberBrowserWindow> window_;
 };
 
-// Escape goes to a peek's page before it closes the peek. A page that uses it
-// leaves the peek, and the window says another Escape closes it.
+// Tells the window of an Escape that a peek's page used, which then doesn't
+// close the peek.
 class FiberBrowserWindow::PeekEscapeObserver
     : public content::RenderWidgetHost::InputEventObserver {
  public:
@@ -201,7 +198,7 @@ class FiberBrowserWindow::PeekEscapeObserver
   }
 
  private:
-  // Only while its widget is alive, which the IDs tell.
+  // By the widget's IDs, since it may be gone.
   void Stop() {
     if (content::RenderWidgetHost* host =
             content::RenderWidgetHost::FromID(process_id_, routing_id_)) {
@@ -294,7 +291,6 @@ FiberBrowserWindow::~FiberBrowserWindow() {
   split_focus_observer_.reset();
   peek_escape_observer_.reset();
   pinned_tabs_.reset();
-  // Its popup and actions go while the browser's features are still there.
   if (downloads_wait_) {
     downloads_wait_->Close();
   }
@@ -325,8 +321,6 @@ void FiberBrowserWindow::ExecuteCommand(int command,
           active && active->IsSplit() ? std::vector<tabs::TabInterface*>{active}
                                       : std::vector<tabs::TabInterface*>(
                                             selected.begin(), selected.end());
-      // A pin's tab that has wandered goes back to the pin first; it closes
-      // from there.
       if (closing.size() == 1 && pinned_tabs_ &&
           pinned_tabs_->ReturnToPage(closing.front())) {
         return;
@@ -345,10 +339,9 @@ void FiberBrowserWindow::ExecuteCommand(int command,
       chrome::ExecuteCommandWithDisposition(browser_, command, disposition);
       return;
     }
-    // Chrome pins both of a split's tabs, making two pins; the active one's
-    // page is the one to pin.
-    // Unpinning a pin's tab beside another, Chrome unpins both, keeping the
-    // split: as the pin goes, its tab is an ordinary one beside it.
+    // Chrome would pin both of a split's tabs, making two pins, so this pins
+    // the active one alone. Unpinning is Chrome's: it unpins both and keeps the
+    // split, and as the pin goes, its tab is an ordinary one beside the other.
     case IDC_WINDOW_PIN_TAB:
       if (tabs::TabInterface* active = model->GetActiveTab();
           active && active->IsSplit() && pinned_tabs_ &&
@@ -1141,8 +1134,7 @@ void FiberBrowserWindow::OnActiveTabChanged(content::WebContents* old_contents,
 
 void FiberBrowserWindow::RestoreFocus() {
   // With no focus stored for it (Chrome stores it in views), the tab focuses
-  // its page, or, on the New Tab page, the location bar: Fiber's command
-  // palette.
+  // its page, or, on the New Tab page, the location bar: the omnibar.
   if (content::WebContents* contents = GetActiveWebContents()) {
     contents->RestoreFocus();
   }
@@ -1377,7 +1369,6 @@ bool FiberBrowserWindow::HandleKeyboardEvent(
   if (event.skip_if_unhandled) {
     return false;
   }
-  // Escape the page didn't use closes the peek (see peek/tab_peek.h).
   if (tabs::TabInterface* peek = PeekForEscape(event)) {
     CloseShownTab(peek);
     return true;
@@ -1601,7 +1592,7 @@ void FiberBrowserWindow::ExitFullscreen() {
 void FiberBrowserWindow::UpdateExclusiveAccessBubble(
     const ExclusiveAccessBubbleParams& params,
     ExclusiveAccessBubbleHideCallback first_hide_callback) {
-  // TODO: Show the "Press Esc to exit full screen" bubble.
+  // Fiber has no "Press Esc to exit full screen" bubble.
 }
 
 bool FiberBrowserWindow::IsExclusiveAccessBubbleDisplayed() const {
@@ -1638,7 +1629,8 @@ const ui::ColorProvider* FiberBrowserWindow::GetColorProvider() const {
 }
 
 ui::ColorProviderKey FiberBrowserWindow::GetColorProviderKey() const {
-  // TODO: Follow the profile's theme settings like BrowserView does.
+  // Follows the system's appearance; BrowserView's also follows the profile's
+  // theme.
   return ui::NativeTheme::GetInstanceForNativeUi()->GetColorProviderKey(
       /*custom_theme=*/nullptr);
 }

@@ -115,8 +115,8 @@ bool IsKeyBinding(NSEvent* event) {
   _place = frame;
   if (![self fits:frame radius:radius]) {
     const CGFloat rim = RimFor(radius);
-    // In the window, though the sidebar's comes from beyond its edge: AppKit may
-    // leave out what's in no sight.
+    // In the window, though the tab overlay's comes from beyond its edge:
+    // AppKit may leave out what's in no sight.
     self.frame = NSMakeRect(std::max(NSMinX(frame), 0.0), NSMinY(frame),
                             NSWidth(frame), NSHeight(frame));
     _outer.frame = self.bounds;
@@ -222,14 +222,13 @@ bool IsKeyBinding(NSEvent* event) {
 @implementation FiberUiView {
   __weak id<FiberUiViewDelegate> _delegate;
   NSView* _shadesView;
-  // Under the shades, or nil.
   NSMutableArray<CALayer*>* _shades;
   NSView* _glass;
   NSMutableArray<FiberGlassPanel*>* _panels;
   CADisplayLink* _displayLink;
   // Composing, in the UI's text field.
   NSString* _marked;
-  // Set while the input method has a key, until it says it has no use for it.
+  // The key the input method is being given, and whether it turned it down.
   NSEvent* _key;
   BOOL _keyIsUnused;
   BOOL _hasField;

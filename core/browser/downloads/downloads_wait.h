@@ -25,8 +25,7 @@ class DownloadsWait : public download::AllDownloadItemNotifier::Observer {
     kCloseWindow,
   };
 
-  // The prompt. It has the user cancel and resume downloads, stop waiting, and
-  // go ahead without them.
+  // The prompt.
   class UI {
    public:
     virtual ~UI() = default;
@@ -70,7 +69,6 @@ class DownloadsWait : public download::AllDownloadItemNotifier::Observer {
                 base::OnceCallback<void(bool)> done);
   ~DownloadsWait() override;
 
-  // Implemented for each platform.
   static std::unique_ptr<UI> CreateUI(Reason reason,
                                       gfx::NativeWindow window,
                                       DownloadsWait* wait);

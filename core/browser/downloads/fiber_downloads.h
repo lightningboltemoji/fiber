@@ -18,8 +18,8 @@ class BrowserWindowInterface;
 
 namespace fiber {
 
-// A Fiber window's downloads, in its tab overlay: its profile's recent ones,
-// and what the user does with them, as Chrome's download bubble does.
+// A window's downloads: its profile's recent ones, listed and handled as
+// Chrome's download bubble does.
 class FiberDownloads : public download::AllDownloadItemNotifier::Observer {
  public:
   // Gets them all, what's in progress or needs review first and then the

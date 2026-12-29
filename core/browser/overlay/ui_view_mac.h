@@ -52,11 +52,10 @@ typedef NS_ENUM(NSInteger, FiberUiEdit) {
 - (void)placeAt:(NSRect)frame radius:(CGFloat)radius;
 @end
 
-// Shows what a FiberUi draws, over a window's pages, blurred around the tabs:
-// its shades, then Liquid Glass the shape of each of its panels, and its
-// picture over that. It has the keyboard while the UI does, and tells the input
-// method and VoiceOver of the UI, but gets no clicks: the window gives the UI
-// those first.
+// Shows what a FiberUi draws, over a window's pages: its shades, then Liquid
+// Glass the shape of each of its panels, and its picture over that. It has the
+// keyboard while the UI does, and tells the input method and VoiceOver of the
+// UI, but gets no clicks: the window gives the UI those first.
 @interface FiberUiView : NSView <NSTextInputClient>
 
 - (instancetype)initWithDelegate:(id<FiberUiViewDelegate>)delegate
@@ -78,8 +77,8 @@ typedef NS_ENUM(NSInteger, FiberUiEdit) {
 - (void)setPanels:(std::span<const FiberUiPanel>)panels
            shades:(std::span<const FiberUiShade>)shades;
 
-// Has the input method follow the text field, if there's one, and its text kept
-// from other apps for a password.
+// Has the input method follow the text field, if there's one, with only Roman
+// keyboards for a password.
 - (void)updateTextInput:(BOOL)isPassword;
 // Whether a screen reader or the like has asked for the UI, and so has to hear
 // how it changes.

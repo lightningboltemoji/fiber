@@ -46,7 +46,6 @@ pub struct Restorable {
     pub pages: Vec<(String, String)>,
 }
 
-/// Something and its names.
 pub struct Listed<T> {
     pub it: T,
     names: Vec<Candidate>,

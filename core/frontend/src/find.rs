@@ -63,7 +63,6 @@ impl Find {
         self.field.set_selection(0, self.field.text.len());
     }
 
-    /// Says what the user did to the text, if anything.
     pub fn tell_text(&mut self) {
         let contents = Contents::of(&self.field);
         if contents != self.known {

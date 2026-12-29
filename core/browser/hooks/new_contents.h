@@ -14,9 +14,10 @@ namespace fiber {
 // A page, `source`, opened `new_contents` (`target=_blank`, `window.open()`),
 // which Chrome is about to insert: marks it a peek over `source` (see
 // peek/tab_peek.h) if it's a tab in front that the user's gesture opened from
-// the active tab of a window without a split. Called by
-// BrowserWebContentsDelegate::AddNewContents(), which the omnibox, extensions
-// and modified clicks on ordinary links don't go through.
+// the active tab, in a normal window without a split, and that tab isn't a peek
+// and has none. Called by BrowserWebContentsDelegate::AddNewContents(), which
+// the omnibox, extensions and modified clicks on ordinary links don't go
+// through.
 void WillAddNewContents(BrowserWindowInterface* browser,
                         content::WebContents* source,
                         content::WebContents* new_contents,

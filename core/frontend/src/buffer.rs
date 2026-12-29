@@ -67,7 +67,6 @@ pub struct Buffers {
 type Result<T> = std::result::Result<T, String>;
 
 impl Buffers {
-    /// On the GPU `device` is.
     pub fn new(device: &wgpu::Device) -> Result<Self> {
         Ok(Self { allocator: Allocator::new(device)?, size: (0, 0), targets: vec![] })
     }

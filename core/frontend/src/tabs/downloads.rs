@@ -1,4 +1,4 @@
-//! The window's downloads: what they say in the capsule under the panel, and in the list it opens
+//! The window's downloads: what they say in the capsule under the shelves, and in the list it opens
 //! into.
 
 use rune::{Drag, Phase, Pixels};
@@ -48,11 +48,10 @@ pub struct Download {
     pub icon: Option<Pixels>,
 }
 
-/// What the user does with one of them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
     Open,
-    /// Out of the list, as its file.
+    /// Out of the window, as its file.
     DragOut,
     ShowInFolder,
     Pause,
@@ -85,7 +84,6 @@ impl Download {
         Some((self.received as f64 / total as f64).min(1.) as f32)
     }
 
-    /// The line under its name: how far along it is, or where it came from.
     pub fn subtitle(&self) -> String {
         let amount = || match self.total {
             Some(total) => format!("{} of {}", bytes(self.received), bytes(total)),
@@ -108,13 +106,12 @@ impl Download {
         }
     }
 
-    /// Picking up where it left off, or starting again.
     pub fn retry(&self) -> Option<(&'static str, Action)> {
         let resume = self.can_resume.then_some(("Resume", Action::Resume));
         resume.or(self.can_retry.then_some(("Retry", Action::Retry)))
     }
 
-    /// Everything there is to do with it, by the menu's names, and what's most of it by its row.
+    /// Everything there is to do with it, by the menu's names.
     pub fn actions(&self) -> Vec<(&'static str, Action)> {
         let remove = ("Remove from list", Action::Remove);
         match self.status {

@@ -91,7 +91,7 @@ PromptContent ContentForPrompt(const InstallPromptData& prompt) {
   return content;
 }
 
-// An install prompt that's up. Owns itself until it ends.
+// Owns itself until it ends.
 class ExtensionInstallDialog : public extensions::ExtensionRegistryObserver {
  public:
   ExtensionInstallDialog(Profile* profile,

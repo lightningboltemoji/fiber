@@ -27,9 +27,9 @@ bool IsTextServicesCommand(int command_id) {
 }
 
 // The items Fiber shows of Chrome's, and each one's symbol (empty for none).
-// Chrome's others duplicate the window's controls or are Google services; new
-// ones stay out until listed. macOS 27 doesn't draw images in context menus.
-// TODO: autofill, passwords, and opening links in other profiles or web apps.
+// Most of the others duplicate the window's controls or are Google services;
+// new ones stay out until listed. macOS 27 doesn't draw images in context
+// menus.
 constexpr auto kShownCommands = base::MakeFixedFlatMap<int, std::string_view>({
     // A link.
     {IDC_CONTENT_CONTEXT_OPENLINKNEWTAB, "plus.square.on.square"},

@@ -1,4 +1,4 @@
-//! Going through the tabs used lately, most recent first, while the user holds the key that began it.
+//! Going through the tabs used lately, most recent first, while the key that began it is held.
 
 use super::{Event, Item, Tabs};
 
@@ -43,7 +43,6 @@ impl Tabs {
         self.show(&item);
     }
 
-    /// Goes to the one it's at.
     pub fn let_go(&mut self) {
         if self.held.take().is_some()
             && let Some(item) = self.selected.clone()
@@ -52,7 +51,7 @@ impl Tabs {
         }
     }
 
-    /// Goes back to where it began.
+    /// Goes back to where it began. Returns whether anything was held.
     pub(super) fn cancel_held(&mut self) -> bool {
         let Some(held) = self.held.take() else {
             return false;

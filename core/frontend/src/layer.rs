@@ -70,7 +70,7 @@ impl Layer {
         (self.size, self.width, self.is_ready) = (size, size.0, false);
     }
 
-    /// Of the size's: it has the rest of the window clear.
+    /// In pixels, from the window's left, for the layer to cover only that much of it.
     pub fn set_width(&mut self, width: u32) {
         let width = width.min(self.size.0);
         if width != self.width {
@@ -87,7 +87,7 @@ impl Layer {
     /// window is covered.
     pub fn next_frame(&mut self, gpu: &Gpu) -> Option<SurfaceTexture> {
         if !self.is_ready {
-            // Making it ready would wait for as long as that does.
+            // Making it ready would wait for as long as an ask does.
             if self.is_asked {
                 self.given.recv_timeout(MOMENT).ok()?;
                 self.is_asked = false;

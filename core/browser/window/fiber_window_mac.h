@@ -12,8 +12,9 @@ class WindowUIMac;
 // to its owner.
 @interface FiberWindow : NSWindow <NSWindowDelegate>
 
-// Where Chrome puts one if `frame` is empty. In place of a browser's, the
-// startup window (see hooks/startup_window.h) has no owner until it's taken.
+// In the middle of the screen, at a default size, if `frame` is empty. The
+// startup window (see hooks/startup_window.h) has no owner until a browser
+// takes it.
 + (FiberWindow*)windowWithFrame:(NSRect)frame incognito:(BOOL)incognito;
 
 // Nil as it goes.
@@ -29,8 +30,8 @@ class WindowUIMac;
 // Fades it back in if a quit faded it out.
 - (void)returnFromQuit;
 
-// Blurs and darkens the window as it waits on the user, all the way for 1, over
-// `duration`, from wherever that is now.
+// Blurs and darkens the window, all the way for 1, over `duration`, from
+// wherever that is now.
 - (void)setVeil:(CGFloat)amount duration:(NSTimeInterval)duration;
 
 @end

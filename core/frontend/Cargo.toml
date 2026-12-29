@@ -4,7 +4,6 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 
-# What the browser loads, through fiber_ui.h.
 [lib]
 name = "fiber_ui"
 crate-type = ["cdylib", "rlib"]

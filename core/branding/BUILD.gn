@@ -49,9 +49,8 @@ if (is_mac && host_os != "mac") {
 
 if (is_mac && host_os == "mac") {
   # Fiber's app icon and document badge, as the Assets.car and app.icns the app
-  # and its alert helpers bundle in place of Chromium's (see
-  # patches/chromium/chrome-BUILD.gn.patch), and the alert helpers' own
-  # Assets.car without the badge. icon/build.py generates the inputs.
+  # bundles in place of Chromium's, and the alert helpers' own Assets.car,
+  # without the badge. icon/build.py generates the inputs.
   action("app_icon") {
     script = "compile_icon.py"
     inputs = [

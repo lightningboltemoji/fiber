@@ -4,8 +4,7 @@
 namespace fiber {
 
 // The omnibox's providers (AutocompleteProvider::Type bits): `chrome_providers`
-// less those Fiber leaves out. Called from OmniboxController's constructor (see
-// patches/chromium/chrome-browser-ui-omnibox-omnibox_controller.cc.patch).
+// less those Fiber leaves out. Called from OmniboxController's constructor.
 int OmniboxProviderTypes(int chrome_providers);
 
 }  // namespace fiber

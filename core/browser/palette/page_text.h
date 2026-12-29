@@ -19,10 +19,8 @@ struct InnerTextResult;
 
 namespace fiber {
 
-// The command palette's view of a tab's page. It reads the page's text: once
-// the page has loaded and settled, after it changes its URL itself, when the
-// user leaves the tab (pages change without loading), and when asked. And it
-// selects text the palette found there.
+// Reads a tab's page text for the command palette, and selects text the
+// palette found there.
 class PageText : public content::WebContentsObserver,
                  public find_in_page::FindResultObserver {
  public:

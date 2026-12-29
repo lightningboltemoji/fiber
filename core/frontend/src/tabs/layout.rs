@@ -1,5 +1,5 @@
 //! Where everything on the tab overlay goes, in points from the window's top left. The list is
-//! beside the page's card, or in a window with no room for that, in its middle (.agents/COLUMN.md).
+//! beside the page's card, or in a window with no room for that, in its middle.
 
 use crate::rect::Rect;
 
@@ -36,13 +36,13 @@ const MAX_DOWNLOADS: usize = 6;
 
 /// The least that a card is worth showing at.
 const MIN_CARD: (f32, f32) = (300., 220.);
-/// The list's width beside a card, and how far it is from the window's edge and the card.
+/// The list's width beside a card, and the most of it with no card.
 const LIST_WIDTH: f32 = 308.;
-/// The most of it with no card.
 const MAX_LIST_WIDTH: f32 = 440.;
+/// From the list to the window's edge, and to the card.
 const LIST_MARGIN: f32 = 32.;
 const LIST_GAP: f32 = 40.;
-/// What takes in the list beside a card, and its shadow.
+/// How much of the window, from its left, takes in the list beside a card, with its shadow.
 pub const NARROW: f32 = LIST_MARGIN + LIST_WIDTH + 100.;
 /// Between two cards.
 pub const CARD_GAP: f32 = 24.;
@@ -56,7 +56,6 @@ const SEGMENT_OVERLAP: f32 = 8.;
 /// How far in from an edge that it's scrolled past the shelf bar fades.
 pub const BAR_FADE: f32 = 18.;
 
-/// What there is to place.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Contents<'a> {
     pub rows: usize,
@@ -153,7 +152,6 @@ pub struct Layout {
     pub hold: Hold,
 }
 
-/// How tall the rows of that many downloads are.
 pub fn downloads_height(downloads: usize) -> f32 {
     2. * LIST_INSET + downloads as f32 * DOWNLOAD_STEP - (DOWNLOAD_STEP - DOWNLOAD_ROW)
 }
@@ -181,7 +179,6 @@ pub fn card(size: (f32, f32)) -> Option<Rect> {
     Some(Rect { x, y: ((size.1 - h) / 2.).round(), w, h })
 }
 
-/// How tall that many rows are.
 fn rows_height(rows: usize) -> f32 {
     match rows {
         0 => RIM,
@@ -190,8 +187,8 @@ fn rows_height(rows: usize) -> f32 {
 }
 
 impl Layout {
-    /// From the top down: the address with the extensions beside it, the pins, the list, the shelves
-    /// with the split's spot at the other end, and the downloads.
+    /// From the top down: the address with the extensions beside it, the pins, the list, the
+    /// shelves with the split's spot at the other end, and the downloads.
     pub fn new(size: (f32, f32), contents: Contents, hold: Option<Hold>) -> Self {
         let Contents { rows, pins, explains_empty, bar, downloads, extensions } = contents;
         let card = card(size);

@@ -25,8 +25,8 @@ enum ButtonID {
   kCancel,
 };
 
-// Chrome's words (see LoginHandler::GetDialogStrings()), under the site
-// asking, which `explanation` warns about over HTTP. A proxy says it's one.
+// Chrome's words (see LoginHandler::GetDialogStrings()). `explanation` warns
+// of a site over HTTP.
 PromptContent ContentForPrompt(const net::AuthChallengeInfo& auth_info,
                                const std::u16string& explanation) {
   const std::u16string site = url_formatter::FormatUrlForSecurityDisplay(

@@ -14,7 +14,8 @@ namespace {
 using autofill::AutofillClient;
 using autofill::payments::PaymentsAutofillClient;
 
-// Soon, as Chrome's bubbles answer: the caller isn't expecting it within.
+// Posted, as a bubble's answer would be: callers don't expect it before they
+// return.
 void PostAnswer(base::OnceClosure answer) {
   base::SequencedTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE,
                                                            std::move(answer));

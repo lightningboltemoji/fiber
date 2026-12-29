@@ -36,7 +36,6 @@ namespace {
 
 constexpr SkColor kBackgroundColor = SkColorSetRGB(0x1C, 0x1C, 0x20);
 
-// The window manager rounds the window, and so the pages at its corners.
 constexpr base::TimeDelta kBackdropFade = base::Milliseconds(250);
 
 }  // namespace
@@ -134,6 +133,7 @@ void PagesViewLinux::PlacePage(content::WebContents* contents,
   view->DeprecatedLayoutImmediately();
 }
 
+// The window manager rounds the window, and so the pages at its corners.
 float PagesViewLinux::RadiusAt(Page::Place place) const {
   return place == Page::Place::kPeek ? kPeekCornerRadius : 0;
 }

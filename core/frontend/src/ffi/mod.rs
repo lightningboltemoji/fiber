@@ -46,7 +46,6 @@ pub struct FiberUi {
     told: accessibility::Told,
 }
 
-/// What came of asking for a frame.
 #[repr(C)]
 pub enum FiberUiFrame {
     Same,
@@ -55,7 +54,6 @@ pub enum FiberUiFrame {
     Drew,
 }
 
-/// The browser's.
 #[derive(Clone, Copy)]
 struct Callbacks {
     changed: extern "C" fn(*mut c_void),
@@ -73,7 +71,7 @@ impl FiberUi {
         host.rt.state.palette.wake = Arc::new(move || palette_waker.wake_in(Some(0.)));
         let (waiting_waker, waits) = (waker.clone(), Cell::new(false));
         host.on_wait = Box::new(move |wait| {
-            // Which is mostly never, again.
+            // It needn't hear again that there's nothing to wait for, which is mostly so.
             if waits.replace(wait.is_some()) || wait.is_some() {
                 waiting_waker.wake_in(wait);
             }
@@ -277,7 +275,6 @@ pub unsafe extern "C" fn fiber_ui_compose(
     ui.host.compose(&unsafe { string(text) }, (selection_start, selection_end));
 }
 
-/// The text around the caret, for an input method.
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_typed_text(
     ui: &mut FiberUi,
@@ -332,7 +329,6 @@ pub extern "C" fn fiber_ui_mouse(
     }
 }
 
-/// `phase` is 0 for a wheel's notch, 1 for fingers starting, 2 moving and 3 lifting.
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_scroll(
     ui: &mut FiberUi,

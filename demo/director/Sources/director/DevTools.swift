@@ -36,16 +36,14 @@ struct DevTools {
     return try await session.evaluate(expression)
   }
 
-  /// Evaluates `expression` in the first page whose URL starts with `prefix`.
   func evaluate(_ expression: String, inPageAt prefix: String) async throws -> Any? {
     let session = try await attach(fallingBack: false) { ($0["url"] as? String)?.hasPrefix(prefix) == true }
     defer { session.close() }
     return try await session.evaluate(expression)
   }
 
-  /// A session on the page whose title is `title`, which keeps what it
-  /// overrides until it's closed: DevTools drops a session's overrides as it
-  /// detaches.
+  /// The session keeps what it overrides until it's closed: DevTools drops a
+  /// session's overrides as it detaches.
   func attach(toPageTitled title: String?) async throws -> Session {
     try await attach { $0["title"] as? String == title }
   }
@@ -71,7 +69,6 @@ struct DevTools {
       socket.resume()
     }
 
-    /// Sends a command and waits for its result.
     @discardableResult
     func send(_ method: String, _ params: [String: Any] = [:]) async throws -> [String: Any] {
       lastID += 1

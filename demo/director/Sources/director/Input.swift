@@ -166,7 +166,6 @@ final class Input {
     }
   }
 
-  /// Presses and lets go of `combo`, holding it `hold` long.
   func press(_ combo: KeyCombo, hold: Duration? = nil) async {
     await pressModifiers(combo.flags)
     keyEvent(combo.key, down: true, flags: combo.flags, text: combo.text)
@@ -229,14 +228,13 @@ final class Input {
     }
   }
 
-  /// Puts the pointer at `point` at once.
   func warp(to point: CGPoint) {
     let type: CGEventType = buttonDown ? .leftMouseDragged : .mouseMoved
     post(CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left))
     onPointer?(point, buttonDown)
   }
 
-  /// Clicks `count` times in a row, as a double or triple click.
+  /// A `count` of 2 or 3 is a double or triple click.
   func click(count: Int = 1) async {
     let at = pointer
     for state in 1...count {

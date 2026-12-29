@@ -31,7 +31,7 @@ pub enum Role {
 #[derive(Clone, Debug)]
 pub struct Node {
     pub id: u64,
-    /// Of an earlier one.
+    /// An earlier one's index.
     pub parent: Option<usize>,
     pub role: Role,
     pub name: String,
@@ -52,13 +52,11 @@ pub enum Selected {
     WithKeys,
 }
 
-/// `row` as one of a list, called `name`.
 pub fn option(row: El, name: impl Into<String>, selected: Selected) -> El {
     let row = row.role("option").label(name).a11y_selected(selected != Selected::No);
     if selected == Selected::WithKeys { row.a11y_focused() } else { row }
 }
 
-/// `parts`, but for the empty ones, as one name.
 pub fn joined(parts: &[&str]) -> String {
     let parts: Vec<_> = parts.iter().filter(|part| !part.is_empty()).copied().collect();
     parts.join(", ")
@@ -87,7 +85,7 @@ fn role(node: &rune_a11y::Node) -> Option<Role> {
 
 type Known<'a> = HashMap<NodeId, &'a rune_a11y::Node>;
 
-/// `space` is where the coordinates of what it's in are.
+/// `space` is the transform, to the window, of what it's in.
 fn add(id: NodeId, parent: Option<usize>, space: Affine, known: &Known, nodes: &mut Vec<Node>) {
     let Some(node) = known.get(&id) else {
         return;

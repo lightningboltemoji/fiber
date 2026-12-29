@@ -1,7 +1,7 @@
 //! Stepping back from the page, which becomes a card in the column, of the row that's selected in
-//! the list beside it. In a window with no room for one, the card is all of the window and goes as it
-//! steps back, for what's behind it. The browser has the active tab's page, and that of the row the
-//! user rests on; the rest are pictures.
+//! the list beside it. In a window with no room for one, the card is all of the window, and fades
+//! into what's behind it. The browser has the active tab's page, and that of the row the user rests
+//! on; the rest are pictures.
 
 use std::collections::VecDeque;
 
@@ -42,8 +42,8 @@ const DROP: f64 = 0.22;
 const NEXT: usize = 6;
 /// How bright a card's edge is, for one as dark as what's behind it.
 const EDGE: f32 = 0.1;
-/// With no room for a card, how small the page gets as it goes, and how far back it starts to and is
-/// gone. A key that's only tapped doesn't get to where it starts.
+/// With no room for a card, how small the page gets as it goes, and how far back it starts to and
+/// is gone. A key that's only tapped doesn't get to where it starts.
 const FADED: f32 = 0.96;
 const FADES: (f32, f32) = (0.2, 0.9);
 
@@ -121,8 +121,8 @@ pub struct Back {
     /// The card it left, and how many places from the one it's at, where another would be. So what
     /// it left is what's seen going, however far it went.
     left: Option<(Card, i32)>,
-    /// How far across from the pin it's at it still is, and the ones that were over and under each
-    /// other with the pin it left, which are all as many places across.
+    /// How far across it still is from the pin it's at, and the pin it left with those over and
+    /// under that, which all go across together.
     slide: Track,
     aside: Option<Aside>,
     /// The list they're of.
@@ -172,7 +172,7 @@ fn smooth(from: f32, to: f32, at: f32) -> f32 {
 }
 
 impl Back {
-    /// How far back it is.
+    /// How far back it is, from 0 to 1.
     pub fn share(&self) -> f32 {
         let share = self.step.sample(self.now).0.clamp(0., 1.);
         // As slow to begin with as a relaxed tap of the key is long.
@@ -413,9 +413,9 @@ impl Back {
         }
     }
 
-    /// Up to `most` tabs whose pictures are to be ready, the sharpest for the first: that of the card
-    /// it's at, the one it left, those that may show next, and then the rest from the nearest on. And
-    /// how many of them are of cards that are in sight, or would be with another key.
+    /// Up to `most` tabs whose pictures are to be ready, the sharpest for the first: that of the
+    /// card it's at, the one it left, those that may show next, and then the rest from the nearest
+    /// on. And how many of them are of cards that are in sight, or would be with another key.
     pub fn near(&self, tabs: &Tabs, most: usize) -> (Vec<i32>, usize) {
         if !self.is_shown() {
             return (vec![], 0);
@@ -449,8 +449,8 @@ impl Back {
         (all, in_sight)
     }
 
-    /// The tab whose page is behind it all, blurred, if the one it's of is open. None while others
-    /// pass, for the last one.
+    /// The tab whose page is behind it all, blurred, or `Some(None)` for a page that isn't open.
+    /// None is for the last one to stay, while others pass.
     pub fn backdrop(&self) -> Option<Option<i32>> {
         let is_there = self.is_shown()
             && self.roll.is_near(self.now, self.pitch() * NEARLY)
@@ -606,7 +606,7 @@ impl Back {
             true => self.active.and_then(|active| of(Some(active))),
             false => seen.iter().find(|seen| seen.is_shown).map(placed),
         };
-        // Which may be what it left, and be seen going.
+        // The page that was asked for may be of the card it left, which is seen going.
         let landed = self.cards.get(self.at).filter(|_| !self.is_back).and_then(|card| card.tab);
         let shown = if self.is_back { self.active } else { landed };
         let asked = self.asked.filter(|tab| Some(*tab) != shown);
@@ -648,8 +648,8 @@ impl Back {
     }
 }
 
-/// The list's, and before them the pins, as those come before all the tabs: one that's shown, or else
-/// the one that's over the list, with those over and under it. And which of them `shown` is.
+/// The list's, and before them the pins, as those come before all the tabs: one that's shown, or
+/// else the one that's over the list, with those over and under it. And which of them `shown` is.
 fn cards_of(tabs: &Tabs, shown: Option<&Item>) -> (Vec<Card>, usize) {
     let rows = tabs.rows();
     let mut cards: Vec<Card> = rows.iter().map(Card::of).collect();

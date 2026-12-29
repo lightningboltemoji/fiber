@@ -1,5 +1,3 @@
-//! The omnibar.
-
 use std::time::Instant;
 
 use fiber_ui::{

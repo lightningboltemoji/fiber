@@ -1,5 +1,5 @@
-//! Draws the downloads: a capsule at the right of the row under the panel, which grows into the
-//! list of them, over the tabs, and stays as its footer.
+//! Draws the downloads: a capsule under the shelves, which grows into the list of them, over the
+//! tabs, and stays as its footer.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -61,7 +61,6 @@ pub fn download_key(id: &str) -> String {
     format!("download-{id}")
 }
 
-/// One of a row's buttons.
 pub fn download_button_key(id: &str, action: Action) -> String {
     format!("download-{id}-{action:?}")
 }
@@ -136,7 +135,6 @@ fn shadow(rect: Rect, open: bool) -> El {
         .shadow(12., 48., rgba(if open { 0x00000080 } else { 0 }))
 }
 
-/// The capsule's summary, and the list's buttons.
 fn footer(tabs: &Tabs, summary: &Summary, rect: Rect) -> El {
     let button = |key: &'static str, label: &'static str| {
         row()
@@ -203,7 +201,7 @@ fn indicator_view(tabs: &Tabs, indicator: Indicator) -> El {
         .child(rune::icon(icon, 10.).color(tint))
 }
 
-/// How far along it is, or a part of a ring going round.
+/// Without `progress`, a part of it going round.
 pub fn ring(progress: Option<f32>, color: Color, side: f32) -> El {
     const WIDTH: f32 = 2.5;
     let arc = |shape: Shape, share: f32, color| {
@@ -219,7 +217,6 @@ pub fn ring(progress: Option<f32>, color: Color, side: f32) -> El {
     }
 }
 
-/// The newest files' icons like a hand of cards, the newest in front.
 fn fan(downloads: &[Download]) -> El {
     let count = downloads.len();
     let card = |(index, download): (usize, &Download)| {
@@ -315,7 +312,6 @@ fn rows_view(tabs: &Tabs, rect: Rect) -> El {
         )
 }
 
-/// Its name, how far along it is, and what there is to say of it.
 fn words(download: &Download) -> El {
     let name = text(download.name.as_str())
         .font(weigh(TITLE, 500.))
@@ -452,7 +448,6 @@ fn buttons(download: &Download) -> El {
     }
 }
 
-/// How far along it is, or a part of a bar going across.
 fn progress_bar(download: &Download) -> El {
     const SHARE: f32 = 0.3;
     let fill = |share| {

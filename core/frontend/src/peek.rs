@@ -14,10 +14,10 @@ use crate::{
 
 const GROW: Spring = Spring::new(0.42, 0.22);
 const FILL: Spring = Spring::new(0.4, 0.);
-/// How long after it's expanded the card is the page area.
+/// How long the card is still there once it's expanded, to grow into the page area.
 const FILL_TIME: f64 = 0.5;
 const COVER: Spring = Spring::new(0.35, 0.);
-/// Of the card, as it starts to grow.
+/// How big the card is as it starts to grow, of its full size.
 const SEED: f32 = 0.1;
 pub const CARD_RADIUS: f32 = 12.;
 
@@ -76,7 +76,7 @@ pub struct Peek {
     /// Whether it came with the window going to its tab.
     at_once: bool,
     snapshot: Option<Pixels>,
-    /// Its page's picture, for the card to go as.
+    /// What the card goes as, once it's closed: its page's picture, if there's one.
     leaving: Option<Option<Pixels>>,
 }
 
@@ -87,7 +87,7 @@ pub struct Frame {
 }
 
 impl Peek {
-    /// What the peek's page looks like as it closes.
+    /// What the peek's page looks like, for `set()` to close it with.
     pub fn set_snapshot(&mut self, snapshot: Option<Pixels>) {
         self.snapshot = snapshot;
     }

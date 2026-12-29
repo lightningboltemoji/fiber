@@ -18,7 +18,6 @@ namespace fiber {
 
 namespace {
 
-// Where the last normal window went, in the app's user defaults.
 NSString* const kFrameKey = @"FiberStartupWindowFrame";
 
 // Chrome's window sizer puts a new window without a saved placement this far

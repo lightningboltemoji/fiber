@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// A demo script: settings for the take, then the steps played and recorded,
-/// one command to a line. The commands are in .agents/DEMO.md.
+/// one command to a line.
 struct Tape {
   var name: String
   var app: String?
@@ -51,7 +51,7 @@ enum Command {
   case mark(String, Target)
   /// Has the active tab's page find itself at a place, from here on.
   case locate(latitude: Double, longitude: Double)
-  /// Prints the window's accessibility tree, for finding targets.
+  /// Writes the window's accessibility tree into the take, for finding targets.
   case tree
 }
 

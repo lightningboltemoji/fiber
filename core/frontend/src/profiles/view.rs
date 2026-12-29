@@ -311,7 +311,6 @@ fn import_page(profiles: &Profiles, window: (f32, f32)) -> El {
     };
     let title = format!("Import from {}", profiles.import_from);
     let about = "A new profile, with its bookmarks, history, passwords and cookies.";
-    // A long list scrolls.
     let count = profiles.sources.len();
     let list_height = count as f32 * (SOURCE_ROW + SOURCE_GAP) - SOURCE_GAP;
     let shown_height = list_height.min(MAX_SOURCES * (SOURCE_ROW + SOURCE_GAP) - SOURCE_GAP);

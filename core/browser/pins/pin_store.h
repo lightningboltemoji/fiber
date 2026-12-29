@@ -22,9 +22,8 @@ class PrefRegistrySyncable;
 
 namespace fiber {
 
-// A page the user pinned to come back to, or kept on a shelf. Every window of
-// its profile shows it, and opens it in a tab of its own when it's clicked
-// (see PinnedTabs).
+// A pinned page, or one kept on a shelf, which every window of its profile
+// shows (see PinnedTabs).
 struct Pin {
   Pin();
   Pin(const Pin&);
@@ -44,8 +43,7 @@ struct Pin {
   std::vector<uint8_t> icon_png;
 };
 
-// A named list of pages the user keeps, which the tab overlay lists beside
-// the window's own tabs. Its pages are the pins with its ID.
+// Its pages are the pins with its ID.
 struct Shelf {
   std::string id;
   std::u16string name;

@@ -17,9 +17,8 @@ namespace fiber {
 
 class OmniboxUI;
 
-// The omnibox's suggestions, which the command palette lists under its field.
-// Sends the palette Chrome's autocomplete results as Suggestions, and
-// which of them is selected, as they change.
+// Sends the omnibar Chrome's autocomplete results as Suggestions, and which of
+// them is selected, as they change.
 class FiberOmniboxPopupView : public OmniboxPopupView,
                               public OmniboxEditModel::Observer {
  public:
@@ -46,7 +45,7 @@ class FiberOmniboxPopupView : public OmniboxPopupView,
   void OnCharTyped(base::TimeTicks timestamp) override;
 
  private:
-  // Sends the palette the suggestions, then the selection.
+  // Sends the omnibar the suggestions, then the selection.
   void UpdateSuggestions();
   void UpdateSelection();
   void OnFaviconFetched(const gfx::Image& favicon);

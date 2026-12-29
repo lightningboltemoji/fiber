@@ -384,7 +384,7 @@ tests.alpha_mse_hevc_alpha = async () => {
   return alphaCheck(v);
 };
 
-// Known limitations (.agents/MEDIA.md): these run, and don't fail the page.
+// Known limitations: these run, and don't fail the page.
 const known = {
   mse_hlssegments_hevc: "ffmpeg's HLS muxer gives the RASL frames wrong timestamps, which order them",
 };

@@ -54,12 +54,12 @@ struct Suggestion {
   bool hidden = false;
 };
 
-// The command palette, as FiberOmniboxView and FiberOmniboxPopupView drive it.
+// The omnibar, as FiberOmniboxView and FiberOmniboxPopupView drive it.
 class OmniboxUI {
  public:
   virtual ~OmniboxUI() = default;
 
-  // What the user does in the palette goes to `view`, until it's set to null.
+  // What the user does in the omnibar goes to `view`, until it's set to null.
   virtual void SetView(FiberOmniboxView* view) = 0;
   virtual void Focus(bool user_initiated) = 0;
   virtual void SetText(const std::u16string& text,

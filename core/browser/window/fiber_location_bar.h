@@ -16,11 +16,11 @@ class FiberOmniboxView;
 class OmniboxUI;
 
 // The window's LocationBar: Chrome's omnibox (OmniboxController, with its
-// ChromeOmniboxClient), drawn by Fiber's command palette. It stubs the
-// views-specific rest (chips, bubble anchors, layout).
+// ChromeOmniboxClient), drawn by Fiber's omnibar. It stubs the views-specific
+// rest (chips, bubble anchors, layout).
 class FiberLocationBar : public LocationBar {
  public:
-  // `omnibox` is the window's command palette.
+  // `omnibox` outlives this.
   FiberLocationBar(FiberBrowserWindow* window, OmniboxUI* omnibox);
   FiberLocationBar(const FiberLocationBar&) = delete;
   FiberLocationBar& operator=(const FiberLocationBar&) = delete;

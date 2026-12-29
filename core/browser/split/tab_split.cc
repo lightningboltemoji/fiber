@@ -36,13 +36,10 @@ bool IsKeptBesidePin(tabs::TabInterface* tab) {
   return IsBesidePin(tab->GetContents());
 }
 
-// Any tab in no split can be a split's left, a pin's or a shelf page's too,
-// but for one kept beside a pin.
 bool CanBeLeft(tabs::TabInterface* tab) {
   return !tab->IsSplit() && !IsKeptBesidePin(tab);
 }
 
-// An ordinary tab in no split can be its right, or one kept beside a pin.
 bool CanBeRight(tabs::TabInterface* tab) {
   return !tab->IsSplit() && (!tab->IsPinned() || IsKeptBesidePin(tab));
 }

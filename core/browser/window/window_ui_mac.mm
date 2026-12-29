@@ -289,8 +289,6 @@ content::KeyboardEventProcessingResult WindowUIMac::PreHandleKeyboardEvent(
 
 bool WindowUIMac::HandleKeyboardEvent(
     const input::NativeWebKeyboardEvent& event) {
-  // Give keys the page didn't handle to the main menu, so shortcuts like
-  // Cmd-F work while the page has focus.
   NSEvent* ns_event = event.os_event.Get();
   if (event.GetType() == input::NativeWebKeyboardEvent::Type::kChar ||
       ns_event.type != NSEventTypeKeyDown) {

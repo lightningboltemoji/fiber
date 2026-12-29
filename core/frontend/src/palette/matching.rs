@@ -122,7 +122,6 @@ pub fn terms(text: &str) -> Vec<String> {
     fold(text).split(|c| !is_word(c)).filter(|term| !term.is_empty()).map(str::to_owned).collect()
 }
 
-/// How many typos a word of `length` letters may have and still match.
 pub fn typo_limit(length: usize) -> usize {
     match length {
         ..4 => 0,
@@ -176,7 +175,6 @@ pub fn edit_distance(a: &[char], b: &[char], limit: usize, prefix: bool) -> Opti
     (distance <= limit).then_some(distance)
 }
 
-/// Where `needle` first is in `letters`.
 pub fn find(needle: &[char], letters: &[char]) -> Option<usize> {
     if needle.is_empty() {
         return None;

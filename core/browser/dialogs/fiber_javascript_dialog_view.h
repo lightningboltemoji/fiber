@@ -12,8 +12,7 @@
 
 namespace fiber {
 
-// A JavaScript dialog for a tab in a Fiber window. Owns itself until the dialog
-// ends.
+// Owns itself until the dialog ends.
 class FiberJavaScriptDialogView
     : public javascript_dialogs::TabModalDialogView {
  public:

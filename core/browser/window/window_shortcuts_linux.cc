@@ -20,13 +20,13 @@ namespace fiber {
 
 namespace {
 
-// What the Mac has on Cmd+S and Cmd+P.
+// As the Mac's main menu has them (fiber_main_menu.mm), with Control for
+// Command.
 constexpr ui::Accelerator kTabsShortcut(ui::VKEY_S, ui::EF_CONTROL_DOWN);
 constexpr ui::Accelerator kPaletteShortcut(ui::VKEY_P, ui::EF_CONTROL_DOWN);
 constexpr ui::Accelerator kPrintShortcut(ui::VKEY_P,
                                          ui::EF_CONTROL_DOWN | ui::EF_ALT_DOWN);
 constexpr ui::Accelerator kAddressShortcut(ui::VKEY_L, ui::EF_CONTROL_DOWN);
-// And on Cmd+Shift+S and Cmd+comma.
 constexpr ui::Accelerator kSaveShortcut(ui::VKEY_S,
                                         ui::EF_CONTROL_DOWN |
                                             ui::EF_SHIFT_DOWN);

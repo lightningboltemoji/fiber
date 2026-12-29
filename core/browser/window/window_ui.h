@@ -116,7 +116,7 @@ class WindowUI : public ui::BaseWindow,
   // For good: the window has already asked its pages.
   void Close() final;
 
-  // Chrome's omnibox, in the command palette. Null until Open() returns.
+  // Null until Open() returns.
   LocationBar* GetLocationBar() const;
   std::unique_ptr<FindBar> CreateFindBar();
 
@@ -200,8 +200,8 @@ class WindowUI : public ui::BaseWindow,
   // Hidden while a page is fullscreen.
   void SetControlsVisible(bool visible);
   void ShowCommandPalette();
-  // Goes to the tab `by` further on in `recent`, whose first is the active one,
-  // or shows them all to go on through while Control is held.
+  // Goes to the tab `by` further on in `recent`, whose first is the one the
+  // user is on, or shows them all to go on through while Control is held.
   void SwitchThroughRecent(const std::vector<int32_t>& recent, int by);
 
   // Whether the active tab's page has the keyboard, not its DevTools or the UI.
@@ -299,7 +299,6 @@ class WindowUI : public ui::BaseWindow,
     return contents &&
            (contents == card_page_.get() || contents == card_peek_.get());
   }
-  // No longer shows it.
   void LeaveCardPage();
   // Has the picture of the page on the card, and what's behind that, be as it
   // looks once it's done changing.

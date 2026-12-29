@@ -6,9 +6,8 @@
 
 #include "base/containers/span.h"
 
-// Fiber decodes all AAC with AudioToolbox, not just the xHE-AAC Chromium's
-// AudioToolboxAudioDecoder takes (see patches/chromium/
-// media-filters-mac-audio_toolbox_audio_decoder.cc.patch).
+// Fiber decodes all AAC with AudioToolbox, not just the xHE-AAC Chromium does.
+// Called by AudioToolboxAudioDecoder.
 namespace fiber {
 
 // The format AudioToolbox decodes an AAC stream in, given its `esds`: the

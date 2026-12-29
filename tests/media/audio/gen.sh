@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Generates the audio test files (tests/media/README.md): AAC encoded by Apple
-# and ffmpeg, and Apple's decodes of it as references (ref_NAME.f32, refs.json).
+# Generates the audio test files: AAC encoded by Apple and ffmpeg, and Apple's
+# decodes of it as references (ref_NAME.f32, refs.json).
 # Needs macOS's afconvert, and ffmpeg with libx264, libmp3lame and libopus.
 set -euo pipefail
 cd "$(dirname "$0")"

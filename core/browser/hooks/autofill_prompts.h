@@ -4,10 +4,9 @@
 #include "components/autofill/core/browser/foundations/autofill_client.h"
 #include "components/autofill/core/browser/payments/payments_autofill_client.h"
 
-// Chrome's offers about what was typed into a form (to save an address, a
-// card, an IBAN) are views bubbles. Until Fiber has its own, each offer in a
-// Fiber window is answered soon, as ignored: nothing changes. Called from
-// ChromeAutofillClient and ChromePaymentsAutofillClient.
+// Chrome's offers to save what was typed into a form (an address, a card, an
+// IBAN) are views bubbles, so in a Fiber window each is answered as ignored.
+// Called from ChromeAutofillClient and ChromePaymentsAutofillClient.
 namespace fiber {
 
 void IgnoreSaveAddressPrompt(

@@ -14,8 +14,9 @@
 namespace fiber {
 
 // The AudioSpecificConfig to decode a stream with. AAC-LC at 24 kHz or less may
-// carry SBR implicitly (1.6.5.3), so it gets SBR, and PS for mono, signaled;
-// the decoder upsamples the core if absent (.agents/MEDIA.md).
+// carry SBR implicitly (1.6.5.3), as HE-AAC in ADTS always does, so it gets
+// SBR, and PS for mono, signaled: the decoder decodes those layers if they're
+// there and upsamples the core if they're not.
 std::vector<uint8_t> DecoderAudioSpecificConfig(
     base::span<const uint8_t> config);
 

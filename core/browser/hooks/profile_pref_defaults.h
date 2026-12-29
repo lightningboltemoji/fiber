@@ -8,11 +8,10 @@ class PrefRegistrySyncable;
 namespace fiber {
 
 // Fiber's defaults for Chrome's profile prefs, which the user can still change
-// in chrome://settings. Called at the end of RegisterProfilePrefs() (see
-// patches/chromium/chrome-browser-prefs-browser_prefs.cc.patch).
+// in chrome://settings. Called at the end of RegisterProfilePrefs().
 void SetProfilePrefDefaults(user_prefs::PrefRegistrySyncable* registry);
 
-// Registers Fiber's own profile prefs. Called from the same place.
+// Fiber's own profile prefs. Called from the same place.
 void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry);
 
 }  // namespace fiber

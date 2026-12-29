@@ -68,7 +68,7 @@ void InstallMainMenuItems() {
 
   // Chrome's shortcuts for switching tabs that its main menu doesn't have
   // (global_keyboard_shortcuts_mac.mm), which without views only a menu item
-  // runs. The window takes them through its tabs that aren't pins'.
+  // runs.
   if (NSMenu* tab_menu = [NSApp.mainMenu itemWithTag:IDC_TAB_MENU].submenu) {
     struct Shortcut {
       NSString* key;

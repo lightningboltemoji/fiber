@@ -34,8 +34,8 @@ class MediaLog;
 namespace fiber {
 
 // In place of H264Decoder and H265Decoder: VideoToolbox runs the decoded
-// picture buffer, and this puts frames in timestamp order (.agents/MEDIA.md).
-// Each input buffer is one whole frame in Annex B; subclasses parse it.
+// picture buffer, and this puts frames in timestamp order. Each input buffer
+// is one whole frame in Annex B; subclasses parse it.
 class PassthroughDecoder : public media::AcceleratedVideoDecoder {
  public:
   ~PassthroughDecoder() override;
@@ -65,7 +65,6 @@ class PassthroughDecoder : public media::AcceleratedVideoDecoder {
     media::VideoChromaSampling chroma_sampling =
         media::VideoChromaSampling::k420;
     media::VideoColorSpace color_space;
-    // How many frames the decoded picture buffer holds.
     size_t dpb_size = 0;
     // How many frames can precede a frame in decoding order and follow it in
     // presentation order: how many to hold back before the earliest is sure
@@ -127,7 +126,7 @@ class PassthroughDecoder : public media::AcceleratedVideoDecoder {
     return container_color_space_;
   }
 
-  // The dynamic HDR metadata the stream's SEI messages carry.
+  // The HDR metadata the stream's SEI messages carry.
   gfx::HDRMetadata& hdr_metadata() { return hdr_metadata_; }
 
   media::MediaLog* media_log() { return media_log_.get(); }
@@ -146,7 +145,6 @@ class PassthroughDecoder : public media::AcceleratedVideoDecoder {
     scoped_refptr<media::CodecPicture> picture;
   };
 
-  // Hands `frame_` to VideoToolbox.
   bool Submit();
 
   // Schedules pending frames, earliest first, until no more than `keep` are
@@ -171,7 +169,6 @@ class PassthroughDecoder : public media::AcceleratedVideoDecoder {
   base::apple::ScopedCFTypeRef<CMFormatDescriptionRef> format_;
   media::VideoToolboxDecompressionSessionMetadata session_metadata_;
 
-  // True until the first frame after a reset is decoded.
   bool first_decode_ = true;
   bool error_ = false;
 

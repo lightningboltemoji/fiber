@@ -16,7 +16,8 @@ class MediaLog;
 
 namespace fiber {
 
-// H.264, as media::FFmpegVideoDecoder decodes it with Chrome's ffmpeg.
+// H.264 and HEVC, as media::FFmpegVideoDecoder decodes H.264 with Chrome's
+// ffmpeg.
 class MEDIA_EXPORT SystemVideoDecoder : public media::VideoDecoder {
  public:
   explicit SystemVideoDecoder(std::unique_ptr<media::MediaLog> media_log);

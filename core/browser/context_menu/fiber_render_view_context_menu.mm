@@ -16,7 +16,6 @@
 #include "ui/base/cocoa/menu_utils.h"
 #include "ui/events/event_utils.h"
 
-// Forwards what the user does with the menu to its FiberRenderViewContextMenu.
 @interface FiberRenderViewContextMenuActions
     : NSObject <FiberContextMenuDelegate>
 - (instancetype)initWithOwner:(fiber::FiberRenderViewContextMenu*)owner;
@@ -91,8 +90,7 @@ void FiberRenderViewContextMenu::Show() {
   menu_ = [[FiberContextMenu alloc] initWithItems:items_->items()
                                          delegate:actions_];
 
-  // At the click, as Chrome's own menu is; `params_` is in the page's top-level
-  // view, flipped.
+  // `params_` is in the page's top-level view, flipped.
   NSView* parent_view = view->GetNativeView().GetNativeNSView();
   NSPoint position =
       NSMakePoint(params_.x, NSHeight(parent_view.bounds) - params_.y);

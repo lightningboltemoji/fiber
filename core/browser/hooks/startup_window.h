@@ -1,7 +1,7 @@
 #ifndef FIBER_BROWSER_HOOKS_STARTUP_WINDOW_H_
 #define FIBER_BROWSER_HOOKS_STARTUP_WINDOW_H_
 
-// Included from C++ (the patch) and Objective-C++ (FiberBrowserWindow).
+// Included from C++ (ChromeMainDelegate) and Objective-C++ (WindowUIMac).
 #if defined(__OBJC__)
 #import <Foundation/Foundation.h>
 

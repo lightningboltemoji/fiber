@@ -319,7 +319,7 @@ pub extern "C" fn fiber_ui_says_again(ui: &mut FiberUi, action: c_int) -> bool {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_show_opened_tab(ui: &mut FiberUi, tab: i32, from: i32) {
-    // One in front has come from where it is already.
+    // Unless it opened in front, as its page then shows where it is by coming in.
     ui.host.update(|ui| {
         if ui.is_on(from) {
             ui.edge.show(tab, from);

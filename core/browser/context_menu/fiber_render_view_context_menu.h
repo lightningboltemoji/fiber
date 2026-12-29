@@ -15,9 +15,8 @@ namespace fiber {
 
 class MenuItems;
 
-// A page's context menu in a Fiber window: Chrome's menu (what's in it, and
-// what each item does, extensions' items included), with the items Fiber
-// shows, in a native menu (FiberContextMenu).
+// Chrome's menu decides the items and what each does, extensions' included.
+// This shows the ones Fiber keeps (IsInPageMenu()) in a native menu.
 class FiberRenderViewContextMenu : public RenderViewContextMenuMac {
  public:
   FiberRenderViewContextMenu(content::RenderFrameHost& render_frame_host,

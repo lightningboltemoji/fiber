@@ -10,8 +10,8 @@
 namespace fiber {
 
 // Decodes in the GPU process for Web Audio's media::AudioFileReader, which
-// wants each call's callbacks before it returns. Initialize() and the final
-// flush block, so never use it on the main thread; other buffers queue.
+// wants each call's callbacks before it returns. Initialize(), Reset() and the
+// final flush block, so never use it on the main thread; other buffers queue.
 class GpuAudioDecoder final : public media::AudioDecoder {
  public:
   GpuAudioDecoder();
@@ -33,7 +33,6 @@ class GpuAudioDecoder final : public media::AudioDecoder {
  private:
   class Core;
 
-  // Runs `output_cb_` for what's been decoded so far.
   void Output();
 
   scoped_refptr<base::SequencedTaskRunner> task_runner_;

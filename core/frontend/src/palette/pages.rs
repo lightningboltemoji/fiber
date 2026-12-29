@@ -1,6 +1,6 @@
 //! The text of the pages in a profile's tabs, split into passages of about a paragraph and indexed
 //! by word. Search scores passages with BM25, expanding each word of the query to the indexed words
-//! it's a start or likely typo of. See .agents/PALETTE.md.
+//! it's a start or likely typo of.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -17,6 +17,8 @@ use super::{
 const WORDS_PER_PASSAGE: usize = 100;
 const RESULTS: usize = 20;
 
+/// BM25's, at their usual values: how soon more of the same word stops counting, and how much a
+/// passage's length does.
 const K1: f64 = 1.2;
 const B: f64 = 0.75;
 
@@ -466,8 +468,7 @@ fn is_ambiguous(phrase: &str, page: &Page) -> bool {
     })
 }
 
-/// A page's inner text, a line per block, as passages: lines gathered up to about
-/// `WORDS_PER_PASSAGE` words, and lines longer than that split.
+/// `text` is a page's inner text, a line per block.
 fn passages(text: &str) -> Vec<String> {
     let mut passages = vec![];
     let (mut lines, mut line_words): (Vec<String>, usize) = (vec![], 0);

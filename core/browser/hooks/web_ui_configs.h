@@ -8,8 +8,7 @@ class WebUIConfigMap;
 namespace fiber {
 
 // Adds Fiber's WebUIs, in place of the Chrome ones Fiber replaces. Called from
-// RegisterChromeWebUIConfigs() (see patches/chromium/
-// chrome-browser-ui-webui-chrome_web_ui_configs.cc.patch).
+// RegisterChromeWebUIConfigs().
 void AddWebUIConfigs(content::WebUIConfigMap& map);
 
 }  // namespace fiber

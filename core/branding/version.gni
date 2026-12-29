@@ -9,8 +9,8 @@ fiber_version_full = "${fiber_version}c$chrome_version_major." +
                      "$chrome_version_build.$chrome_version_patch"
 
 # tweak_info_plist's Info.plist, with Fiber's version in place of Chromium's.
-# Only the app's uses it (patches/chromium/chrome-BUILD.gn.patch); the
-# framework and helpers keep Chromium's, which is what Chrome's code reads.
+# Only the app's uses it (//chrome:chrome_app_plist); the framework and helpers
+# keep Chromium's, which is what Chrome's code reads.
 template("fiber_app_info_plist") {
   _chromium_plist_target = target_name + "_chromium"
   tweak_info_plist(_chromium_plist_target) {

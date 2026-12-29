@@ -10,7 +10,7 @@
 __pycache__
 
 
-# The demo video's takes, tools and renders (see .agents/DEMO.md)
+# The demo video's takes, tools and renders
 /demo/takes/
 /demo/director/.build/
 /demo/studio/node_modules/

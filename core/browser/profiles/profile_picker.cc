@@ -1,6 +1,6 @@
 // Fiber's ProfilePicker: its profile switcher, over a browser window, in place
-// of Chrome's views window, whose statics Fiber cuts (see
-// patches/chromium/chrome-browser-ui-views-profiles-profile_picker_view.cc.patch).
+// of Chrome's views window. These replace the statics in
+// profile_picker_view.cc, which Fiber cuts.
 
 #include "chrome/browser/ui/profiles/profile_picker.h"
 

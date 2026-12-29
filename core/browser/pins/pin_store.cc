@@ -125,7 +125,6 @@ std::optional<size_t> PinStore::PositionOf(std::string_view id) const {
 }
 
 std::pair<size_t, size_t> PinStore::RangeOf(std::string_view shelf_id) const {
-  // The pins come first, then each shelf's pages in the shelves' order.
   auto rank = [this](std::string_view id) -> size_t {
     if (id.empty()) {
       return 0;

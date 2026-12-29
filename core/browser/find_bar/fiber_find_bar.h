@@ -17,8 +17,7 @@ namespace fiber {
 class FiberBrowserWindow;
 class FindBarUI;
 
-// Chrome's FindBar for a Fiber window: its FindBarController drives the
-// window's FindBarUI, which does what FindBarView does.
+// Drives the window's FindBarUI, whose actions do what FindBarView's do.
 class FiberFindBar : public FindBar {
  public:
   FiberFindBar(FiberBrowserWindow* window, std::unique_ptr<FindBarUI> ui);

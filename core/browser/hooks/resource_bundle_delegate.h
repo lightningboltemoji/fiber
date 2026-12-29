@@ -6,9 +6,8 @@
 namespace fiber {
 
 // Gives Fiber's mark for Chrome's product logos (the About page's, among
-// others), and Fiber's avatars for Chrome's default profile avatars.
-// InitResourceBundleAndDetermineLocale() passes it to ResourceBundle (see
-// patches/chromium/chrome-browser-chrome_resource_bundle_helper.cc.patch).
+// others), and on the Mac, Fiber's avatars for Chrome's default profile ones.
+// InitResourceBundleAndDetermineLocale() passes it to ResourceBundle.
 ui::ResourceBundle::Delegate* GetResourceBundleDelegate();
 
 }  // namespace fiber

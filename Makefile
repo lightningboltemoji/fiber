@@ -1,6 +1,5 @@
-# Fiber's entry points: the Chromium checkout and builds (scripts/ does the work), the UI on its
-# own, and the app bundle for /Applications. See .agents/IMPLEMENTATION.md for how it all fits, and
-# .agents/LINUX.md for Linux.
+# Entry points: the Chromium checkout and builds (scripts/ does the work), the UI on its own, and
+# what's installed, on a Mac or Linux.
 
 APP_NAME := $(shell sed -n 's/^PRODUCT_FULLNAME=//p' core/branding/BRANDING)
 OUT      ?= Release
@@ -12,8 +11,6 @@ SRC      := chromium/src
         demo demo-take demo-render demo-studio
 
 # --- Chromium and its builds ---------------------------------------------------------------------
-# `build` builds out/Release, the app `make app` packages: a change recompiles what it touches and
-# relinks in seconds. OUT=Default is for debugging, with DCHECKs on (scripts/build_chromium.sh).
 # Rebases the patches onto a new CHROMIUM_VERSION (scripts/rebase_patches.sh).
 sync:
 	scripts/sync_chromium.sh
@@ -22,6 +19,8 @@ sync:
 patches:
 	scripts/update_patches.sh
 
+# out/Release, which `make app` packages. OUT=Default is for debugging: a component build with
+# DCHECKs on.
 build:
 	scripts/build_chromium.sh $(OUT)
 
@@ -29,18 +28,17 @@ build:
 run:
 	OUT=$(OUT) scripts/run.sh $(URL)
 
-# What Chrome's layer and the UI cost, by source directory, and how much the linker strips
-# (scripts/size.py).
-# Run it before and after a change and it reports what moved. `make size PATHS=…` adds directories.
-# It relinks under autoninja's Python: /usr/bin/python3 is an xcrun shim that sets LIBRARY_PATH, and
-# the link's -fatal_warnings makes a missing /usr/local/lib an error.
+# What Chrome's layer and the UI cost, by source directory, and how much the linker strips; run
+# before and after a change, it reports what moved. `make size PATHS=…` adds directories. It relinks
+# under autoninja's Python: /usr/bin/python3 is an xcrun shim that sets LIBRARY_PATH, and the link's
+# -fatal_warnings makes a missing /usr/local/lib an error.
 size:
 	PATH="$(CURDIR)/depot_tools/python-bin:$$PATH" scripts/size.py --out $(OUT) $(PATHS)
 
 # --- The UI --------------------------------------------------------------------------------------
-# core/frontend, in Rust. `build` includes it; `frontend` alone is enough after changing only that,
-# and the browser loads it when it next starts. `frontend-check` tests the UI without a browser and
-# saves pictures to core/frontend/out, and `frontend-preview` opens it in a window by itself.
+# `build` includes it; `frontend` alone is enough after changing only core/frontend, and the browser
+# loads it when it next starts. `frontend-check` tests the UI without a browser and saves pictures to
+# core/frontend/out.
 frontend:
 	scripts/build_frontend.sh $(OUT)
 
@@ -50,13 +48,13 @@ frontend-check:
 frontend-preview:
 	cd core/frontend && cargo run --features preview --bin preview
 
-# Drives the built browser on Hyprland (tests/linux/fiber.py), or only parts of that: `make
-# test-linux ONLY="prompts find"`.
+# Drives the built browser on Hyprland, taking over the mouse and keyboard, or only parts of that:
+# `make test-linux ONLY="prompts find"`.
 test-linux:
 	PYTHONPATH=tests python3 tests/linux/fiber.py $(ONLY)
 
-# Drives the built app in a Tart VM (tests/mac/fiber.py; see .agents/TESTING.md), or only parts of
-# that: `make test-mac VM=<name> ONLY="prompts tabs"`.
+# Drives the built app in a Tart VM, or only parts of that: `make test-mac VM=<name>
+# ONLY="prompts tabs"`.
 test-mac:
 	OUT=$(OUT) tests/mac/vm.sh "$(VM)" $(ONLY)
 
@@ -78,7 +76,7 @@ icon-compiled:
 # --- The demo video ------------------------------------------------------------------------------
 # The director plays demo/tapes/$(TAPE).tape on out/Release's app (APP=… for another) and records
 # the take into demo/takes/$(TAPE); the studio cuts takes into demo/studio/out/$(CUT).webm. A take
-# takes over the mouse and keyboard while it records. See .agents/DEMO.md.
+# takes over the mouse and keyboard while it records.
 TAPE     ?= readme
 CUT      ?= $(TAPE)
 DIRECTOR := demo/director/.build/release/director
@@ -162,25 +160,24 @@ uninstall:
 		$(PREFIX)/share/icons/hicolor/*/apps/fiber.png
 else
 # --- Fiber.app -----------------------------------------------------------------------------------
-# On a Mac, or on Linux with OUT=Release-mac. The bundle comes from the Release build: one framework,
-# so the app runs anywhere, with DCHECKs off (scripts/build_chromium.sh).
+# On a Mac, or on Linux with OUT=Release-mac. From a Release build: one framework, so the app runs
+# anywhere, with DCHECKs off.
 BUNDLE    := $(DIST)/$(APP_NAME).app
 INSTALLED := /Applications/$(APP_NAME).app
 
 # CI's tip build sets this, for an archive whose URL doesn't change.
 ZIP_NAME ?= $(APP_NAME)-$$($(BUNDLE_VERSION))$(VERSION_SUFFIX).zip
 
-# Signed as a whole, because with only the linker's signatures (no bundle ID), macOS's Local Network
-# privacy blocks the app from the local network even after the user allows it.
+# Signed as a whole: with only the linker's signatures (no bundle ID), Local Network privacy blocks
+# the app even after the user allows it.
 #
-# The certificate is the self-signed `fiber`, so TCC grants survive a rebuild (ad hoc, the fallback,
-# loses them every time), and builds from a Mac, Linux and CI share them. A Mac has it in the login
-# keychain, Linux sealed to the machine (`import-certificate`), and CI in the `production`
-# environment's secrets. Its p12 is backed up outside the repo; a new certificate means every user
-# grants again. It doesn't stop the Keychain asking once per build for "Fiber Safe Storage": that
-# needs a Team ID, which only a Developer ID has. No hardened runtime: Chromium needs per-helper
-# entitlements under it, and without a Developer ID there's nothing to notarize.
-# TODO: sign for distribution (Developer ID, chrome/installer/mac/sign_chrome.py).
+# The self-signed `fiber` certificate keeps TCC grants across rebuilds, and builds from a Mac, Linux
+# and CI share them; ad hoc, the fallback, loses them every time. A Mac has it in the login keychain,
+# Linux sealed to the machine (`import-certificate`), and CI in the `production` environment's
+# secrets. Its p12 is backed up outside the repo: a new certificate means every user grants again.
+# The Keychain still asks once per build for "Fiber Safe Storage", which only a Developer ID's Team
+# ID would stop. No hardened runtime: Chromium needs per-helper entitlements under it, and without a
+# Developer ID there's nothing to notarize.
 #
 # Copies and archives keep the bundle's symlinks, and on a Mac its xattrs, which plain `cp -r` and
 # `zip -r` don't.

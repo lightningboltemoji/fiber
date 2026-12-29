@@ -9,8 +9,7 @@ class Tooltip;
 
 namespace fiber {
 
-// For what pages have tooltips on, looking as Rune's do on the UI (HelpLook).
-// They're windows of their own, for an extension's popup is over the UI.
+// Chromium's tooltip, looking as Rune's do on the UI (HelpLook).
 std::unique_ptr<views::corewm::Tooltip> CreateTooltip();
 
 }  // namespace fiber

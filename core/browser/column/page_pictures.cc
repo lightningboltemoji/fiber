@@ -97,7 +97,7 @@ class PagePicture : public content::WebContentsUserData<PagePicture>,
   Taken taken_;
   float scale_ = 1;
   base::OnceClosure done_;
-  // For the page to draw something, and then the rest.
+  // For the page to draw something, then the rest, and then for the copy.
   base::OneShotTimer wait_;
   base::WeakPtrFactory<PagePicture> weak_factory_{this};
 

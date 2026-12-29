@@ -15,9 +15,8 @@ struct MenuItem;
 - (void)contextMenuDidSelectItem:(int)itemID;
 @end
 
-// A page's context menu: a native one, popped up where the user clicked. AppKit
-// adds what it adds to any text view's (Services, AutoFill) for the view that
-// it pops up in.
+// A page's context menu, as a native one: AppKit adds what it adds to any text
+// view's (Services, AutoFill), for the view that it pops up in.
 @interface FiberContextMenu : NSObject <NSMenuDelegate>
 
 - (instancetype)initWithItems:(const std::vector<fiber::MenuItem>&)items

@@ -20,8 +20,7 @@ namespace fiber {
 namespace {
 
 // An empty page in the window's background color (NSColor's
-// windowBackgroundColor), light and dark. An Incognito window is
-// always dark (FiberWindow).
+// windowBackgroundColor), light and dark. An Incognito window is always dark.
 std::string PageHTML(bool incognito) {
   constexpr char kLightAndDark[] =
       "html { background: #ffffff; }"

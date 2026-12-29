@@ -75,7 +75,6 @@ impl Notices {
     }
 }
 
-/// Under the find bar, if that's open.
 pub fn view(notices: &Notices, window: f32, finds: bool) -> Option<El> {
     let (action, _) = notices.again?;
     let (key, outcome) = match action {

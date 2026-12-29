@@ -1,5 +1,3 @@
-//! The command palette.
-
 use fiber_ui::{
     host::Host,
     palette::{Command, Event, KEY, row_key},

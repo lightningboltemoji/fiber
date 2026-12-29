@@ -31,7 +31,6 @@ namespace fiber {
 
 namespace {
 
-// Nothing but the window's contents: the window manager decorates it.
 class BareFrameView : public views::FrameView {
  public:
   gfx::Rect GetBoundsForClientView() const override { return GetLocalBounds(); }

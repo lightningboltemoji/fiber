@@ -1,5 +1,3 @@
-//! The profile switcher.
-
 use fiber_ui::{
     host::Host,
     profiles::{Event, Import, NAME_KEY, PANEL_KEY, VEIL_KEY, avatar_key, item_key, source_key},

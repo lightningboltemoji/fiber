@@ -107,7 +107,7 @@ impl<'a> Row<'a> {
     }
 }
 
-/// What the user did. Pins and shelves' pages are called by their IDs, and so are shelves.
+/// What the user did. Pins, shelves, their pages, downloads and extensions are called by their IDs.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// A key had nothing to do.
@@ -140,7 +140,6 @@ pub enum Event {
     SplitCopy(String, i32),
     EndSplit,
     SwapSplit,
-    /// Does that with the download, by its ID.
     Download(String, Action),
     /// Takes those that are done with off the list.
     ClearDownloads,
@@ -148,7 +147,7 @@ pub enum Event {
     ShowDownloads,
     EditAddress,
     Dismiss,
-    /// Presses its button, by its ID, in the menu of them or not.
+    /// Presses its button, in the menu of them or not.
     RunExtension(String, bool),
     PinExtension(String, bool),
     /// Opens its own menu there.
@@ -167,14 +166,14 @@ pub struct Tabs {
     pub selected: Option<Item>,
     /// The one that was picked, as the overlay is about to close for it.
     pub picked: Option<Item>,
-    /// How far fingers have scrolled the cards, toward the next.
+    /// How far the cards have been scrolled toward the next.
     card_scroll: f32,
     /// While the user holds the key that goes through the recent ones.
     pub held: Option<Held>,
     /// The row whose close button the pointer is near, and whether it's on it.
     pub near_close: Option<(Item, bool)>,
-    /// The page whose tab its row's button just closed. The button, which removes the page now,
-    /// waits for the pointer to leave it.
+    /// The page whose tab its row's button just closed. Another press would remove the page, so the
+    /// button does nothing until the pointer has left it.
     disarmed: Option<String>,
     /// The pin whose bead is out.
     pub bead: Option<String>,
@@ -202,8 +201,9 @@ pub struct Tabs {
     /// The digits typed so far, and when they're taken as they are.
     typed: Option<(usize, f64)>,
     hold: Cell<Option<Hold>>,
-    /// Where the pointer has been since it opened, or since a key was last pressed. What has come
-    /// under it since isn't pointed at until it moves, which the browser may say it did as pages do.
+    /// Where the pointer has been since the overlay opened, or since a key was last pressed. Until
+    /// it moves, it isn't pointing at what comes under it, though the browser says that it moves as
+    /// the pages under it do.
     resting: Option<Resting>,
     /// The pin that the user was last on, here or in the window, and the one that they last used.
     last_pin: Option<String>,
@@ -232,7 +232,7 @@ pub struct Tabs {
     /// Whether the capsule is open, into the list of them.
     pub downloads_open: bool,
     hovered_download: Option<String>,
-    /// None for a window that has none to show, and its puzzle piece.
+    /// None, with no puzzle piece, until the browser sends them. Empty if none are installed.
     extensions: Option<Vec<extensions::Extension>>,
     pinned_extensions: Vec<String>,
     /// Whether the menu of them is open.
@@ -340,7 +340,7 @@ impl Tabs {
         }
     }
 
-    /// From one pin to another: along their row, or to one that's over or under it, wherever in that.
+    /// From one pin to another: along their row, or to one over or under it, wherever in that.
     pub fn way_between_pins(&self, from: usize, to: usize) -> Way {
         let columns = self.layout().columns.max(1);
         match (to / columns).cmp(&(from / columns)) {
@@ -357,7 +357,6 @@ impl Tabs {
         open.max_by(|(a, _), (b, _)| a.total_cmp(b)).map(|(_, id)| id.clone())
     }
 
-    /// Once the user has gone from one pin to another, or in or out of them.
     pub fn remember_pin(&mut self) {
         if let Some(Item::Pin(id)) = &self.selected
             && self.last_pin.as_ref() != Some(id)
@@ -366,8 +365,8 @@ impl Tabs {
         }
     }
 
-    /// The one that's right over the list, which up from there goes to: of the lowest row, over or
-    /// under where the user was.
+    /// The pin that Up goes to from the list: of the row right over that, the one in line with the
+    /// pin the user was last on.
     pub fn pin_over_list(&self) -> Option<usize> {
         let last = self.pins.iter().position(|pin| Some(&pin.id) == self.last_pin.as_ref());
         (!self.pins.is_empty()).then(|| last.unwrap_or(0) % self.layout().columns.max(1))
@@ -518,8 +517,8 @@ impl Tabs {
     }
 
     /// What the card is of, or would be: what's selected, or as something's held over the split's
-    /// spot, the page that it goes beside. A split's right tab is on its left's, and a peek on that of
-    /// the tab it's over.
+    /// spot, the page that it goes beside. A split's right tab is on its left's, and a peek on that
+    /// of the tab it's over.
     pub fn on_card(&self) -> Option<Item> {
         let held = self.dragged.as_ref().filter(|dragged| dragged.to == Target::Split);
         let of_active = || self.active.and_then(|active| self.item_of(active));
@@ -530,19 +529,20 @@ impl Tabs {
         }
     }
 
-    /// What the address and the extensions are for: the one that's on the card, or of a split's two,
-    /// the one that's selected.
+    /// What the address and the extensions are for: the one that's on the card, or of a split's
+    /// two, the one that's selected.
     pub(super) fn addressed(&self) -> Option<Item> {
         let is_right = self.selected == Some(Item::Spot) && self.dragged.is_none();
         if is_right { Some(Item::Spot) } else { self.on_card() }
     }
 
-    /// The tab that is, if it isn't the active one, or none for a page that isn't open.
+    /// The tab of what's `addressed()`, or `Some(None)` for a page that isn't open. None if it's
+    /// the active one.
     pub fn shown_elsewhere(&self) -> Option<Option<&Tab>> {
         self.addressed_elsewhere().filter(|_| self.open)
     }
 
-    /// The same, for as long as the sidebar is seen.
+    /// The same, but also as the overlay closes, while the sidebar is still seen.
     fn addressed_elsewhere(&self) -> Option<Option<&Tab>> {
         let tab = self.tab_of(&self.addressed()?);
         let is_active = tab.is_some_and(|tab| self.leads(tab));
@@ -569,7 +569,8 @@ impl Tabs {
     /// `CARD_SCROLL` for fingers.
     pub fn scroll_cards(&mut self, down: f32, is_wheel: bool) {
         const CARD_SCROLL: f32 = 70.;
-        // On Linux. One that turns more finely than that sends parts of it, and AppKit speeds up.
+        // How far a notch scrolls. On Linux a wheel that turns more finely sends parts of one.
+        // AppKit speeds wheels up, so on the Mac however little it says is a whole one.
         const NOTCH: f32 = if cfg!(target_os = "macos") { 0.01 } else { 53. };
         let turns = (down / NOTCH).clamp(-1., 1.);
         if is_wheel && turns * self.card_scroll < 0. {
@@ -591,7 +592,6 @@ impl Tabs {
         self.card_scroll = 0.;
     }
 
-    /// Has it be the one selected.
     pub fn show(&mut self, item: &Item) {
         self.select(Some(item.clone()));
     }
@@ -609,7 +609,8 @@ impl Tabs {
         });
     }
 
-    /// Goes to what's selected, as Return does.
+    /// Goes to what's selected, as Return does. While the user goes through the recent ones it only
+    /// closes.
     pub fn finish(&mut self) {
         match self.selected.clone().filter(|_| self.held.is_none()) {
             Some(item) => self.pick(&item),
@@ -864,7 +865,6 @@ impl Tabs {
         self.select(next);
     }
 
-    /// Through the pins, the rows, then the split's spot.
     fn step_through(&mut self, by: isize) {
         let pins = self.pins.iter().map(|pin| Item::Pin(pin.id.clone()));
         let spot = self.split.map(|_| Item::Spot);

@@ -8,8 +8,8 @@ class WebContents;
 namespace fiber {
 
 // Key passthrough: the tab's page and DevTools get Command-S, Command-P and
-// Command-L, which Fiber otherwise keeps from them (see
-// PerformReservedKeyEquivalent()), until the user ends it or it changes site.
+// Command-L (Control's on Linux), which Fiber otherwise keeps from them, until
+// the user ends it or the tab goes to another site.
 bool HasKeyPassthrough(content::WebContents* contents);
 void StartKeyPassthrough(content::WebContents* contents);
 void EndKeyPassthrough(content::WebContents* contents);

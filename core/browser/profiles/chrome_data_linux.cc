@@ -36,9 +36,9 @@ bool IsChromeRunning(const base::FilePath& user_data_dir) {
   return name && base::StringToInt(name->second, &pid) && kill(pid, 0) == 0;
 }
 
-// Its keys are Fiber's own: the one for when there's no keyring, and
-// Chromium's in the keyring, under a name that's Fiber's too. TODO: Chrome's
-// in the keyring, whose passwords and cookies aren't imported.
+// Fiber's own encryptor has the key for when there's no keyring, the same in
+// Chrome and Chromium, and Chromium's in the keyring, whose name is Fiber's
+// too. It doesn't have Chrome's in the keyring, so it can't decrypt with that.
 ChromeDecryptor GetChromeDecryptor(
     scoped_refptr<os_crypt_async::Encryptor> encryptor) {
   return base::BindRepeating(

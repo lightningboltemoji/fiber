@@ -29,85 +29,77 @@ namespace fiber {
 void AddFeatureOverrides(
     std::vector<base::FeatureList::FeatureOverrideInfo>& overrides) {
   const base::Feature* disabled[] = {
-      // The omnibox's requests to the search engine that the user didn't ask
-      // for, like those made while typing, before they've searched for
-      // anything:
-      // Loads a search results page in the background.
+      // The omnibox's requests to the search engine before the user searches:
+      // a results page loaded in the background.
       &features::kPrewarm,
-      // Fetches results for the top suggestion, and for the selected one on
-      // arrow keys and mouse down.
+      // Results for the top suggestion, and the selected one.
       &kSearchPrefetchServicePrefetching,
       &kSearchNavigationPrefetch,
-      // Fetches a compression dictionary from the search engine.
+      // A compression dictionary.
       &kAutocompleteDictionaryPreload,
-      // Sends the user's location with searches, once the search engine has
-      // the location permission, and gets a fix for it while they type.
+      // The user's location, sent with searches once the engine has the
+      // permission.
       &omnibox::kPlatformAgnosticXGeo,
       // Google's AI Mode, and the request asking Google whether the user can
-      // have it (at startup, and when accounts or cookies change).
+      // have it.
       &omnibox::kAimEnabled,
-      // Gemini in Chrome (Glic), which needs a Google account and whose pages
-      // Fiber cuts. On, Chrome offers it to signed-out profiles too.
+      // Gemini in Chrome (Glic), whose pages Fiber cuts. On, Chrome offers it
+      // even to signed-out profiles.
       &features::kGlic,
       // Glic's component extension, which google.com's pages can message.
       &extensions_features::kApiGlicPrivate,
-      // Sharing saved passwords with Gemini and Search's agent, which uploads
-      // them to Google and asks in a views dialog.
+      // Sharing saved passwords with Gemini and Search's agent: uploads them
+      // to Google, and asks in a views dialog.
       &password_manager::features::kRemoteActorCredentialSharing,
       &password_manager::features::kRemoteActorCredentialSharingSearch,
       // Contextual tasks' side panel, and the Lens results that go to it: its
       // throttle takes AI Mode pages out of the tab, for a panel Fiber doesn't
       // have.
       &contextual_tasks::kContextualTasksSidePanel,
-      // HTTPS-First's views dialog before loading a site over HTTP; its
-      // warning page shows in the tab instead.
+      // HTTPS-First's views dialog; its warning page shows in the tab instead.
       &security_interstitials::features::kHttpsFirstDialogUi,
-      // Web APIs whose only UI is views', which Fiber doesn't have yet, so
-      // pages don't find them: Payment Request (with Secure Payment
-      // Confirmation), digital credentials, and Cast with the Presentation
-      // API. Patches cut their code: turned back on with a flag, they fail
-      // (Cast crashes).
+      // Web APIs whose only UI is views', so pages don't find them: Payment
+      // Request, digital credentials, and Cast with the Presentation API.
+      // Patches cut their code, so turned back on with a flag they fail (Cast
+      // crashes).
       &features::kWebPayments,
       &features::kWebIdentityDigitalCredentials,
       &features::kWebIdentityDigitalCredentialsCreation,
       &media_router::kMediaRouter,
-      // The email verification protocol, whose only UI is a views popup, and
-      // which asks the address's provider (Google, for Gmail) before showing
-      // it.
+      // The email verification protocol: its only UI is a views popup, and it
+      // asks the address's provider (Google, for Gmail) first.
       &features::kEmailVerificationProtocol,
       // WebAuthn's ambient sign-in, whose credential picker is a views bubble.
       &device::kWebAuthnAmbientSignin,
-      // Chrome's infobar about restoring on startup, which Fiber does by
-      // default and always after a crash, and which Fiber has no UI for.
+      // Chrome's infobar about restoring on startup: Fiber restores by
+      // default, and has no infobars.
       &features::kSessionRestoreInfobar,
-      // Google Wallet's passes in autofill, which come from a Google account.
-      // For them, every new tab asks macOS whether Touch ID is available: a
-      // few milliseconds on the main thread, the first as Fiber starts.
+      // Google Wallet's passes, from a Google account. For them every new tab
+      // asks macOS about Touch ID: a few ms on the main thread, the first at
+      // startup.
       &autofill::features::kAutofillAiWalletPrivatePasses,
       // Google Wallet's offers, from a Google account, and their views bubble.
       &autofill::features::kAutofillEnableWalletDirectOffers,
       &autofill::features::kAutofillEnableWalletDirectOffersNotificationBubble,
       // A model from Google that classifies password forms, downloaded unasked.
       &password_manager::features::kPasswordFormClientsideClassifier,
-      // Chrome's promos for its split view's toolbar button, which Fiber's
-      // split doesn't have.
+      // Promos for Chrome's split view's toolbar button, which Fiber's split
+      // doesn't have.
       &feature_engagement::kIPHSideBySidePinnableFeature,
       &feature_engagement::kIPHSideBySideTabSwitchFeature,
-      // navigator.install() and <install>: Fiber doesn't offer installing a
-      // page as an app, so pages don't find them.
+      // navigator.install() and <install>: Fiber doesn't install pages as
+      // apps, so pages don't find them.
       &blink::features::kWebAppInstallation,
       &blink::features::kInstallElement,
-      // Chrome's install dialog with custom views, which Fiber's prompts can't
-      // show, for the ways to install that remain.
+      // An install dialog with custom views, which Fiber's prompts can't show.
       &features::kWebAppInstallDialog,
-      // Pinning an extension as it installs, which Fiber's install prompt
-      // offers as a choice.
+      // Pinning an extension as it installs: Fiber's install prompt offers it.
       &features::kExtensionsPinnedByDefault,
       // chrome.sidebar, for extensions' panels beside the page, which Fiber
       // doesn't have.
       &extensions_features::kApiSidebar,
-      // Chrome's views dialog for editing a profile, which the Profiles
-      // menu's Edit… would open in place of its settings page.
+      // A views dialog the Profiles menu's Edit… would open in place of the
+      // settings page.
       &switches::kReplaceManageProfileWithDialog,
       // Reading mode's chip, which the omnibar doesn't have.
       &features::kReadAnythingOmniboxChip,

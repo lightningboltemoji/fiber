@@ -23,7 +23,7 @@ FiberOmniboxView::~FiberOmniboxView() {
 }
 
 void FiberOmniboxView::OnTabChanged() {
-  // Fiber doesn't keep a tab's unfinished edits (the palette closes when the
+  // Fiber doesn't keep a tab's unfinished edits (the omnibar closes when the
   // tab changes), so there's no saved state to restore.
   edit_model()->RestoreState(nullptr);
 }
@@ -63,7 +63,7 @@ void FiberOmniboxView::OnBlur() {
   has_focus_ = false;
   edit_model()->OnWillKillFocus();
   edit_model()->OnKillFocus();
-  // The palette is gone, and what the user typed with it.
+  // The omnibar is gone, and what the user typed with it.
   RevertAll();
 }
 
@@ -158,7 +158,7 @@ void FiberOmniboxView::SetCaretPos(size_t caret_pos) {
 
 void FiberOmniboxView::SetAdditionalText(const std::u16string& text) {
   // Chrome shows this beside the field, e.g. the URL of a suggestion
-  // autocompleted from its title. The palette doesn't.
+  // autocompleted from its title. The omnibar doesn't.
 }
 
 void FiberOmniboxView::EnterKeywordModeForDefaultSearchProvider() {
@@ -286,7 +286,7 @@ int FiberOmniboxView::GetOmniboxTextLength() const {
   return static_cast<int>(text_.size());
 }
 
-// The palette's field doesn't style URLs, so these have nothing to do.
+// The omnibar's field doesn't style URLs, so these have nothing to do.
 
 void FiberOmniboxView::EmphasizeURLComponents() {}
 

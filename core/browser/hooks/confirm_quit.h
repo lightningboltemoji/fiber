@@ -9,7 +9,7 @@ class Profile;
 
 // Warn Before Quitting (holding Command-Q to quit), in place of Chrome's
 // ConfirmQuitPanelController. Called from AppController, which checks the
-// pref first (see patches/chromium/chrome-browser-app_controller_mac.mm.patch).
+// pref first.
 namespace fiber {
 
 // Runs as the user presses the quit shortcut, whose key-down is `event`, until

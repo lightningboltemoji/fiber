@@ -13,16 +13,14 @@ class RefCountedMemory;
 namespace fiber {
 
 // Whether the page at `page_url` has Fiber's favicon rather than the icons it
-// links: every chrome:// page does. Inline for FaviconDriverImpl, which links
-// apart from //fiber (see patches/chromium/
-// components-favicon-core-favicon_driver_impl.cc.patch).
+// links: every chrome:// page does. Inline for
+// FaviconDriverImpl::OnUpdateCandidates(), which links apart from //fiber.
 inline bool HasFiberFavicon(const GURL& page_url) {
   return page_url.SchemeIs(content::kChromeUIScheme);
 }
 
 // The favicon of the chrome:// page at `page_url`, as a PNG. Called from
-// ChromeWebUIControllerFactory::GetFaviconForURL() (see patches/chromium/
-// chrome-browser-ui-webui-chrome_web_ui_controller_factory.cc.patch).
+// ChromeWebUIControllerFactory::GetFaviconForURL().
 scoped_refptr<base::RefCountedMemory> GetWebUIFavicon(
     const GURL& page_url,
     ui::ResourceScaleFactor scale_factor);

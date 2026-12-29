@@ -13,14 +13,15 @@ class WebContents;
 
 namespace fiber {
 
-// What a page's alert(), confirm() or prompt() shows: a sheet on its window on
-// the Mac, and a Prompt over the page on Linux. Destroying it takes it down.
+// What a page's alert(), confirm() or prompt() shows: a Prompt over the page.
+// Destroying it takes it down.
 class JavaScriptDialog {
  public:
   enum class Result {
     kAccepted,
     kCancelled,
-    // Not the user's doing: its window closed, say.
+    // Neither: its window closed, say, or Escape on an alert(), which has no
+    // Cancel.
     kDismissed,
   };
   // May destroy it.

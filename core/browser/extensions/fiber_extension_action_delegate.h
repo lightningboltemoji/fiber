@@ -11,9 +11,8 @@ namespace fiber {
 
 class FiberExtensionsToolbar;
 
-// Shows an extension's popup and menu for its button in a Fiber window, for
-// Chrome's ExtensionActionViewModel, through the window's
-// FiberExtensionsToolbar (which outlives it).
+// Shows the extension's popup and menu through the window's
+// FiberExtensionsToolbar, which outlives it.
 class FiberExtensionActionDelegate : public ExtensionActionDelegate {
  public:
   FiberExtensionActionDelegate(const std::string& action_id,

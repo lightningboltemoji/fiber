@@ -60,7 +60,6 @@ std::vector<PermissionRequest*> VisibleRequests(
   return requests;
 }
 
-// Whether every request can be allowed just this once.
 bool CanAllowThisTime(PermissionPrompt::Delegate& delegate) {
   for (const auto& request : delegate.Requests()) {
     std::optional<ContentSettingsType> type =
@@ -73,7 +72,6 @@ bool CanAllowThisTime(PermissionPrompt::Delegate& delegate) {
   return true;
 }
 
-// The asking site, or, as Chrome's prompt has it, "This file".
 std::u16string SiteName(content::WebContents* web_contents,
                         PermissionPrompt::Delegate& delegate) {
   const GURL& url = delegate.GetRequestingOrigin();
@@ -149,7 +147,6 @@ PromptContent ContentForPrompt(content::WebContents* web_contents,
         IDS_STORAGE_ACCESS_PERMISSION_TWO_ORIGIN_EXPLANATION, embedded,
         FormatSite(patterns.second.ToRepresentativeUrl()));
   } else {
-    // The site over what it asks first, and the rest under that.
     content.eyebrow = l10n_util::GetStringFUTF16(
         IDS_PERMISSIONS_BUBBLE_PROMPT, SiteName(web_contents, delegate));
     content.title = requests[0]->GetMessageTextFragment();

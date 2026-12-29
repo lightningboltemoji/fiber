@@ -13,9 +13,8 @@ namespace fiber {
 
 class OmniboxUI;
 
-// Chrome's omnibox, with Fiber's command palette (FiberOmnibox) as its text
-// field: mirrors to the palette what Chrome's OmniboxEditModel decides the
-// field shows, and hands the model what the user does there.
+// Mirrors to the omnibar what Chrome's OmniboxEditModel decides the field
+// shows, and hands the model what the user does there.
 class FiberOmniboxView : public OmniboxView {
  public:
   // `controller` must outlive this.
@@ -26,10 +25,10 @@ class FiberOmniboxView : public OmniboxView {
 
   // The active tab changed: show its URL, and drop any editing.
   void OnTabChanged();
-  // Sends the palette what its field shows.
+  // Sends the omnibar what its field shows.
   void UpdateUI();
 
-  // What the user does in the palette:
+  // What the user does in the omnibar:
   void OnFocus();
   void OnBlur();
   void OnTextChanged(const std::u16string& text,

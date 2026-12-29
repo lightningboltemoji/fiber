@@ -20,7 +20,8 @@ namespace {
 constexpr base::TimeDelta kSettleDelay = base::Seconds(1);
 // After the page changes its URL itself, for it to render what's new.
 constexpr base::TimeDelta kSameDocumentDelay = base::Seconds(2);
-// Leaving a tab reads it again only if it wasn't read this recently.
+// Pages change without loading, so leaving a tab reads it again, unless it
+// was read this recently.
 constexpr base::TimeDelta kLeaveInterval = base::Seconds(5);
 // About twenty pages of prose. The rest of a longer page isn't searched.
 constexpr size_t kMaxTextBytes = 64 * 1024;

@@ -19,8 +19,7 @@ class MediaLog;
 class VideoColorSpace;
 }  // namespace media
 
-// Fiber decodes H.264 and HEVC without Chromium's H264Decoder and H265Decoder
-// (see patches/chromium/media-gpu-mac-video_toolbox_video_decoder.cc.patch).
+// Fiber decodes H.264 and HEVC without Chromium's H264Decoder and H265Decoder.
 namespace fiber {
 
 // VideoToolboxVideoDecoder's callbacks for the decoder it drives: a frame for
@@ -34,7 +33,7 @@ using VideoToolboxOutputCB =
 
 // The decoder VideoToolboxVideoDecoder drives for H.264 or HEVC, which leaves
 // decoding to VideoToolbox (see fiber/media/video/passthrough_decoder.h).
-// Null for other codecs.
+// Null for other codecs. Called by VideoToolboxVideoDecoder::Initialize().
 std::unique_ptr<media::AcceleratedVideoDecoder> CreateVideoToolboxDecoder(
     media::VideoCodec codec,
     std::unique_ptr<media::MediaLog> media_log,

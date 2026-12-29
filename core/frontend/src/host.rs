@@ -29,12 +29,12 @@ use crate::{
 
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
 
-/// What follows fingers on a touchpad moves this much of what the browser has them scroll. AppKit
-/// has it as it should be. On Linux it's 12 times what they move, and this has it be 2.5 times that,
-/// as GTK's apps scroll.
+/// What follows fingers on a touchpad moves this much of what the browser says they scrolled.
+/// AppKit has that as it should be. On Linux it's 12 times what they moved, and this makes it 2.5
+/// times, as in GTK's apps.
 pub const FINGERS: f32 = if cfg!(target_os = "macos") { 1. } else { 2.5 / 12. };
 
-/// Updates that come together, as Chrome's do, are worked out once.
+/// How many seconds updates are gathered for before they're worked out, as Chrome's come in bursts.
 const BURST: f64 = 0.004;
 
 /// Black over the page.
@@ -44,10 +44,8 @@ pub struct Shade {
     pub opacity: f32,
 }
 
-/// What came of a frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Drawn {
-    /// Everything is as it was.
     Same,
     /// Only the pages have moved, and the UI is as it was last drawn.
     Moved,
@@ -58,11 +56,11 @@ pub struct Host {
     pub rt: Runtime<Ui>,
     pub gpu: Gpu,
     renderer: Renderer,
-    /// The time that everything goes by: of the frame that's being worked out, when it will show, as
-    /// that's when it's seen. What happens before the next one happens then too.
+    /// The time that everything goes by: in a frame, when that will show, as that's when it's seen.
+    /// It never goes back, so what happens soon after a frame happens at that time too.
     clock: f64,
     is_in_frame: bool,
-    /// Of that, how far Rune has been brought.
+    /// What `clock` was when Rune was last brought up to it.
     last: f64,
     /// Rune's count of what it has painted, as of the last frame, or none to draw it anyway.
     drawn: Option<u64>,
@@ -74,14 +72,14 @@ pub struct Host {
     /// Called with `next_wake()` after anything that leaves nothing to draw.
     pub on_wait: Box<dyn Fn(Option<f64>)>,
     has_told: bool,
-    /// What it draws that goes by where the pages are, and whether that has changed since.
+    /// What the UI draws that goes by where the pages are, and whether it has changed since it was
+    /// drawn.
     along: Along,
     is_behind: bool,
     /// Whether the pages have moved since the browser last put them where they are.
     has_moved: bool,
     /// Whether what's stale is only for the next frame to work out.
     waits: bool,
-    /// What was painted before the pointer last moved.
     before_move: Vec<Instance>,
     dragging: bool,
     is_alt_held: bool,
@@ -142,7 +140,6 @@ impl Host {
         }
     }
 
-    /// Whether the user would rather that things didn't move.
     pub fn set_reduced_motion(&mut self, reduced: bool) {
         if self.rt.system_reduced_motion() != reduced {
             self.rt.set_system_reduced_motion(reduced);
@@ -182,9 +179,10 @@ impl Host {
         self.rt.frame(dt);
     }
 
-    /// Moves the pages on. Mostly nothing that the UI draws goes with them, or else that's behind.
+    /// Moves the pages on. If what the UI draws goes with them, which it mostly doesn't, that has
+    /// to be drawn again.
     fn move_along(&mut self) {
-        // It may end here, between two frames.
+        // Asked before they're stepped, as this may be the last of it, which still has to show.
         self.has_moved |= self.moves_pages();
         let ui = &mut self.rt.state;
         ui.column.step();
@@ -207,7 +205,8 @@ impl Host {
         moves && !ui.along().is_on_page() && !ui.back.is_on_the_way()
     }
 
-    /// Before each frame, whether there's anything to draw in it. Returns whether the pages move.
+    /// Before each frame, even one with nothing to draw. Returns whether the pages have moved since
+    /// the last.
     pub fn move_pages(&mut self) -> bool {
         self.catch_up();
         if self.moves_pages() {
@@ -244,7 +243,7 @@ impl Host {
         ui.omnibar.now = now;
     }
 
-    /// For what the user did, which it knows before it's worked out how that looks.
+    /// For taking what the user did, which is known before it's worked out how that looks.
     pub fn events(&mut self) -> &mut Ui {
         if !self.waits {
             self.catch_up();
@@ -367,7 +366,7 @@ impl Host {
         self.scale = scale;
         self.rt.state.tabs.set_size(size);
         if std::mem::replace(&mut self.rt.state.size, size) != size {
-            // It was going by where the pages were.
+            // It goes by where the pages were at the old size.
             self.rt.state.column.stop();
         }
         self.rt.invalidate();
@@ -375,7 +374,6 @@ impl Host {
         self.drawn = None;
     }
 
-    /// Whether there's anything new to draw.
     pub fn has_changed(&mut self) -> bool {
         self.catch_up();
         let Ui { profiles, passthrough, swipe, tabs, .. } = &self.rt.state;
@@ -385,7 +383,6 @@ impl Host {
         self.has_told
     }
 
-    /// Draws into `target` if anything changed.
     pub fn frame(&mut self, target: &Offscreen) -> Drawn {
         let moves = self.move_pages();
         if self.has_changed() {
@@ -457,7 +454,7 @@ impl Host {
         self.step();
     }
 
-    /// In seconds from now. While frames are drawn, Rune's own is theirs.
+    /// In seconds from now. While frames are `drawing`, what Rune waits for comes with the next.
     pub fn next_wake(&self, drawing: bool) -> Option<f64> {
         let now = self.elapsed();
         let Ui { tabs, page, prompts, notices, peek, back, edge, .. } = &self.rt.state;
@@ -618,7 +615,7 @@ impl Host {
             return tabs.open || profiles.open;
         }
         if mods.alt && matches!(key, Key::Text(_)) {
-            // For a character the keyboard has there, or the browser's.
+            // It's for a character the keyboard has there, or a shortcut of the browser's.
             let omnibar = &self.rt.state.omnibar;
             if !(self.rt.state.tabs.open || omnibar.open && omnibar.has_numbered_parts()) {
                 return false;
@@ -648,8 +645,8 @@ impl Host {
         self.update(|ui| ui.tabs.set_alt(held));
     }
 
-    /// In points, `dy` down the list for negative. Fingers have a beginning and an end, which
-    /// the list coasts from; a wheel doesn't.
+    /// In points, `dy` below 0 for down the list. `phase` is for fingers, whose end the list coasts
+    /// from, and none for a wheel.
     pub fn scroll(&mut self, x: f32, y: f32, (_, dy): (f32, f32), phase: Option<GesturePhase>) {
         self.advance();
         if let Some(phase) = phase
@@ -717,7 +714,7 @@ impl Host {
             self.leave_field(x, y);
             let selects = self.is_alt_held && self.is_over(omnibar::FIELD_KEY, x, y);
             if !selects || !self.rt.state.omnibar.select_part_at(x, shift) {
-                // Which extends a field's selection.
+                // Shift extends a field's selection.
                 let held = |shift| PhysicalInput::Modifiers(Mods { shift, ..Mods::NONE });
                 self.rt.physical_input(held(shift));
                 self.rt.pointer_down(x, y);
@@ -759,7 +756,6 @@ impl Host {
         }
     }
 
-    /// A press of the right button, or its release.
     pub fn right_button(&mut self, down: bool, x: f32, y: f32) -> bool {
         self.catch_up();
         let Ui { tabs, menu, .. } = &self.rt.state;
@@ -828,7 +824,6 @@ impl Host {
         }
     }
 
-    /// What screen readers are told.
     pub fn accessibility(&self) -> Vec<accessibility::Node> {
         accessibility::nodes(&self.rt.accessibility_tree())
     }

@@ -22,9 +22,8 @@ namespace fiber {
 
 namespace {
 
-// A page's context menu in a Fiber window: Chrome's menu (what's in it, and
-// what each item does, extensions' items included), with the items Fiber
-// shows, shown by Fiber's UI.
+// Chrome's menu decides the items and what each does, extensions' included.
+// This has Fiber's UI show the ones Fiber keeps (IsInPageMenu()).
 class PageMenuLinux : public RenderViewContextMenu {
  public:
   PageMenuLinux(content::RenderFrameHost& render_frame_host,
@@ -109,7 +108,7 @@ void PageMenuLinux::Show() {
     return;
   }
   menu_model_.MenuWillShow();
-  // At the click: `params_` is in the page's top-level view.
+  // `params_` is in the page's top-level view.
   const gfx::Point at =
       view->GetViewBounds().origin() + gfx::Vector2d(params_.x, params_.y);
   UiOverlay* overlay = window->ui()->overlay();

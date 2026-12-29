@@ -57,7 +57,6 @@ class PreviousSessions : public base::SupportsUserData::Data,
     base::FilePath path;
     // When it was last written, as it ended.
     base::Time ended;
-    // Each window's tabs, in order.
     std::vector<std::vector<Tab>> windows;
   };
 
@@ -83,11 +82,10 @@ class PreviousSessions : public base::SupportsUserData::Data,
   std::vector<const Session*> Offered() const;
 
   // Reads the sessions kept since, then prunes them to kMaxSessions, dropping
-  // any a later one has all the pages of. Observers hear when it's done. The
-  // first is soon after startup.
+  // any whose pages are all in the next newer one. Observers hear when it's
+  // done. The first is soon after startup.
   void Update();
 
-  // Opens the windows of the session at `path` again, as they were.
   void Restore(const base::FilePath& path);
 
   void AddObserver(Observer* observer);

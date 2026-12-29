@@ -218,7 +218,6 @@ impl Profiles {
         out * (1. - back * back)
     }
 
-    /// Where on the ring an item is.
     fn angle(&self, index: usize) -> f64 {
         self.turn + TAU * index as f64 / self.count() as f64 - TAU / 4.
     }

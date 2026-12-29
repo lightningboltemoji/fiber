@@ -43,7 +43,7 @@ enum Phase {
 
 struct Swiping {
     back: bool,
-    /// And its size, in points.
+    /// With its size, in points.
     picture: Option<(Pixels, (f32, f32))>,
     phase: Phase,
     /// How far along it is, from 0 to 1.
@@ -51,7 +51,7 @@ struct Swiping {
 }
 
 impl Swiping {
-    /// The way it's going, of what's right.
+    /// How far along `right` is, the way it's going.
     fn along(&self, right: f32) -> f64 {
         f64::from(if self.back { right } else { -right })
     }
@@ -178,12 +178,11 @@ impl Swipe {
     }
 }
 
-/// To a whole point, where Chromium has the page draw, or what's behind that would show at its edge.
+/// To a whole point, where Chromium has the page draw, or what's behind that shows at its edge.
 pub fn snapped(x: f32) -> f32 {
     x.round()
 }
 
-/// Over `page`, which has corners of `radius`.
 pub fn view(swipe: &Swipe, (page, radius): (Rect, f32)) -> Option<El> {
     let swiping = swipe.swiping.as_ref()?;
     let Rect { w, h, .. } = page;
@@ -211,7 +210,7 @@ pub fn view(swipe: &Swipe, (page, radius): (Rect, f32)) -> Option<El> {
         };
         return Some(whole.opacity((1. - faded).clamp(0., 1.)).child(picture(0.)));
     }
-    // Of the one on top, whose shadow is on what it hasn't covered or has left.
+    // The left of the one on top, whose shadow is on what it hasn't covered or has left.
     let edge = snapped(if swiping.back { progress * w } else { (1. - progress) * w });
     let shadow =
         el().absolute(edge, 0.).size(w, h).shadow(0., SHADOW_BLUR, rgba(0x000000ff).alpha(SHADOW));

@@ -32,7 +32,7 @@ pub fn has_native_glass() -> bool {
 /// Blue, unless the desktop has one.
 static ACCENT: AtomicU32 = AtomicU32::new(0x3d8bff);
 
-/// Whether it's another one than before.
+/// Returns whether that changed it.
 pub fn set_accent(rgb: u32) -> bool {
     ACCENT.swap(rgb, Ordering::Relaxed) != rgb
 }
@@ -41,7 +41,6 @@ pub fn accent(alpha: u32) -> Color {
     rgba(ACCENT.load(Ordering::Relaxed) << 8 | alpha)
 }
 
-/// Under what's selected in a list.
 pub fn selection_fill() -> Color {
     accent(0xb3)
 }

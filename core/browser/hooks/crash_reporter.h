@@ -11,8 +11,9 @@ namespace fiber {
 void StartCrashReporter(base::OnceClosure start);
 
 // Waits for StartCrashReporter()'s thread. Child processes inherit the
-// handler's exception port as they launch, so ChromeBrowserMainPartsMac calls
-// this before the browser's threads, which launch them, start.
+// handler's exception port as they launch, so
+// ChromeBrowserMainPartsMac::PreCreateThreads() calls this before the browser's
+// threads, which launch them, start.
 void WaitForCrashReporter();
 
 }  // namespace fiber

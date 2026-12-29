@@ -8,9 +8,9 @@ class AuthenticatorRequestDialogViewController;
 
 namespace fiber {
 
-// For AuthenticatorRequestDialogViewController::Create() in a Fiber window.
-// Fiber has no passkey and security key UI yet, so this cancels the request
-// (the page gets NotAllowedError) rather than show Chrome's views dialog.
+// For AuthenticatorRequestDialogViewController::Create() in a Fiber window:
+// cancels the request (the page gets NotAllowedError) rather than show
+// Chrome's views dialog, since Fiber has no passkey or security key UI.
 std::unique_ptr<AuthenticatorRequestDialogViewController>
 CreateAuthenticatorRequestDialog(AuthenticatorRequestDialogModel* model);
 

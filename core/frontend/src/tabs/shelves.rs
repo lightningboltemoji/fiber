@@ -134,7 +134,6 @@ impl Tabs {
         }
     }
 
-    /// The button at the bar's end adds a shelf, or for a while undoes deleting one.
     pub fn press_bar_button(&mut self) {
         if self.can_undo() {
             self.undo_deletion();

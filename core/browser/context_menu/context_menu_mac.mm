@@ -26,7 +26,6 @@
 
 - (NSMenu*)menuWithItems:(const std::vector<fiber::MenuItem>&)items {
   NSMenu* menu = [[NSMenu alloc] init];
-  // They're enabled as the browser says, not by AppKit's validation.
   menu.autoenablesItems = NO;
   for (const fiber::MenuItem& item : items) {
     if (item.kind == fiber::MenuItem::Kind::kSeparator) {

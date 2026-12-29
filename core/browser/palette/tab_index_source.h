@@ -27,10 +27,10 @@ namespace fiber {
 class FiberBrowserWindow;
 class PageText;
 
-// Fills a profile's TabIndex, which the command palettes of its windows
-// search: the tabs of all its Fiber windows, their pages' text, the windows
-// the user closed (Chrome's recently closed), and its previous sessions. Made
-// with the profile's first window, and deleted with its last.
+// Fills a profile's TabIndex: the tabs of all its Fiber windows, their pages'
+// text, the windows the user closed (Chrome's recently closed), and its
+// previous sessions. Made with the profile's first window, and deleted with
+// its last.
 class TabIndexSource : public sessions::TabRestoreServiceObserver,
                        public PreviousSessions::Observer {
  public:
@@ -46,12 +46,10 @@ class TabIndexSource : public sessions::TabRestoreServiceObserver,
 
   // A window's tabs changed: the index gets all of them, soon.
   void TabsChanged();
-  // Reads the text of the tab's page now, for the command palette opening.
   void ReadPageText(content::WebContents* web_contents);
   // Finds `text` in the tab's page, leaving it selected.
   void RevealText(content::WebContents* web_contents,
                   const std::u16string& text);
-  // Reads the previous sessions kept since, for the command palette opening.
   void UpdatePreviousSessions();
   // Brings back what `restorable_id` names in the index, showing page
   // `page_index` of a closed window's.

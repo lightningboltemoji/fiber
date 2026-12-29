@@ -27,7 +27,6 @@ class H264PassthroughDecoder : public PassthroughDecoder {
     std::optional<media::H264SPS> sps;
     bool idr = false;
     int frame_num = 0;
-    // A recovery point SEI's recovery_frame_cnt (D.2.8).
     std::optional<int> recovery_frame_cnt;
   };
 
@@ -39,15 +38,11 @@ class H264PassthroughDecoder : public PassthroughDecoder {
       const Frame& frame) override;
   void OnReset() override;
 
-  // Parses the NAL units of the buffer the parser's on into `frame` and
-  // `picture`.
   ParseResult ParseNalus(Frame& frame, Picture& picture);
 
   // What `sps` says about the frames that use it. False if it's unusable.
   bool ParseConfig(const media::H264SPS& sps, Config& config);
 
-  // What to do with a frame that can't be parsed: skip it while waiting for
-  // somewhere to start, and fail after.
   ParseResult Unusable() const {
     return waiting_ ? ParseResult::kSkip : ParseResult::kError;
   }

@@ -1,8 +1,7 @@
 import ApplicationServices
 import Foundation
 
-/// An element of an app's accessibility tree. Frames are global, top-left
-/// origin points, as CGEvent and CGWindow use.
+/// Frames are global, top-left origin points, as CGEvent and CGWindow use.
 struct AXElement {
   let ref: AXUIElement
 
@@ -56,16 +55,14 @@ struct AXElement {
     set(kAXPositionAttribute, AXValueCreate(.cgPoint, &origin)!)
   }
 
-  /// Whether any of the labels people see on it contains `label`.
   func matches(_ label: String) -> Bool {
     [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXHelpAttribute]
       .compactMap { string($0) }
       .contains { $0.localizedCaseInsensitiveContains(label) }
   }
 
-  /// The elements under it with `role` and `label`, depth first, in the
-  /// order they're drawn. Pages' contents aren't searched: tapes find those
-  /// by CSS selector.
+  /// Depth first, in the order they're drawn. Pages' contents aren't
+  /// searched: tapes find those by CSS selector.
   func find(role: String, label: String?, limit: Int = .max) -> [AXElement] {
     var found: [AXElement] = []
     func visit(_ element: AXElement, depth: Int) {

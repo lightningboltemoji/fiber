@@ -65,7 +65,6 @@ void FiberExtensionsToolbar::RunAction(const std::string& action_id,
   if (!view_model_->GetActionModelForId(action_id)) {
     return;
   }
-  // Clicking an extension whose popup is open closes it.
   if (IsShowingPopup(action_id)) {
     HidePopup();
     return;
@@ -118,7 +117,6 @@ void FiberExtensionsToolbar::TriggerPopup(
     std::unique_ptr<extensions::ExtensionViewHost> host,
     PopupShowAction show_action,
     ShowPopupCallback callback) {
-  // One popup at a time.
   HidePopup();
   popup_action_id_ = action_id;
   popup_ = std::make_unique<FiberExtensionPopup>(

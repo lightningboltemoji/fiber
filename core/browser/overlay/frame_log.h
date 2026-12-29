@@ -14,7 +14,7 @@
 namespace fiber {
 
 // Logs how smoothly the UI and the pages it moves do so, for each time that
-// something does, as `--fiber-frame-log=<path>` asks for. See TESTING.md.
+// something does, as `--fiber-frame-log=<path>` asks for.
 class FrameLog {
  public:
   // Counts what's done meanwhile as `what`, which may hold up a frame.
@@ -59,7 +59,7 @@ class FrameLog {
     base::TimeDelta most;
   };
 
-  // There are none for now.
+  // Nothing moves any more: logs the frames since something began to.
   void Stop();
 
   const base::FilePath path_;

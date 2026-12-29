@@ -35,9 +35,7 @@ class FiberExtensionWindow : public BrowserWindow,
                              public extensions::ExtensionRegistryObserver,
                              public content::WebContentsObserver {
  public:
-  // `browser`'s window, if it's an extension's.
   static FiberExtensionWindow* FromBrowser(BrowserWindowInterface* browser);
-  // The extension's window over `host` that's the active one, or null.
   static FiberExtensionWindow* GetActiveOver(const FiberBrowserWindow* host);
   static bool IsActiveOver(const FiberBrowserWindow* host) {
     return GetActiveOver(host) != nullptr;

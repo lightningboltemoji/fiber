@@ -12,7 +12,7 @@ namespace fiber {
 struct ColumnMove {
   // FIBER_UI_SWITCHED on.
   int how = FIBER_UI_SWITCHED;
-  // Whether that's further down the column (see .agents/COLUMN.md).
+  // Whether that's further down the column.
   bool is_down = false;
   int32_t left_from = 0;
   int pin = -1;

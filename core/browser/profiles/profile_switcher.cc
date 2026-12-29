@@ -45,8 +45,7 @@ void OnNewProfileInitialized(size_t avatar_index, Profile* profile) {
                                         profile);
 }
 
-// The switcher that's up, which it keeps up to date with the profiles. Owns
-// itself until the UI is gone.
+// Owns itself until the UI is gone.
 class ProfileSwitcher : public ProfileSwitcherUI::Delegate,
                         public ProfileAttributesStorageObserver {
  public:

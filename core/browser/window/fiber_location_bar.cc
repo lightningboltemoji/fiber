@@ -31,7 +31,6 @@ FiberLocationBar::FiberLocationBar(FiberBrowserWindow* window,
 }
 
 FiberLocationBar::~FiberLocationBar() {
-  // The views first: they refer to the controller.
   omnibox_popup_view_.reset();
   omnibox_view_.reset();
   omnibox_controller_.reset();
@@ -51,7 +50,7 @@ void FiberLocationBar::UpdateFocusBehavior(bool toolbar_visible) {}
 void FiberLocationBar::UpdateContentSettingsIcons() {}
 
 void FiberLocationBar::SaveStateToContents(content::WebContents* contents) {
-  // Nothing to save: the palette closes when the tab changes, and closing it
+  // Nothing to save: the omnibar closes when the tab changes, and closing it
   // discards the edit.
 }
 
@@ -105,8 +104,7 @@ bool FiberLocationBar::ShouldFallbackToWindowContentsAnchor() const {
 }
 
 void FiberLocationBar::OnChanged() {
-  // The omnibox's state changed, e.g. into keyword mode. (Not while it's
-  // being torn down.)
+  // Null while being torn down.
   if (omnibox_view_) {
     omnibox_view_->UpdateUI();
   }

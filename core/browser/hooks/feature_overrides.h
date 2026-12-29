@@ -8,8 +8,7 @@
 namespace fiber {
 
 // Fiber's feature defaults, outranking field trials but not command-line flags.
-// Called from ChromeFeatureListCreator::GetExtraFeatureOverrides() (see
-// patches/chromium/chrome-browser-metrics-chrome_feature_list_creator.cc.patch).
+// Called from ChromeFeatureListCreator::GetExtraFeatureOverrides().
 void AddFeatureOverrides(
     std::vector<base::FeatureList::FeatureOverrideInfo>& overrides);
 

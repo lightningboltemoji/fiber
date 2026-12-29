@@ -1,5 +1,5 @@
 //! The command palette: the profile's tabs, in all its windows, browser commands, and the windows it
-//! can bring back, found by name or by what's in the tabs' pages. See .agents/PALETTE.md.
+//! can bring back, found by name or by what's in the tabs' pages.
 
 pub mod index;
 mod matching;
@@ -79,7 +79,6 @@ impl Command {
         }
     }
 
-    /// Other words for it, which find it too.
     fn aliases(self) -> &'static [&'static str] {
         match self {
             Self::NewTab => &["Open Tab"],
@@ -175,7 +174,6 @@ pub struct Palette {
     /// Those that can run.
     pub commands: Vec<Command>,
     pub wake: Wake,
-    /// The window's tabs, and the one it shows.
     window_tabs: HashSet<i32>,
     active_tab: Option<i32>,
     /// What's typed, as it was last searched for.

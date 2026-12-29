@@ -19,8 +19,8 @@ class WindowUI;
 // A window an extension opened, in a UiOverlay.
 class OverlayExtensionWindow : public ExtensionWindowUI, public OverlayPage {
  public:
-  // `window` are the window's that it's over, which run in this instead.
-  // Both they and `delegate` outlive this.
+  // `window` is the one it's over, whose shortcuts work in it too, though
+  // `delegate` has first say in what they do. Both outlive this.
   OverlayExtensionWindow(base::WeakPtr<UiOverlay> overlay,
                          int32_t id,
                          WindowUI* window,

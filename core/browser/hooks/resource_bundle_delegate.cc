@@ -32,9 +32,9 @@ namespace fiber {
 
 namespace {
 
-// The size in points of each of Chrome's product logos, which Fiber's mark
-// stands in for, or 0 for any other resource. chrome://version's
-// (IDR_PRODUCT_LOGO, and its white variant for dark pages) is a wordmark.
+// The size in points of one of Chrome's product logos, or 0 for any other
+// resource. chrome://version's (IDR_PRODUCT_LOGO, and its white variant for
+// dark pages) is a wordmark.
 int ProductLogoSize(int resource_id) {
   switch (resource_id) {
     case IDR_PRODUCT_LOGO_16:
@@ -54,8 +54,7 @@ int ProductLogoSize(int resource_id) {
   }
 }
 
-// The size in points of Chrome's modern default avatars, which Fiber's own
-// stand in for, like the rest of its default avatars.
+// The size in points of Chrome's modern default avatars.
 constexpr int kAvatarSize = 96;
 
 // The default avatar a resource is, as Chrome numbers them.
@@ -91,7 +90,6 @@ int FiberResourceSize(int resource_id) {
   return AvatarIndex(resource_id) ? kAvatarSize : 0;
 }
 
-// Fiber's own for Chrome's product logos and default profile avatars.
 class FiberResourceDelegate : public ui::ResourceBundle::Delegate {
  public:
   // ui::ResourceBundle::Delegate:

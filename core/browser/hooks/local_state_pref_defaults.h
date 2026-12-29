@@ -6,8 +6,7 @@ class PrefRegistrySimple;
 namespace fiber {
 
 // Fiber's defaults for Chrome's local state prefs, the ones for the whole app
-// rather than a profile. Called at the end of RegisterLocalState() (see
-// patches/chromium/chrome-browser-prefs-browser_prefs.cc.patch).
+// rather than a profile. Called at the end of RegisterLocalState().
 void SetLocalStatePrefDefaults(PrefRegistrySimple* registry);
 
 }  // namespace fiber

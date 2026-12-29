@@ -195,12 +195,12 @@ pub fn tabs(ui: &mut Ui, count: usize) {
     ui.tabs.set_tabs(tabs, Some(13));
 }
 
-/// One of each kind: "going" is a quarter done, and "sizeless" isn't known to be.
 /// What a prompt waits for.
 pub fn downloads_going_on() -> Vec<Download> {
     downloads().into_iter().filter(|it| it.status == Status::InProgress).collect()
 }
 
+/// One of each kind: "going" is a quarter done, and how far "sizeless" is isn't known.
 pub fn downloads() -> Vec<Download> {
     let of = |id: &str, name: &str, status, total| Download {
         id: id.into(),
@@ -244,7 +244,7 @@ fn button(id: i32, title: &str, role: Role) -> Button {
     Button { id, title: title.into(), role }
 }
 
-/// By name, each with a cancel button, 0, before one that accepts, 1.
+/// By name. In each, button 0 turns it down and button 1 accepts.
 pub fn prompt(name: &str) -> Content {
     let of = |topic, title: &str, message: &str, accept: &str| Content {
         topic,

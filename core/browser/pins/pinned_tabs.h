@@ -54,9 +54,7 @@ class PinnedTabs : public PinStore::Observer, public TabStripModelObserver {
   PinnedTabs& operator=(const PinnedTabs&) = delete;
   ~PinnedTabs() override;
 
-  // What the window shows of the pins, in order.
   std::vector<PinState> GetPinStates() const;
-  // What it shows of the shelves and their pages, in order.
   std::vector<ShelfState> GetShelfStates() const;
 
   // The pin or shelf page whose page `url` is, fragments aside, if any.
@@ -70,10 +68,12 @@ class PinnedTabs : public PinStore::Observer, public TabStripModelObserver {
   // Returns whether it did.
   bool ReturnToPage(tabs::TabInterface* tab);
 
-  // What the user does with the window's pins (see FiberWindowActions).
   void PinTab(int32_t tab_id);
+  // Goes to the pin's tab, opening it if it isn't open here.
   void Open(std::string_view pin_id);
+  // Takes the pin's tab back to its page, through its history if that has it.
   void Reset(std::string_view pin_id);
+  // Makes the page the pin's tab is on the pin's own.
   void UpdateURL(std::string_view pin_id);
   void Unpin(std::string_view pin_id);
   void Move(std::string_view pin_id, size_t index);
@@ -81,7 +81,6 @@ class PinnedTabs : public PinStore::Observer, public TabStripModelObserver {
   // of its tab, history and all, if it's open here. Returns the new tab.
   tabs::TabInterface* OpenCopy(std::string_view pin_id);
 
-  // What the user does with the shelves (see FiberShelvesActions).
   std::string AddShelf(const std::u16string& name);
   void RenameShelf(std::string_view shelf_id, const std::u16string& name);
   void RemoveShelf(std::string_view shelf_id);

@@ -1,6 +1,6 @@
-//! The column the window's pages sit in, and how it gets from one to another (.agents/COLUMN.md).
-//! The browser has the pages and the pictures of those that aren't there, and moves them to where
-//! this says: they aren't part of what the UI draws, which would be all of the window, each frame.
+//! The column the window's pages sit in, and how it gets from one to another. The browser has the
+//! pages and the pictures of those that aren't there, and moves them to where this says: they
+//! aren't part of what the UI draws, which would be all of the window, each frame.
 
 pub mod back;
 pub mod edge;
@@ -17,7 +17,7 @@ use crate::{
 
 /// Between two pages.
 pub const GAP: f32 = 24.;
-/// How far off a page starts, of the page's height, and the least and most that comes to.
+/// How far off a page starts, of its length the way it goes, and the least and most that comes to.
 const THROW: f32 = 0.16;
 const THROW_RANGE: (f32, f32) = (80., 180.);
 /// One that takes over from a page that closed, which has to be seen going.
@@ -78,7 +78,7 @@ pub enum How {
     Reopened,
     /// It's a new tab.
     Opened,
-    /// Back from one of those, which nothing was.
+    /// Back from a new tab that nothing was opened in, which falls.
     Dropped,
 }
 
@@ -160,7 +160,7 @@ fn far(area: Rect, scale: f32) -> Placed {
     Placed { rect, radius: RADIUS }
 }
 
-/// How far off the next of two pages that long, the way it goes, starts.
+/// How far off the next page starts, for pages that long the way it goes.
 fn throw(length: f32) -> f32 {
     (length * THROW).clamp(THROW_RANGE.0, THROW_RANGE.1)
 }

@@ -9,7 +9,7 @@ class Profile;
 
 namespace fiber {
 
-// For DownloadUIController on the Mac, in place of the delegate that feeds
+// For DownloadUIController's constructor, in place of the delegate that feeds
 // Chrome's download bubble: Fiber's windows list downloads themselves (see
 // FiberDownloads).
 std::unique_ptr<DownloadUIController::Delegate>

@@ -12,7 +12,8 @@ use crate::{track::Track, ui::Ui};
 
 /// How far a press moves before it's a drag.
 pub const THRESHOLD: f32 = 4.;
-/// How far into the panel's sides a row is pulled out of the list, and put back in it.
+/// How far in from the panel's sides the pointer is as a row comes out of the list, and as it goes
+/// back in.
 const PULL_OUT: f32 = 28.;
 const PULL_IN: f32 = 56.;
 /// How far above and below them the list and the shelf bar take a row.
@@ -101,7 +102,6 @@ impl Carried {
         self.rise.steer(now, to.rise);
     }
 
-    /// Whether it looks as it will.
     fn has_settled(&self, now: f64) -> bool {
         let (shape, end) = (self.shape(now), self.end());
         let is_near = |at: f32, to: f32| (at - to).abs() < 0.003;
@@ -128,7 +128,6 @@ pub struct Pull {
     scrolled_at: Option<f64>,
 }
 
-/// Has `el` drag `item`.
 pub fn draggable(el: El, item: Item) -> El {
     el.on_drag(move |ui: &mut Ui, drag: &mut Drag, tx: &mut Tx| {
         // Or Rune applies all that a drag's move changes at once, whatever springs it has.
@@ -241,7 +240,7 @@ impl Tabs {
         }
     }
 
-    /// Until what's drawn over the list has settled, or is in the list again.
+    /// For each frame, until what's drawn over the list has settled, or is in the list again.
     pub fn step_carried(&mut self) {
         if self.dragged.is_none() {
             self.land();

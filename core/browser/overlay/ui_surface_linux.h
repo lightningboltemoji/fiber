@@ -101,7 +101,7 @@ class UiSurfaceLinux : public UiSurface,
                      size_t index,
                      const gpu::SyncToken& sync_token,
                      bool is_lost);
-  // Fits the blur to the panels, and around the tabs.
+  // Fits the blurs to the panels, as the UI last drew them.
   void PlacePanels();
   // What it is for that window to have the focus.
   Focus FocusFor(const aura::Window* window) const;

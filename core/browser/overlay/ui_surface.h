@@ -24,8 +24,7 @@ class UiSurface {
     // The window isn't the active one.
     kNothing,
     // The window itself, which does nothing with keys, as when the page that
-    // had
-    // the focus is gone.
+    // had the focus is gone.
     kWindow,
     kUi,
     // An extension's page over the UI.

@@ -1,5 +1,5 @@
-//! The split's spot: a circle at the end of the shelves' row, with the tab that shows on the right of
-//! the page. A row or a pin dropped on it shows there, and dragging its tab off ends the split.
+//! The split's spot: a circle at the end of the shelves' row, with the tab that shows on the right
+//! of the page. A row or a pin dropped on it shows there, and dragging its tab off ends the split.
 
 use rune::{El, Spring, Transition, el, row};
 

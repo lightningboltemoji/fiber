@@ -10,9 +10,8 @@ enum class ProfileSwitcherPage {
   kNewProfile,
 };
 
-// Fiber's profile switcher (FiberProfileSwitcherFactory), over `browser`'s
-// window, in place of any other. Chrome's Profile Picker opens it too (see
-// profile_picker.cc).
+// Over `browser`'s window, in place of any other that's up. Chrome's Profile
+// Picker opens it too (see profile_picker.cc).
 void ShowProfileSwitcher(BrowserWindowInterface* browser,
                          ProfileSwitcherPage page);
 

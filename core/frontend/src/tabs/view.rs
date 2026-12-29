@@ -38,7 +38,7 @@ const HINT: TextStyle = TextStyle { size: 11., line_height: 14., ..BODY };
 /// How everything moves to a new layout, all together.
 pub(super) const LAYOUT: Spring = Spring::new(0.3, 0.);
 const REORDER: Spring = Spring::new(0.25, 0.1);
-/// How the others make way for what's dragged: soon out of its place, which has to be plain.
+/// How the others make way for what's dragged: fast, as the place it goes to has to be plain.
 const MAKE_WAY: Spring = Spring::new(0.2, 0.);
 const HIGHLIGHT: Spring = Spring::new(0.22, 0.15);
 const COME: f32 = 0.3;
@@ -101,7 +101,6 @@ fn page_icon(origin: &str) -> &'static Icon {
     origin.strip_prefix("fiber://").map_or(&GLOBE, |host| built_in_icon(host.trim_end_matches('/')))
 }
 
-/// One of its own for each of Chrome's pages, by its host.
 pub fn built_in_icon(host: &str) -> &'static Icon {
     match host {
         "newtab" => &COMPACT_MARK,
@@ -121,7 +120,7 @@ pub fn favicon(pixels: Option<&Pixels>, origin: &str, loading: bool) -> El {
     let icon = |icon: &'static Icon| rune::icon(icon, 16.).color(ink(0x99));
     match pixels {
         _ if loading => icon(&SPINNER).looping(rune::LoopSpec::rotation(0.9)),
-        // Theirs are for a light page too.
+        // Those of Chrome's pages are gray, to show on a light page too.
         Some(pixels) if !origin.starts_with("fiber://") => {
             el().size(16., 16.).pixels_fit(pixels, SurfaceFit::Fit)
         }
@@ -129,7 +128,6 @@ pub fn favicon(pixels: Option<&Pixels>, origin: &str, loading: bool) -> El {
     }
 }
 
-/// `back` is the window as it steps back, with its cards.
 pub fn view(tabs: &Tabs, back: &Back) -> El {
     let root = el().key("tabs").absolute(0., 0.).size(tabs.size.0, tabs.size.1);
     if !back.is_shown() {
@@ -151,8 +149,8 @@ fn outside(tabs: &Tabs) -> El {
         .on_press(|ui: &mut Ui| ui.tabs.events.push_back(Event::Dismiss))
 }
 
-/// All of it in one: beside a card, as far from that the whole way in and out. With no card, it comes
-/// as the page goes.
+/// All of it in one: beside a card, as far from that the whole way in and out. With no card, it
+/// comes as the page goes.
 fn sidebar(tabs: &Tabs, back: &Back) -> El {
     let layout = tabs.layout();
     let (x, opacity) = match layout.card {
@@ -188,9 +186,8 @@ impl Tabs {
     }
 }
 
-/// The address of what's selected, its host apart from the rest of it. None
-/// where there's no address to speak of. A pin or a shelf's page that isn't open has the one it opens
-/// at.
+/// The address of what's selected, its host apart from the rest of it. None on a New Tab page. A
+/// pin or a shelf's page that isn't open has the one it opens at.
 fn address_of(tabs: &Tabs) -> Option<&(String, String)> {
     let url = match (tabs.addressed_elsewhere(), tabs.addressed()) {
         (Some(_), Some(item)) => tabs.row_of(&item).and_then(|row| row.url()),
@@ -331,7 +328,7 @@ fn more_view(below: usize) -> El {
 pub(super) fn selected(tabs: &Tabs, item: &Item) -> Selected {
     match tabs.is_selected(item) {
         false => Selected::No,
-        // Its keys are the name's.
+        // The keys are the name field's.
         true if tabs.naming.is_some() => Selected::Yes,
         true => Selected::WithKeys,
     }
@@ -481,7 +478,6 @@ fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32, is_twin: bool) -
     }))
 }
 
-/// A peek's icon, tucked into the corner of that of the tab it's over.
 fn peek_badge(tabs: &Tabs, tab: Option<i32>) -> Option<El> {
     let peek = tabs.peek_over(tab?)?;
     let icon = match &peek.favicon {
@@ -521,8 +517,8 @@ pub fn carried_look(tabs: &Tabs) -> Option<(Rect, f32)> {
     Some((rect, ROW_RADIUS + (rect.h / 2. - ROW_RADIUS) * lift.max(fold).min(1.)))
 }
 
-/// A row held off the list, over everything: a capsule, or over a shelf or the split's spot only its
-/// icon. It grows out of its row and back into it.
+/// A row held off the list, over everything: a capsule, or over a shelf or the split's spot only
+/// its icon.
 fn carried_view(tabs: &Tabs) -> Option<El> {
     let carried = tabs.carried.as_ref()?;
     let (rect, radius) = carried_look(tabs)?;
@@ -577,7 +573,6 @@ pub fn title_of(title: &str) -> &str {
     if title.is_empty() { "Untitled" } else { title }
 }
 
-/// A pin that comes while the overlay is open pops in.
 fn pop() -> Transition {
     Transition::scale(0.5)
         .allow_small_scale()
@@ -626,7 +621,6 @@ fn pin_view(tabs: &Tabs, layout: &Layout, index: usize, pin: &Pin) -> El {
         })
 }
 
-/// Buds off its pin into the pocket at the pin's top right.
 fn bead(tabs: &Tabs, layout: &Layout) -> Option<El> {
     let id = tabs.bead.clone()?;
     let index = tabs.pins.iter().position(|pin| pin.id == id)?;

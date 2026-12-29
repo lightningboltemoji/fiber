@@ -1,9 +1,8 @@
 assert(is_mac || is_linux)
 
-# Fiber's integration with Chromium's media stack: macOS decodes H.264, HEVC and
-# AAC, and on Linux the system's ffmpeg does H.264 and AAC. Fiber builds no
-# decoders of its own (see .agents/MEDIA.md).
-# hooks/ holds the functions Fiber's media patches call.
+# macOS decodes H.264, HEVC and AAC, and on Linux the system's ffmpeg does; Fiber
+# builds no decoders of its own.
+# Fiber's media patches call hooks/, aac/ and system_ffmpeg/.
 
 if (is_linux) {
   # What loads the system's ffmpeg. The decoders that use it are in
@@ -23,8 +22,7 @@ if (is_linux) {
 }
 
 if (is_mac) {
-  # AAC through AudioToolbox. It's linked into //media (see
-  # patches/chromium/media-filters-BUILD.gn.patch), so it depends on nothing
+  # AAC through AudioToolbox. It's linked into //media, so it depends on nothing
   # //media couldn't.
   source_set("media") {
     sources = [
@@ -43,8 +41,7 @@ if (is_mac) {
 # H.264 and HEVC through VideoToolbox are in video_toolbox.gni.
 
 # AAC for Web Audio's decodeAudioData, which decodes in the renderer: on the Mac
-# through AudioToolbox, in the GPU process. It's linked into //content/renderer
-# (see patches/chromium/content-renderer-BUILD.gn.patch).
+# through AudioToolbox, in the GPU process.
 source_set("web_audio") {
   sources = [ "hooks/web_audio_decoder.h" ]
   deps = [
@@ -70,8 +67,7 @@ source_set("web_audio") {
 }
 
 # AAC's AudioSpecificConfig, as the system's decoder is given it, and what it
-# puts out, for the renderer's ffmpeg, which demuxes it (see
-# patches/chromium/media-ffmpeg-BUILD.gn.patch).
+# puts out, for the renderer's ffmpeg, which demuxes it.
 source_set("aac") {
   sources = [
     "aac/audio_specific_config.cc",

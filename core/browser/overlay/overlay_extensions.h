@@ -30,7 +30,7 @@ class OverlayPopup : public ExtensionPopupUI, public OverlayPage {
   ~OverlayPopup() override;
 
   const std::string& extension_id() const { return extension_id_; }
-  // The user pressed something else.
+  // Has its owner close it, as when the user presses something else.
   void CloseByUser();
 
   // OverlayPage:

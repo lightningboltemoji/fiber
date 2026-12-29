@@ -45,9 +45,9 @@ namespace {
 
 using Focus = UiSurface::Focus;
 
-// Enough for the frames to go on between one move of the pointer and the next.
 // From when the UI is there, as its window's page still loads then.
 constexpr base::TimeDelta kReadyDelay = base::Seconds(2);
+// Enough for the frames to go on between one move of the pointer and the next.
 constexpr int kIdleFrames = 12;
 // The GPU process may take a while to start.
 constexpr int kStartingFrames = 900;
@@ -1014,7 +1014,6 @@ bool UiOverlay::UpdateSize() {
       prompt->ShowIn(ui_, scale_);
     }
     UpdatePrompt();
-    // Once the browser has nothing better to do.
     content::GetUIThreadTaskRunner({base::TaskPriority::BEST_EFFORT})
         ->PostDelayedTask(FROM_HERE,
                           base::BindOnce(&UiOverlay::GetTabsReady,

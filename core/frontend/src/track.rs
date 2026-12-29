@@ -48,7 +48,6 @@ impl Track {
         self.from != self.to || self.speed != 0.
     }
 
-    /// Has it be where it's going.
     pub fn finish(&mut self) {
         *self = Self::at(self.spring, self.to);
     }

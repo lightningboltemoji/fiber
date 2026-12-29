@@ -59,7 +59,8 @@ constexpr CGFloat kVeilOpacity = 0.6;
   }
   // The page fills it, under the traffic lights. The title is for the Window
   // menu and Mission Control. Pages under the title bar get its clicks and
-  // don't move the window (patches/chromium/content-app_shim_remote_cocoa-…).
+  // don't move the window, by a patch to RenderWidgetHostViewCocoa's
+  // -mouseDownCanMoveWindow.
   window.titleVisibility = NSWindowTitleHidden;
   window.titlebarAppearsTransparent = YES;
   window.acceptsMouseMovedEvents = YES;

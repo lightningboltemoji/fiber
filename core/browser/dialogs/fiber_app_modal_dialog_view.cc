@@ -29,7 +29,6 @@ enum LeaveButtonID {
   kStay,
 };
 
-// Chrome's words for leaving or reloading the page, under its site.
 PromptContent LeavePromptContent(
     const javascript_dialogs::AppModalDialogController& controller) {
   return {

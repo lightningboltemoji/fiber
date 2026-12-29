@@ -1,5 +1,5 @@
-//! The window's extensions: the buttons of the pinned ones, in a capsule by the address, and the menu
-//! of them all, which the capsule's puzzle piece opens.
+//! The window's extensions: the buttons of the pinned ones, in a capsule by the address, and the
+//! menu of them all, which the capsule's puzzle piece opens.
 
 use rune::{
     Color, El, Pixels, ScrollSpec, Spring, SpringPair, SurfaceFit, Transition, el, row, text,
@@ -215,7 +215,7 @@ fn menu_row(extension: &Extension) -> El {
         .children(pin)
 }
 
-/// Under the capsule if there's room, in the middle of its puzzle piece.
+/// Under the capsule if there's room, centered on its puzzle piece.
 fn menu_rect(tabs: &Tabs, capsule: Rect, rows: usize) -> Rect {
     let rows = rows.max(1) as f32 * MENU_ROW;
     let fixed = 2. * MENU_INSET + MENU_HEADING + MENU_SEPARATOR + MENU_ROW;

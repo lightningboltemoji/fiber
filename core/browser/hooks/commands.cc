@@ -17,8 +17,7 @@ bool IsCommandSupported(BrowserWindowInterface* browser, int command) {
     case IDC_FIND_NEXT:
     case IDC_FIND_PREVIOUS:
       return !IsExtensionWindowBubble(browser);
-    // Pins are the profile's (fiber/browser/pins), which Incognito's has none
-    // of.
+    // Incognito profiles have no pins.
     case IDC_WINDOW_PIN_TAB:
       return !browser->GetProfile()->IsOffTheRecord();
     // The app menu, and panes to focus.
@@ -34,7 +33,8 @@ bool IsCommandSupported(BrowserWindowInterface* browser, int command) {
     case IDC_TASK_MANAGER_MAIN_MENU:
     case IDC_TASK_MANAGER_SHORTCUT:
     case IDC_BOOKMARK_ALL_TABS:
-    // Selected, grouped and split tabs, which Fiber's tabs don't show.
+    // Selected and grouped tabs, which Fiber's tabs don't show, and Chrome's
+    // way into a split.
     case IDC_PIN_TARGET_TAB:
     case IDC_WINDOW_GROUP_TAB:
     case IDC_GROUP_TARGET_TAB:

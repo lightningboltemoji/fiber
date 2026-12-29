@@ -18,9 +18,9 @@ namespace fiber {
 
 class Prompt;
 
-// A JavaScript dialog Chrome shows app-modally: beforeunload, in a Prompt on
-// its tab, or one from a page without a tab-modal dialog manager. Cancelled
-// outside Fiber's windows. Owns itself until it ends.
+// A JavaScript dialog Chrome shows app-modally: beforeunload, or one from a
+// page without a tab-modal dialog manager. Cancelled outside Fiber's windows.
+// Owns itself until it ends.
 class FiberAppModalDialogView : public javascript_dialogs::AppModalDialogView {
  public:
   FiberAppModalDialogView(const FiberAppModalDialogView&) = delete;

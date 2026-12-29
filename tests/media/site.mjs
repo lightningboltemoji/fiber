@@ -1,5 +1,5 @@
 // Opens a real site in Fiber over the DevTools protocol and reports what its
-// media stack did (see README.md).
+// media stack did.
 //   node site.mjs <url> [--h264] [--secs 25] [--click <selector>] [--shot name] [--out Default | --binary path]
 import {spawn} from 'node:child_process';
 import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';

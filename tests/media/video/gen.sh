@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Generates the video test streams (tests/media/README.md): each NAME.mp4 gets
-# NAME.frag.mp4 for MSE, and NAME.json (index.py) with its reference decodes.
+# Generates the video test streams: each NAME.mp4 gets NAME.frag.mp4 for MSE,
+# and NAME.json (index.py) with its reference decodes.
 # Needs ffmpeg with libx264, libx265 and VideoToolbox, and Xcode's swiftc.
 set -euo pipefail
 cd "$(dirname "$0")"

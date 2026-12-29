@@ -6,7 +6,7 @@ branding_file_path = "//fiber/branding/BRANDING"
 
 # H.264, AAC and MP4, decoded by the system: much of the web's video is only
 # served as those. Chromium's build of ffmpeg has no H.264 or AAC decoder, and
-# nothing else here brings one (see .agents/MEDIA.md).
+# nothing else here brings one.
 proprietary_codecs = true
 ffmpeg_branding = "Chromium"
 media_use_openh264 = false

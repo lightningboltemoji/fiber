@@ -14,7 +14,7 @@ class NewTabPageUIConfig : public content::DefaultWebUIConfig<NewTabPageUI> {
   NewTabPageUIConfig();
 };
 
-// Fiber's New Tab page. The window draws it natively; the page itself is
+// Fiber's New Tab page. The UI draws it, over the page; the page itself is
 // empty, in the window's background color, so it looks the same while Chrome
 // holds its last frame during a navigation away.
 class NewTabPageUI : public content::WebUIController {

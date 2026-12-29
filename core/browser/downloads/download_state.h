@@ -57,8 +57,8 @@ struct DownloadState {
 
 DownloadState DownloadStateFor(download::DownloadItem* item);
 
-// Whether `item`, failed or cancelled, is worth downloading again: not if it
-// was blocked, or would fail the same way. As Chrome's download bubble has it.
+// As Chrome's download bubble has it: a failed or cancelled download is worth
+// retrying unless it was blocked, or would fail the same way.
 bool DownloadStateCanRetry(const download::DownloadItem& item);
 
 // Whether `item`, needing review, may be kept anyway: Chrome's download bubble

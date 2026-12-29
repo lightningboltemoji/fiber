@@ -3,7 +3,7 @@
 # a new container, which has the internet but not the local network, and a runner registered for that
 # one job. What stays is the volume `fiber-ci`, with the runner's checkout and its build.
 #
-# It needs podman, `gh` logged in, and the macOS SDK in this checkout (.agents/LINUX.md).
+# It needs podman, `gh` logged in, and the macOS SDK in this checkout.
 # Usage: scripts/fiber-ci.sh [command...]
 #   With a command, runs that in such a container instead: `scripts/fiber-ci.sh bash` to look around.
 set -euo pipefail

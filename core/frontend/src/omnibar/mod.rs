@@ -25,7 +25,6 @@ pub fn utf8_offset(text: &str, utf16: usize) -> usize {
         .map_or(text.len(), |(i, _)| i)
 }
 
-/// Text with the styles of its ranges.
 #[derive(Default)]
 pub struct RichText {
     text: String,

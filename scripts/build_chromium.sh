@@ -4,7 +4,7 @@
 #   out/Release is the self-contained build `make app` packages; any other out
 #   dir (out/Default) gets the debugging config. On Linux, one whose name ends
 #   in -arm64 (out/Release-arm64) is built for ARM, and in -mac
-#   (out/Release-mac) for the Mac (.agents/LINUX.md).
+#   (out/Release-mac) for the Mac.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -51,9 +51,7 @@ fi
 
 cd "$ROOT/chromium/src"
 
-# Fiber's args (core/build/), then the local config; edit $OUT/args.gn
-# and re-run to change the latter. out/Release is one framework, so the app runs
-# anywhere. Others are component builds with Chromium's default of DCHECKs on.
+# Generated once: to change the config after, edit $OUT/args.gn and re-run.
 if [[ ! -f "$OUT/args.gn" ]]; then
   if [[ "$OUT" == out/Release* ]]; then
     # A failed DCHECK crashes the browser. Symbols are over 40% of the binary;

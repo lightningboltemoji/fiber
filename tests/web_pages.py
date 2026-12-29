@@ -70,7 +70,6 @@ onkeydown = (event) => {
 """
 # On the slow page, which is a link from there down.
 LINK = 'style="position: fixed; inset: 60% 0 0 0"'
-# Says what's dropped on its lower half.
 # Which says how the desktop would have it look.
 LOOKS = """<!doctype html><script>
 const [dark, still] = ["(prefers-color-scheme: dark)", "(prefers-reduced-motion)"].map((query) => matchMedia(query));
@@ -96,6 +95,7 @@ WHEEL = """<!doctype html><title>Slow wheel</title><h1>Slow wheel</h1><script>
 addEventListener("wheel", () => { const from = performance.now(); while (performance.now() - from < 200); }, {passive: false});
 </script>"""
 
+# Says what's dropped on its lower half.
 DRAG = """<!doctype html><title>Drag page</title>
 <style>body { font: 40px sans-serif } div { position: fixed; inset: 50% 0 0 0; background: #8cf }</style>
 <a href="/second">a link to drag</a>

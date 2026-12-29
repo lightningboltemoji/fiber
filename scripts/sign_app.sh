@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Signs Fiber.app on Linux, with rcodesign and the certificate a Mac's `make sign` uses, so that to
-# macOS a build from either is the same app (.agents/LINUX.md).
+# macOS a build from either is the same app.
 # Usage: scripts/sign_app.sh <app>
 #        scripts/sign_app.sh --import <p12>
 #   The second keeps the certificate and its key on this machine, for this user. MACOS_CERTIFICATE

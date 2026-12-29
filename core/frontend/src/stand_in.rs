@@ -1,5 +1,5 @@
-//! What shows in place of a page: Fiber's mark on a New Tab page, which is otherwise empty, and what
-//! there is to say when a page has crashed.
+//! What shows in place of a page: Fiber's mark on a New Tab page, which is otherwise empty, and
+//! what there is to say when a page has crashed.
 
 use rune::{
     Color, El, Spring, SpringPair, Transition, col, el, row, text,

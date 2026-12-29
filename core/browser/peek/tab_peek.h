@@ -19,16 +19,13 @@ class TabInterface;
 
 namespace fiber {
 
-// A link a page opens in a new tab opens over it instead, as a peek: an
-// ordinary tab, active while it shows, that the window shows as a card over
-// the tab it came from, its lower tab (see FiberPeek). To the user the two
-// are one tab, the lower one. They share a token, kept in their sessions, so
-// what pairs them is the token and not their places.
-//
-// No peek opens from a peek, or while the window has a split. Whatever
-// separates a pair (the lower tab closing or leaving the window, the peek
-// leaving it or being pinned, a split) makes the peek an ordinary tab where
-// it is. Its lower tab keeps the token, for ⇧⌘T to bring the peek back over it.
+// A peek is an ordinary tab, active while it shows, over the tab it came from,
+// its lower tab; to the user the two are the lower tab. They share a token,
+// kept in their sessions, so the token pairs them and not their places.
+// Whatever separates a pair (the lower tab closing or leaving the window, the
+// peek leaving it or being pinned, a split) makes the peek an ordinary tab
+// where it is. Its lower tab keeps the token, for ⇧⌘T to bring the peek back
+// over it.
 
 struct PeekPair {
   raw_ptr<tabs::TabInterface> lower;
@@ -55,7 +52,6 @@ tabs::TabInterface* ShownTab(const TabStripModel& model,
 // its window.
 bool WasPeek(content::WebContents* contents);
 
-// Whether SettlePeeks() has anything to do.
 bool NeedsSettling(const TabStripModel& model);
 // Makes a tab whose token pairs it with none (one restored without its lower
 // tab, or separated from it) an ordinary tab, and a lower tab that's active

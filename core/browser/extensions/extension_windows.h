@@ -17,8 +17,8 @@ namespace fiber {
 
 class FiberBrowserWindow;
 
-// Windows extensions open themselves (chrome.windows.create). On the Mac each
-// is a bubble over a browser window's page (FiberExtensionWindow).
+// Windows extensions open themselves (chrome.windows.create), each a bubble
+// over a browser window's page (FiberExtensionWindow).
 
 // The extension that opened `browser`: a popup whose app is an extension. Null
 // for any other window.

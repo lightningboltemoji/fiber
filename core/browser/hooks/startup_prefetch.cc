@@ -18,7 +18,6 @@ namespace fiber {
 
 namespace {
 
-// How much each read-ahead asks for.
 constexpr off_t kChunkSize = 16 << 20;
 
 struct Prefetch {

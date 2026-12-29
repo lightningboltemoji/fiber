@@ -5,8 +5,8 @@
 
 namespace fiber {
 
-// Its tag. The History menu's are its own (HistoryMenuBridge::Tags), and
-// HistoryMenuBridge shows or hides each by its tag.
+// HistoryMenuBridge shows or hides the History menu's items by tag; this one
+// is apart from its own (HistoryMenuBridge::Tags).
 inline constexpr int kPreviousSessionsMenuTag = 500;
 
 // Adds History › Previous Sessions, above Show Full History: the previous

@@ -256,7 +256,6 @@ class UiOverlay {
   void RemovePage(OverlayPage* page) { std::erase(pages_, page); }
   // Opens the tabs with the menu of extensions, or closes them.
   void ToggleExtensionsMenu();
-  // For what shows while neither the omnibox nor the tabs do.
   void TakeFocus();
   // From a popup, for the tabs or else the page.
   void TakeFocusBack();
@@ -373,7 +372,6 @@ class UiOverlay {
   // The tab whose page is behind the cards, or 0 for none yet, while there are
   // any.
   std::optional<int32_t> backdrop_;
-  // Whether there are any cards.
   bool shows_cards_ = false;
   bool redraws_cards_ = false;
   // If it's asked for.

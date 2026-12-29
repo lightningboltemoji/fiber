@@ -27,7 +27,6 @@ namespace fiber {
 
 namespace {
 
-// The app menu's Quit item, or Command-Q's if it has none.
 NSMenuItem* QuitMenuItem() {
   NSMenu* app_menu = [NSApp.mainMenu itemAtIndex:0].submenu;
   for (NSMenuItem* item in app_menu.itemArray) {

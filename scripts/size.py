@@ -224,7 +224,6 @@ def by_depth(sizes, depth):
 
 
 def mb(size, sign=""):
-    """A size in MB, or in KB under 0.1 MB."""
     if abs(size) < 1e5:
         return f"{size / 1e3:{sign}8.0f} KB"
     return f"{size / 1e6:{sign}8.2f} MB"

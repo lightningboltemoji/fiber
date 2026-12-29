@@ -19,7 +19,7 @@ pub const DIMMING: f32 = 0.45;
 
 const MAX_WIDTH: f32 = 640.;
 const SIDE_MARGIN: f32 = 32.;
-/// How far down the window its top is, but for the least.
+/// How far down the window its top is, of the window's height, and the least that comes to.
 const TOP_SHARE: f32 = 0.2;
 const MIN_TOP: f32 = 72.;
 const BOTTOM_MARGIN: f32 = 24.;
@@ -44,7 +44,7 @@ pub fn fade() -> Transition {
     Transition::opacity().springs(SpringPair::new(COME, GO))
 }
 
-/// Under the panel, where a click leaves it. It stays from one panel to the next.
+/// Under the panel, which a click here closes.
 pub fn dimming((width, height): (f32, f32), radius: f32) -> El {
     el().key(DIMMING_KEY)
         .absolute(0., 0.)
@@ -115,7 +115,7 @@ impl List {
     fn view(self, key: &str, window: (f32, f32)) -> El {
         let height = if self.height > 0. { self.height + 2. * LIST_INSET } else { 0. };
         let (width, room) = list_room(window);
-        // Comes anew with each row that's selected.
+        // Keyed by the row, so that it mounts, which is what scrolls, for each one that's selected.
         let reveal = self.reveal.map(|row| {
             el().key(format!("{row}-reveal")).absolute(0., 0.).size(0., 0.).on_mount(
                 move |_: &mut Ui, tx: &mut Tx| {

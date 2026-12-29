@@ -30,7 +30,7 @@ use crate::{
     tabs::{self, Tab, Tabs},
 };
 
-/// What has the keyboard while the UI does and neither the omnibar nor the tabs are open.
+/// What has the keyboard while the UI does and nothing covers the window.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub enum Keyboard {
     #[default]
@@ -83,12 +83,10 @@ pub struct Ui {
     pub palette: Palette,
     pub tabs: Tabs,
     pub profiles: Profiles,
-    /// The extension's that's open.
     pub popup: Option<Popup>,
-    /// Over everything else.
     pub menu: Menu,
     pub edits: VecDeque<Edit>,
-    /// Whether a page is in full screen by itself, with nothing of the window's over it but prompts.
+    /// Whether a page is in full screen, with nothing of the window's over it but prompts.
     pub is_alone: bool,
     /// Whether the last key was left for the page.
     pub passed: bool,
@@ -206,8 +204,8 @@ impl Ui {
         Placed { rect: Rect { x: 0., y: 0., w: self.size.0, h: self.size.1 }, radius: 0. }
     }
 
-    /// Where the page is that the omnibar is on, which it goes with, and how much there is of it
-    /// there: less the further the window steps back, as the list has the address then.
+    /// Where the page that the omnibar is on is, as it goes with that, and the omnibar's opacity:
+    /// less the further the window steps back, as the list has the address then.
     pub fn omnibar_place(&self) -> (Placed, f32) {
         let there = self.whole();
         if !self.omnibar.is_seen() {
@@ -257,7 +255,7 @@ impl Ui {
     /// After anything that may change what has the keyboard, which a prompt takes as it comes.
     /// Returns whether that changed.
     pub fn settle(&mut self) -> bool {
-        // Glass over glass isn't blurred by Chromium, so prompts wait while these are up.
+        // The browser doesn't blur glass under glass, so prompts wait while these are up.
         self.prompts.set_covered(self.is_covered());
         let steps = self.back.follow(&mut self.tabs);
         let prompt = self.prompts.shown();
@@ -310,7 +308,6 @@ impl Ui {
         }
     }
 
-    /// What a text field's own menu has, where the user pressed it.
     pub fn show_field_menu(&mut self, at: (f32, f32)) {
         let edit = |label, edit| menu::item(label, move |ui: &mut Self| ui.edits.push_back(edit));
         let has_selection = !self.selected_text().is_empty();
@@ -365,7 +362,6 @@ impl Ui {
         self.settle();
     }
 
-    /// Whether the window is on the tab.
     pub fn is_on(&self, tab: i32) -> bool {
         self.active_tab == Some(tab)
     }
@@ -405,7 +401,7 @@ impl Ui {
     }
 }
 
-/// For what's on a page, as large as the window, whose place that is and how much smaller.
+/// As large as the window, for what's on a page that's at `(x, y)`, `scale` of its size.
 fn on_page(ui: &Ui, key: impl Into<String>, (x, y): (f32, f32), scale: f32) -> El {
     el().key(key.into())
         .absolute(x, y)
@@ -437,7 +433,7 @@ fn omnibar(ui: &Ui) -> (El, El) {
     (dimming, on("omnibar", place).0.children(omnibar::view(&ui.omnibar, ui.size)))
 }
 
-/// The edges of the pages that the new tab was opened from, and one that's going.
+/// The edge at a new tab's top, of the page it was opened from, and that of a new tab that's going.
 fn new_tab_edges(ui: &Ui) -> Vec<El> {
     if ui.profiles.open {
         return vec![];
@@ -452,7 +448,7 @@ fn new_tab_edges(ui: &Ui) -> Vec<El> {
         let back = ui.back.share();
         let edge = edge::over_new_tab(tab, ui.over_page(), ui.is_on_new_tab_edge, back);
         let opacity = ui.back.page_opacity() * (1. - ui.back.page_dimming());
-        // By where it's from, which the browser says a moment after it's there.
+        // Keyed by the tab it's from, which the browser says a moment after the new tab is there.
         let key = format!("on-new-tab-{}", tab.id);
         Some(on_page(ui, key, at, scale).opacity(opacity).child(edge))
     });

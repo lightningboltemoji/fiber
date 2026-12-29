@@ -98,9 +98,8 @@ struct PromptContent {
   std::vector<PromptField> fields;
   // Starts unchecked.
   std::u16string checkbox_title;
-  // Whether it lists the window's downloads that are going on, with ways to
-  // pause and cancel them, and says how many are left in place of `message`.
-  // Only on Linux: the Mac's list is FiberDownloadsWait's.
+  // Whether it lists downloads (Prompt::SetDownloads()), with ways to pause and
+  // cancel them, and says how many are left in place of `message`.
   bool lists_downloads = false;
   // In order, left to right.
   std::vector<PromptButton> buttons;

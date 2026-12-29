@@ -90,7 +90,8 @@ class FiberBrowserWindow : public BrowserWindow,
   // that window forward.
   void SelectTab(int32_t tab_id);
   // Closes the active tab if it's one the user opened from another and hasn't
-  // opened anything in. Returns whether it was.
+  // opened anything in, unless it's the only one that isn't a pin's. Returns
+  // whether it did.
   bool DropNewTab();
   // Goes back to the tab that the new one was opened from.
   void LeaveNewTab();
@@ -134,7 +135,6 @@ class FiberBrowserWindow : public BrowserWindow,
   // Sends the UI the active tab's docked DevTools, if any, and where they put
   // the page.
   void UpdateDevTools();
-  // The button or help link of the active tab's sad tab was pressed.
   void PerformSadTabAction(SadTab::Action action);
 
   // BrowserWindow:
@@ -322,17 +322,17 @@ class FiberBrowserWindow : public BrowserWindow,
   // Runs `rearrange`, which changes the tab strip in steps, and sends the UI
   // where they end rather than each step.
   void Rearrange(base::FunctionRef<void(TabStripModel*)> rearrange);
-  // The tabs the user has been to, most recent first, then the rest as they
-  // were last shown. A split's right tab and peeks go with the others.
+  // The tab the user is on, those they've been to, most recent first, and then
+  // the rest by when they were last used. Not a split's right tab or peeks,
+  // which go with the others.
   std::vector<int32_t> GetRecentTabs() const;
-  // Goes that many tabs down, or up if it's below 0.
   void StepTabs(int offset);
-  // Notes where the user went from and to (see column/came_from.h), once the
-  // tab strip has settled, and has the pages move accordingly.
   // Which of the pins the tab is one's, or -1. `tab` may be null.
   int PinIndexOf(tabs::TabInterface* tab) const;
   // The tab that the user opened it from, if it's an empty new tab.
   tabs::TabInterface* NewTabFrom(tabs::TabInterface* tab) const;
+  // Notes where the user went from and to (see column/came_from.h), once the
+  // tab strip has settled, and has the pages move accordingly.
   void UpdateUserTab();
   // The user clicked into the page of the shown split's tab that isn't active.
   void ActivateSplitTab(int32_t tab_id);
@@ -375,17 +375,14 @@ class FiberBrowserWindow : public BrowserWindow,
   const raw_ptr<BrowserWindowInterface> browser_;
   // Outlives the status bubble, which refers to it.
   const std::unique_ptr<WindowUI> ui_;
-  // While a close waits for downloads.
   base::WeakPtr<DownloadsWait> downloads_wait_;
   std::unique_ptr<FiberStatusBubble> status_bubble_;
   std::unique_ptr<PinnedTabs> pinned_tabs_;
   // The New Tab page opened for the last tab, while that tab's page may still
   // ask the user to stay.
   base::WeakPtr<content::WebContents> last_tab_replacement_;
-  // Watches the page beside the active tab's, in its split, for focus.
   class SplitFocusObserver;
   std::unique_ptr<SplitFocusObserver> split_focus_observer_;
-  // Watches a peek's page answer an Escape.
   class PeekEscapeObserver;
   std::unique_ptr<PeekEscapeObserver> peek_escape_observer_;
   bool rearranging_ = false;
@@ -394,7 +391,7 @@ class FiberBrowserWindow : public BrowserWindow,
   // Those before it, most recent first. While the user is only passing through
   // others, it's the one they set out from.
   std::vector<tabs::TabHandle> recent_tabs_;
-  // Whether the user may only be passing through that one, on the way to one
+  // Whether the user may only be passing through `user_tab_`, on the way to one
   // used earlier.
   bool passes_through_ = false;
   // Set while the user goes a tab up or down.
@@ -411,7 +408,7 @@ class FiberBrowserWindow : public BrowserWindow,
   bool is_settle_pending_ = false;
   // The one CloseShownTab() is snapshotting.
   tabs::TabHandle closing_tab_;
-  // The last split the UI was sent's, for one that ends.
+  // Of the last split the UI was sent, for one that ends.
   double split_ratio_ = 0.5;
   // Whether Chrome has shown the window. A startup window (see
   // ShowStartupWindow()) is on screen before then, but Chrome's startup

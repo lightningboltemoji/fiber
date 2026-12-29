@@ -43,8 +43,8 @@ enum ButtonID {
   kExtra,
 };
 
-// `label`'s text, replacements and all. A link reads as plain text, and a
-// label that's only links reads as nothing, since they can't be followed.
+// Links can't be followed, so a link reads as plain text, and a label that's
+// only links reads as nothing.
 std::u16string GetText(const ui::DialogModelLabel& label) {
   const std::vector<ui::DialogModelLabel::TextReplacement>& replacements =
       label.replacements();
@@ -67,7 +67,6 @@ std::u16string GetText(const ui::DialogModelLabel& label) {
   return l10n_util::GetStringFUTF16(label.message_id(), texts, nullptr);
 }
 
-// Named by its label, or, without one, what a screen reader calls it.
 PromptField MakeField(const std::u16string& label,
                       const std::u16string& accessible_name,
                       const std::u16string& text,
@@ -91,8 +90,8 @@ PromptButton MakeButton(const ui::DialogModel::Button& button,
           role};
 }
 
-// Shows a ui::DialogModel as a prompt. Owns itself and the model until the
-// dialog ends: answered, dismissed, or closed by the model's owner.
+// Owns itself and the model until the dialog ends: answered, dismissed, or
+// closed by the model's owner.
 class DialogModelPrompt final : public ui::DialogModelHost,
                                 public ui::DialogModelFieldHost {
  public:
@@ -354,7 +353,6 @@ class DialogModelPrompt final : public ui::DialogModelHost,
     OnEnded(std::nullopt);
   }
 
-  // Tells the model the dialog's gone, and deletes this.
   void Destroy() {
     running_action_ = true;
     model_->OnDialogDestroying(DialogModelHost::GetPassKey());

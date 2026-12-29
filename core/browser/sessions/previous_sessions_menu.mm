@@ -13,7 +13,6 @@
 
 namespace {
 
-// The last active window's profile, or with none open, the last used.
 fiber::PreviousSessions* MenuSessions() {
   BrowserWindowInterface* browser =
       GlobalBrowserCollection::GetInstance()->GetLastActiveBrowser();

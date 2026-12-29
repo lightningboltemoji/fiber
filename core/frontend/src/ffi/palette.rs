@@ -15,7 +15,6 @@ use crate::palette::{
     index::{Index, Kind, Restorable, SharedIndex},
 };
 
-/// Shared by the windows of a profile.
 pub struct FiberIndex {
     index: SharedIndex,
     favicons: Favicons,

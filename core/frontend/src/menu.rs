@@ -17,7 +17,7 @@ pub const RADIUS: f32 = 10.;
 #[derive(Clone)]
 pub enum Entry {
     Item(String, Rc<dyn Fn(&mut Ui)>),
-    /// Opens onto more of them.
+    /// A submenu.
     Items(String, Vec<Entry>),
     /// One of the browser's.
     Choice(Choice),
@@ -37,7 +37,7 @@ pub struct Choice {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
     Chosen(i32),
-    /// Which also comes after that.
+    /// Which also comes after `Chosen`.
     Closed,
 }
 
@@ -85,7 +85,6 @@ impl Menu {
         self.state.close();
     }
 
-    /// Says so if the browser's menu has closed.
     pub fn tell_closed(&mut self) {
         if self.is_browsers && !self.is_open() {
             self.is_browsers = false;
@@ -97,7 +96,7 @@ impl Menu {
         self.state.is_open()
     }
 
-    /// The keys of the menu's panel and those of the menus it opens onto.
+    /// The keys Rune's kit gives the menu's panel and its submenus.
     pub fn panel_keys(&self) -> impl Iterator<Item = String> {
         let submenu = |(index, entry): (usize, &Entry)| {
             matches!(entry, Entry::Items(..)).then(|| format!("{KEY}-item{index}-sub-menu"))

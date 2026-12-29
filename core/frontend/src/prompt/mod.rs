@@ -275,7 +275,6 @@ impl Prompts {
         prompt.fields.get(prompt.field)
     }
 
-    /// Whether what's typed is a password.
     pub fn is_typing_password(&self) -> bool {
         self.focused_field().is_some_and(TextEdit::is_secure)
     }

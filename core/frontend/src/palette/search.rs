@@ -1,5 +1,5 @@
 //! Ranks what the palette lists: tabs and commands whose names (titles, URLs) match what's typed,
-//! and which tabs to look for it in the text of. See .agents/PALETTE.md.
+//! and which tabs to look for it in the text of.
 
 use std::{cmp::Ordering, collections::HashSet, ops::Range};
 
@@ -48,7 +48,6 @@ mod bonus {
     pub const RESTORABLE: f64 = -0.1;
 }
 
-/// What the user typed, as words to match.
 #[derive(Clone, Default)]
 pub struct Query {
     pub tokens: Vec<Token>,
@@ -128,7 +127,6 @@ impl Candidate {
         })
     }
 
-    /// With other words that find it too.
     pub fn page(title: &str, url: &str, aliases: &[&str]) -> Self {
         let fields = [Self::title(title)].into_iter().chain(url_fields(url));
         Self { fields: fields.chain(Self::aliases(aliases)).collect() }
@@ -145,7 +143,7 @@ impl Candidate {
 }
 
 /// A URL as it's shown (no https://, a Unicode host): its scheme, if shown, its host, and its path.
-/// The host's "www." and top level domain count for little, and the query and fragment for nothing.
+/// The host's top level domain counts for little, and "www.", the query and fragment for nothing.
 fn url_fields(url: &str) -> Vec<Field> {
     let words = |range: Range<usize>| -> Vec<Word> {
         let start = range.start;
@@ -191,7 +189,7 @@ pub struct Entry<'a> {
 }
 
 impl Entry<'_> {
-    /// Matched like a tab, by any word of its name.
+    /// Listed for any match in its title or URL, however weak.
     fn is_page(&self) -> bool {
         matches!(self.id, Id::Tab(_) | Id::Restorable(_, Some(_)))
     }
@@ -219,7 +217,7 @@ pub struct PageCandidate {
     pub required: Vec<usize>,
     /// Those that matched the tab's name, which count for less there.
     pub optional: Vec<usize>,
-    /// How well the name matched, from 0 to 1.
+    /// How well the name matched. Bonuses can take it past 1.
     pub name_score: f64,
     pub title: Ranges,
     pub subtitle: Ranges,
@@ -247,7 +245,7 @@ pub fn rank(query: &Query, entries: &[Entry], now: f64) -> (Vec<Found>, Vec<Page
     let (mut ranked, mut pages) = (vec![], vec![]);
     for entry in entries {
         let found = match_name(query, entry.candidate);
-        // A page matches by any word of its name; other names (a command's, a page's aliases)
+        // Any match in a page's title or URL will do; other names (a command's, a page's aliases)
         // need more than a few letters inside a word.
         let is_enough = |hit: &Hit| {
             let is_hidden = entry.candidate.fields[hit.field].target == Target::Hidden;
@@ -368,7 +366,6 @@ fn match_name(query: &Query, candidate: &Candidate) -> NameMatch {
     NameMatch { is_strong, score, title, subtitle, hits }
 }
 
-/// The best match for `token` in one of the fields, if any.
 fn best_hit(token: &Token, candidate: &Candidate, index: usize) -> Option<Hit> {
     let field = &candidate.fields[index];
     let query = &token.letters[..];

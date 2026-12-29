@@ -14,8 +14,8 @@ struct DidOverscrollParams;
 }
 
 // Swipes between pages, the page following the fingers, in place of Chrome's
-// HistorySwiper and its arrows. Swapped in by
-// patches/chromium/chrome-browser-renderer_host-chrome_render_widget_host_view_mac_delegate.mm.patch.
+// HistorySwiper and its arrows. ChromeRenderWidgetHostViewMacDelegate makes it
+// and calls it as it would HistorySwiper.
 @interface FiberHistorySwiper : NSObject
 
 - (instancetype)initWithDelegate:(id<HistorySwiperDelegate>)delegate;

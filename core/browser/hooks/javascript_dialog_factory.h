@@ -14,9 +14,8 @@ class WebContents;
 
 namespace fiber {
 
-// Shows a JavaScript alert, confirm, prompt, or beforeunload dialog for the tab
-// `web_contents` in its Fiber window. See
-// javascript_dialogs::TabModalDialogManagerDelegate::CreateNewDialog().
+// For JavaScriptTabModalDialogManagerDelegateDesktop::CreateNewDialog().
+// `web_contents` must be a tab in a Fiber window.
 base::WeakPtr<javascript_dialogs::TabModalDialogView> ShowJavaScriptDialog(
     content::WebContents* web_contents,
     const std::u16string& title,
@@ -27,8 +26,8 @@ base::WeakPtr<javascript_dialogs::TabModalDialogView> ShowJavaScriptDialog(
     base::OnceClosure dialog_force_closed_callback);
 
 // Makes Fiber's UI show the JavaScript dialogs Chrome shows app-modally, every
-// page's beforeunload prompt among them. Called at startup (see
-// patches/chromium/chrome-browser-chrome_browser_main.cc.patch).
+// page's beforeunload prompt among them. Called by
+// ChromeBrowserMainParts::PreProfileInit(), on the Mac.
 void InstallAppModalDialogFactory();
 
 }  // namespace fiber

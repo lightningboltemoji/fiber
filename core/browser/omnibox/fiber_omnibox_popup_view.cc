@@ -161,7 +161,7 @@ void FiberOmniboxPopupView::GetPopupAccessibleNodeData(
     ui::AXNodeData* node_data) const {}
 
 bool FiberOmniboxPopupView::IsSelectionPopupControlled() const {
-  // The edit model moves the selection; the palette only shows it.
+  // The edit model moves the selection; the omnibar only shows it.
   return false;
 }
 
