@@ -13,7 +13,8 @@ use std::{
 
 use fiber_ui::{
     accessibility::Node,
-    host::{FORMAT, Host},
+    column::back,
+    host::{Drawn, FORMAT, Host},
     sample,
     ui::Front,
 };
@@ -92,7 +93,7 @@ fn run(host: &mut Host, target: &Offscreen, seconds: f64) -> bool {
     let start = Instant::now();
     while start.elapsed().as_secs_f64() < seconds {
         host.tick();
-        if host.frame(target) {
+        if host.frame(target) != Drawn::Same {
             host.wait();
         } else if host.next_wake(false).is_none() {
             return true;
@@ -177,6 +178,66 @@ fn time(host: &mut Host) {
     }
 }
 
+/// Goes down and up the tabs, as fast as a held key repeats, on a display of 120 Hz. What it says is
+/// of each frame, which has 8.3 ms.
+fn time_arrows(host: &mut Host, size: (u32, u32), tabs: usize) {
+    const FRAME: Duration = Duration::from_micros(8333);
+    be_urgent();
+    host.set_size((size.0 as f32, size.1 as f32), 2.);
+    let target = Offscreen::from_texture(
+        Offscreen::with_format(&host.gpu.device, size.0 * 2, size.1 * 2, FORMAT).into_texture(),
+    );
+    host.update(|ui| {
+        ui.show(Front::Nothing);
+        sample::tabs(ui, tabs);
+        ui.tabs.tabs.iter_mut().for_each(|tab| tab.loading = false);
+        ui.show(Front::Tabs);
+    });
+    let narrow = Offscreen::with_format(&host.gpu.device, 880, size.1 * 2, FORMAT);
+    let (mut main, mut all, mut draws) = (vec![], vec![], 0);
+    for i in 0..360 {
+        let start = Instant::now();
+        if i % 4 == 0 {
+            host.key(if i / 160 % 2 == 0 { Key::Down } else { Key::Up }, Mods::NONE);
+        }
+        host.prepare();
+        let target = if host.drawn_width() < size.0 as f32 { &narrow } else { &target };
+        draws += usize::from(host.frame(target) == Drawn::Drew);
+        std::hint::black_box(back::sheets(&host.rt.state.back));
+        main.push(start.elapsed());
+        host.wait();
+        all.push(start.elapsed());
+        std::thread::sleep(FRAME.saturating_sub(start.elapsed()));
+    }
+    let late = all.iter().filter(|time| **time > FRAME).count();
+    println!("{}x{} points, {tabs} tabs:", size.0, size.1);
+    for (what, times) in [("cpu", &mut main), ("cpu + gpu", &mut all)] {
+        times.sort();
+        if let Some(last) = times.last() {
+            let at = |share: usize| times[times.len() * share / 100];
+            println!(
+                "  {what}: median {:?}, p90 {:?}, p99 {:?}, most {last:?}",
+                at(50),
+                at(90),
+                at(99)
+            );
+        }
+    }
+    println!("  {late} of {} frames late, and {draws} drawn", all.len());
+}
+
+/// As the browser's own thread is, or it's timed at the pace of background work.
+fn be_urgent() {
+    #[cfg(target_os = "macos")]
+    {
+        const USER_INTERACTIVE: u32 = 0x21;
+        unsafe extern "C" {
+            fn pthread_set_qos_class_self_np(class: u32, priority: i32) -> i32;
+        }
+        unsafe { pthread_set_qos_class_self_np(USER_INTERACTIVE, 0) };
+    }
+}
+
 fn open_gpu() -> Gpu {
     Gpu::try_new(Gpu::instance(), None).expect("a GPU")
 }
@@ -254,6 +315,14 @@ fn new_host() -> Host {
 /// timings alone.
 fn main() {
     let name = std::env::args().nth(1);
+    if name.as_deref() == Some("arrows") {
+        let mut host = new_host();
+        println!("{}", host.gpu.adapter.get_info().name);
+        for tabs in [10, 60, 300] {
+            time_arrows(&mut host, (2560, 1415), tabs);
+        }
+        return;
+    }
     let Some((_, part)) = PARTS.iter().find(|(part, _)| Some(*part) == name.as_deref()) else {
         let start = |(part, _): (&'static str, Part)| {
             let mut command = Command::new(std::env::current_exe().unwrap());

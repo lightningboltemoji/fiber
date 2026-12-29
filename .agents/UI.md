@@ -66,7 +66,7 @@ Some of what moves is a page, which only the browser can draw: an extension's
 popup or window (`overlay/overlay_page.cc`), a peek, and the page a swipe
 leaves. The UI animates the glass or card for it, and after each frame the
 browser puts the page where that is (`fiber_ui_popup()`, `fiber_ui_peek()`,
-`fiber_ui_swipe()`, `fiber_ui_column()`, `fiber_ui_cards()`).
+`fiber_ui_swipe()`, `fiber_ui_column()`, `fiber_ui_back()`).
 
 Screen readers are told of the UI by `accessibility.rs`, which picks what's worth
 it out of Rune's tree. The views say what's a row and which one the keys are on
@@ -86,7 +86,9 @@ browser's to blur, as it has the pages. The UI says where its panels are
   the picture, with a second in it for its rim. What darkens the page has to be
   under the glass too, or it would darken that, so the UI leaves it to the
   browser (`fiber_ui_shades()`), as it does the panels' own fill and border
-  (`style::use_native_glass()`).
+  (`style::use_native_glass()`). Moving one costs nothing, but another size or
+  radius has AppKit lay it out again, so each view goes to the panel that it
+  fits (`setPanels:`).
 - **On Linux it's Chromium's background blur**, with the UI's fill over it.
 - **Around the tabs, where they're over the page, that's blurred too**, in a
   shape the UI gives (`fiber_ui_blur_pool()`) whose edge fades out. Nothing

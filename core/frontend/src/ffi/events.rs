@@ -92,6 +92,7 @@ enum Kind {
     Swiped,
     Edit,
     ShowPage,
+    GoToTab,
 }
 
 /// An event before its strings are C's.
@@ -144,6 +145,7 @@ fn tell_tabs(event: tabs::Event) -> Told {
     match event {
         Refuse => of_tab(Kind::Refuse, 0),
         Select(tab) => of_tab(Kind::SelectTab, tab),
+        GoTo(tab) => of_tab(Kind::GoToTab, tab),
         Close(tab) => of_tab(Kind::CloseTab, tab),
         Move(tab, before) => Told { index: before.unwrap_or(0), ..of_tab(Kind::MoveTab, tab) },
         PinTab(tab) => of_tab(Kind::PinTab, tab),
@@ -266,7 +268,7 @@ fn tell_prompt(Ended(id, button): Ended) -> Told {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_take_event(ui: &mut FiberUi, out: &mut FiberUiEvent) -> bool {
-    let state = ui.state();
+    let state = ui.host.events();
     let omnibar = state.omnibar.events.pop_front().map(tell_omnibar);
     let tabs = || state.tabs.events.pop_front().map(tell_tabs);
     let prompt = || state.prompts.events.pop_front().map(tell_prompt);

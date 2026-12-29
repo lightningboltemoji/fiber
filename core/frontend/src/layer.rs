@@ -23,6 +23,7 @@ const MOMENT: Duration = Duration::from_millis(1);
 pub struct Layer {
     surface: Surface<'static>,
     size: (u32, u32),
+    width: u32,
     /// Whether it has its memory, at that size.
     is_ready: bool,
     /// Counts the times it was made ready. What it gave before the last of them can't be shown.
@@ -55,6 +56,7 @@ impl Layer {
         Ok(Self {
             surface,
             size: (0, 0),
+            width: 0,
             is_ready: false,
             readied: 0,
             asks,
@@ -65,7 +67,15 @@ impl Layer {
 
     /// In pixels.
     pub fn set_size(&mut self, size: (u32, u32)) {
-        (self.size, self.is_ready) = (size, false);
+        (self.size, self.width, self.is_ready) = (size, size.0, false);
+    }
+
+    /// Of the size's: it has the rest of the window clear.
+    pub fn set_width(&mut self, width: u32) {
+        let width = width.min(self.size.0);
+        if width != self.width {
+            (self.width, self.is_ready) = (width, false);
+        }
     }
 
     pub fn set_gpu(&mut self, _: &Gpu) -> Result<(), String> {
@@ -77,6 +87,11 @@ impl Layer {
     /// window is covered.
     pub fn next_frame(&mut self, gpu: &Gpu) -> Option<SurfaceTexture> {
         if !self.is_ready {
+            // Making it ready would wait for as long as that does.
+            if self.is_asked {
+                self.given.recv_timeout(MOMENT).ok()?;
+                self.is_asked = false;
+            }
             self.make_ready(gpu);
         }
         loop {
@@ -102,7 +117,7 @@ impl Layer {
     }
 
     fn make_ready(&mut self, gpu: &Gpu) {
-        let (width, height) = self.size;
+        let (width, height) = (self.width, self.size.1);
         let config = SurfaceConfiguration {
             usage: TextureUsages::RENDER_ATTACHMENT,
             format: FORMAT,

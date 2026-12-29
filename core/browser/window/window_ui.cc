@@ -5,6 +5,7 @@
 
 #include "base/containers/fixed_flat_map.h"
 #include "base/functional/bind.h"
+#include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "chrome/app/chrome_command_ids.h"
@@ -18,11 +19,14 @@
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
 #include "fiber/browser/column/came_from.h"
+#include "fiber/browser/column/card_picture.h"
+#include "fiber/browser/column/card_pictures.h"
 #include "fiber/browser/column/page_drawn.h"
 #include "fiber/browser/column/page_pictures.h"
 #include "fiber/browser/downloads/fiber_downloads.h"
 #include "fiber/browser/extensions/fiber_extensions_toolbar.h"
 #include "fiber/browser/find_bar/fiber_find_bar.h"
+#include "fiber/browser/overlay/frame_log.h"
 #include "fiber/browser/overlay/overlay_extension_window.h"
 #include "fiber/browser/overlay/overlay_extensions.h"
 #include "fiber/browser/overlay/overlay_find_bar.h"
@@ -43,6 +47,9 @@
 namespace fiber {
 
 namespace {
+
+// That are out of sight, only for their picture.
+constexpr size_t kMostDrawingPages = 6;
 
 // The palette's, but for the one that isn't Chrome's.
 constexpr auto kPaletteCommands = base::MakeFixedFlatMap<int, int>({
@@ -90,6 +97,9 @@ void WindowUI::DestroyUi() {
 
 void WindowUI::Open() {
   OpenWindow();
+  pictures_ = std::make_unique<CardPictures>(
+      base::BindRepeating([](WindowUI* ui) { ui->overlay_->RedrawCards(); },
+                          base::Unretained(this)));
   overlay_ = std::make_unique<UiOverlay>(GetPages(), this);
   omnibox_ui_ = std::make_unique<OverlayOmnibox>(overlay_->GetWeakPtr());
   location_bar_ =
@@ -190,8 +200,13 @@ void WindowUI::WillNavigate(content::WebContents* contents) {
 void WindowUI::SetContents(content::WebContents* contents) {
   const bool changed = contents != contents_;
   if (changed) {
-    // As the user last saw it.
-    TakePagePicture(contents_);
+    if (contents_) {
+      // As the user last saw it.
+      TakePicture(contents_);
+    }
+    if (!contents) {
+      drawing_pages_.clear();
+    }
     if (card_page_ && card_page_.get() == contents) {
       card_page_ = nullptr;
     }
@@ -360,7 +375,10 @@ void WindowUI::ForgetPage(content::WebContents* contents) {
   if (was_card) {
     card_page_ = nullptr;
   }
-  if (std::erase_if(left_pages_, is_it) || was_card) {
+  const bool was_drawing = std::erase_if(
+      drawing_pages_,
+      [contents](const auto& page) { return page.get() == contents; });
+  if (std::erase_if(left_pages_, is_it) || was_card || was_drawing) {
     PlacePages();
   }
 }
@@ -374,8 +392,20 @@ void WindowUI::TellWhenDrawn(content::WebContents* contents) {
   }
 }
 
-void WindowUI::PlaceCards(const FiberUiPanel* active,
-                          const FiberUiPanel* shown) {
+void WindowUI::PutOutOfSight(content::WebContents* contents) {
+  // Out of the window rather than clear, which Chromium has no page be.
+  const gfx::Rect bounds = GetPages().BoundsOf(contents);
+  const FiberUiPanel below = {
+      .x = static_cast<float>(bounds.x()),
+      .y = static_cast<float>(2 * GetPages().GetSize().height()),
+      .width = static_cast<float>(bounds.width()),
+      .height = static_cast<float>(bounds.height()),
+      .opacity = 1};
+  GetPages().Transform(contents, &below);
+}
+
+void WindowUI::PlaceBack(const FiberUiPanel* active,
+                         const FiberUiPanel* shown) {
   std::vector<PagesView::Page> pages = GetShownPages();
   if (contents_ && devtools_) {
     pages.push_back({devtools_.get(), PagesView::Page::Place::kDevTools});
@@ -389,14 +419,7 @@ void WindowUI::PlaceCards(const FiberUiPanel* active,
     }
     const gfx::Rect bounds = GetPages().BoundsOf(contents);
     if (!window->opacity) {
-      // Out of the window rather than clear, which Chromium has no page be.
-      const FiberUiPanel below = {
-          .x = static_cast<float>(bounds.x()),
-          .y = static_cast<float>(2 * GetPages().GetSize().height()),
-          .width = static_cast<float>(bounds.width()),
-          .height = static_cast<float>(bounds.height()),
-          .opacity = 1};
-      GetPages().Transform(contents, &below);
+      PutOutOfSight(contents);
       return;
     }
     const float scale =
@@ -424,27 +447,91 @@ void WindowUI::PlaceCards(const FiberUiPanel* active,
   }
   if (!active) {
     GetPages().SetBackdrop(SkBitmap());
-    if (std::exchange(card_page_, nullptr)) {
-      PlacePages();
-    }
+    LeaveCardPage();
   }
 }
 
 void WindowUI::ShowPageOf(int32_t tab_id) {
-  TakePagePicture(card_page_.get());
+  LeaveCardPage();
   tabs::TabInterface* tab = tabs::TabHandle(tab_id).Get();
   content::WebContents* contents = tab ? tab->GetContents() : nullptr;
-  // One that has yet to load would, only for the user to pass by it.
-  const bool is_ready = contents && contents != contents_ &&
-                        !contents->GetController().NeedsReload() &&
-                        !contents->WasDiscarded();
-  if (is_ready) {
-    WillOnlyShow(contents);
+  if (!contents || contents == contents_) {
+    return;
   }
-  card_page_ = is_ready ? contents->GetWeakPtr() : nullptr;
+  FrameLog::Other other(overlay_->frame_log(), "pages shown");
+  WillOnlyShow(contents);
+  // One from an earlier session, say, which is why the user would wait on it.
+  contents->GetController().LoadIfNecessary();
+  card_page_ = contents->GetWeakPtr();
   PlacePages();
-  if (is_ready) {
-    TellWhenDrawn(contents);
+  TellWhenDrawn(contents);
+}
+
+void WindowUI::LeaveCardPage() {
+  if (content::WebContents* contents = card_page_.get()) {
+    TakePicture(contents);
+  }
+  if (std::exchange(card_page_, nullptr)) {
+    PlacePages();
+  }
+}
+
+void WindowUI::TakePicture(content::WebContents* contents) {
+  tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(contents);
+  if (!tab) {
+    return;
+  }
+  const base::WeakPtr<content::WebContents> page = contents->GetWeakPtr();
+  std::erase_if(drawing_pages_, [contents](const auto& page) {
+    return !page || page.get() == contents;
+  });
+  drawing_pages_.push_back(page);
+  if (drawing_pages_.size() > kMostDrawingPages) {
+    drawing_pages_.erase(drawing_pages_.begin());
+  }
+  TakePagePicture(contents, base::BindOnce(&WindowUI::DidTakePicture,
+                                           weak_factory_.GetWeakPtr(), page,
+                                           tab->GetHandle().raw_value()));
+}
+
+void WindowUI::DidTakePicture(base::WeakPtr<content::WebContents> page,
+                              int32_t tab_id) {
+  if (std::erase_if(drawing_pages_, [&page](const auto& drawing) {
+        return !drawing || drawing.get() == page.get();
+      })) {
+    PlacePages();
+  }
+  pictures_->Refresh(tab_id);
+  if (overlay_->StepsBack() && overlay_->BackdropTab() == tab_id) {
+    SetBackdropOf(tab_id);
+  }
+}
+
+void WindowUI::SetNearTabs(base::span<const int32_t> tabs) {
+  pictures_->SetNear(tabs);
+}
+
+void WindowUI::ShowCards(base::span<const FiberUiCard> cards) {
+  std::vector<PagesView::Card> shown;
+  for (const FiberUiCard& card : cards) {
+    scoped_refptr<CardPicture> look;
+    if (card.picture > 0) {
+      const std::string_view key(card.key);
+      look = key == "closed" ? closed_picture_ : pictures_->Get(card.tab);
+      if (!look && key != "closed") {
+        FrameLog::Other other(overlay_->frame_log(), "faces");
+        const auto [title, icon] = overlay_->GetFace(card);
+        look = pictures_->GetFace(
+            std::string(base::RemovePrefix(key, "dropped-").value_or(key)),
+            title, icon, overlay_->surface().GetScale());
+      }
+    }
+    shown.push_back({card.key, card.place, card.picture, card.dimming,
+                     card.edge, card.shadow, card.behind, std::move(look)});
+  }
+  GetPages().ShowCards(shown);
+  if (cards.empty()) {
+    closed_picture_ = nullptr;
   }
 }
 
@@ -457,25 +544,17 @@ void WindowUI::SetBackdropOf(int32_t tab_id) {
   }
 }
 
-void WindowUI::FindPicture(int32_t tab_id) {
-  tabs::TabInterface* tab = tabs::TabHandle(tab_id).Get();
-  GetPagePicture(
-      tab ? tab->GetContents() : nullptr,
-      base::BindOnce(&UiOverlay::SetPicture, overlay_->GetWeakPtr(), tab_id));
-}
-
 void WindowUI::WillClosePage(content::WebContents* contents,
-                             const SkBitmap& picture) {
-  closed_picture_ = contents == contents_ ? picture : SkBitmap();
+                             scoped_refptr<CardPicture> picture) {
+  closed_picture_ = contents == contents_ ? std::move(picture) : nullptr;
 }
 
 void WindowUI::DidGoToPage(int how, bool down) {
   const bool was_closed =
       how == FIBER_UI_CLOSED_PAGE || how == FIBER_UI_DROPPED_NEW_TAB;
-  // Still there if the user chose to stay on the page it's of.
-  SkBitmap picture = std::exchange(closed_picture_, SkBitmap());
   if (!was_closed) {
-    picture.reset();
+    // The user chose to stay on the page it's of.
+    closed_picture_ = nullptr;
   }
   if (!contents_ || !MovesPages() || (!was_closed && left_pages_.empty())) {
     DropLeftPages();
@@ -506,7 +585,7 @@ void WindowUI::DidGoToPage(int how, bool down) {
     return std::ranges::contains(shown, left.contents.get(),
                                  &PagesView::Page::contents);
   });
-  overlay_->MoveColumn(how, down, came_to_, picture);
+  overlay_->MoveColumn(how, down, came_to_);
 }
 
 void WindowUI::PlaceColumn(const FiberUiPanel* front,
@@ -594,6 +673,12 @@ void WindowUI::PlacePages() {
       card && !std::ranges::contains(pages, card, &PagesView::Page::contents)) {
     pages.push_back({card, PagesView::Page::Place::kFront});
   }
+  for (const auto& page : drawing_pages_) {
+    if (contents_ && page &&
+        !std::ranges::contains(pages, page.get(), &PagesView::Page::contents)) {
+      pages.push_back({page.get(), PagesView::Page::Place::kFront});
+    }
+  }
   GetPages().SetPages(pages, split_ ? split_->ratio : 0.5,
                       devtools_ ? contents_.get() : nullptr,
                       devtools_strategy_);
@@ -616,6 +701,17 @@ void WindowUI::OnPagesPlaced() {
       SendPeek(FIBER_UI_AT_ONCE);
     }
     // Placing them has put them where they belong.
+    const std::vector<PagesView::Page> shown = GetShownPages();
+    for (const auto& page : drawing_pages_) {
+      auto is_it = [&page](const auto& other) {
+        return other.contents.get() == page.get();
+      };
+      if (page && page.get() != card_page_.get() &&
+          std::ranges::none_of(shown, is_it) &&
+          std::ranges::none_of(left_pages_, is_it)) {
+        PutOutOfSight(page.get());
+      }
+    }
     if (!came_pages_.empty()) {
       overlay_->PlaceColumn();
     }
@@ -962,20 +1058,8 @@ void WindowUI::DidShowTabs() {
   if (overlay_->StepsBack()) {
     DropLeftPages();
   }
-  if (tabs::TabInterface* tab =
-          contents_ ? tabs::TabInterface::MaybeGetFromContents(contents_)
-                    : nullptr) {
-    // The UI may have asked for them before this.
-    TakePagePicture(
-        contents_,
-        base::BindOnce(
-            [](base::WeakPtr<WindowUI> ui, int32_t tab_id) {
-              if (ui && ui->overlay_->StepsBack()) {
-                ui->FindPicture(tab_id);
-                ui->SetBackdropOf(tab_id);
-              }
-            },
-            weak_factory_.GetWeakPtr(), tab->GetHandle().raw_value()));
+  if (contents_) {
+    TakePicture(contents_);
   }
   CapturePageThumbnail(contents_, base::BindOnce(&UiOverlay::SetPageThumbnail,
                                                  overlay_->GetWeakPtr()));

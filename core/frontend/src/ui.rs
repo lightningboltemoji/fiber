@@ -2,13 +2,13 @@
 
 use std::collections::VecDeque;
 
-use rune::{Anim, Cx, El, KeyEvent, TextEdit, Tx, el};
+use rune::{Anim, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, el};
 
 use crate::{
     bubbles::{self, Bubbles},
     column::{
         self, Column,
-        back::{self, Back},
+        back::Back,
         edge::{self, Edge},
     },
     find::{self, Find},
@@ -97,6 +97,21 @@ pub struct Ui {
     prompt: Option<i32>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Along {
+    on_page: Option<(Option<(f32, f32, f32)>, bool, f32)>,
+    falls: Option<f32>,
+    near: f32,
+    is_back: bool,
+    waits: bool,
+}
+
+impl Along {
+    pub fn is_on_page(&self) -> bool {
+        self.on_page.is_some() || self.falls.is_some()
+    }
+}
+
 impl Ui {
     /// For the keys no text field used.
     pub fn key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -121,7 +136,16 @@ impl Ui {
         {
             tx.scroll_into_view(tabs::key(item));
         }
+        // Now rather than once Rune has worked out the key, as that would be twice the work.
+        self.settle();
         true
+    }
+
+    /// Whether the key only goes from one of the tabs to the next.
+    pub fn steps(&self, event: &KeyEvent) -> bool {
+        let is_step = matches!(event.key, Key::Up | Key::Down) && event.mods == Mods::NONE;
+        let is_theirs = self.tabs.open && self.tabs.naming.is_none() && !self.profiles.open;
+        is_step && is_theirs && !self.menu.is_open()
     }
 
     pub fn shows_anything(&self) -> bool {
@@ -143,6 +167,27 @@ impl Ui {
             || self.prompts.shows_anything()
             || self.menu.is_open()
             || self.popup.is_some()
+    }
+
+    /// What of it is drawn by where the pages are, so that it's only drawn again if that changes,
+    /// and not whenever they move.
+    pub fn along(&self) -> Along {
+        let has_on_page = self.peek.shows_anything()
+            || self.stand_in != StandIn::None
+            || self.beside.1 != StandIn::None;
+        let place = self.back.page_place().map(|(rect, scale)| (rect.x, rect.y, scale));
+        Along {
+            on_page: has_on_page.then(|| (place, self.back.is_shown(), self.column.offset())),
+            falls: self.column.draws().then(|| self.column.offset()),
+            near: self.near(),
+            is_back: self.back.is_shown(),
+            waits: self.tabs.waits(self.back.share()),
+        }
+    }
+
+    /// How much there is of what's over the page, which goes as it's stepped back from.
+    fn near(&self) -> f32 {
+        (1. - 4. * self.back.share()).clamp(0., 1.)
     }
 
     /// Where what goes over the page is: all of the window, or a split's side or a peek's card.
@@ -347,8 +392,6 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
         .children(
             (!ui.profiles.open).then(|| stand_in::beside(&ui.beside.1, ui.beside.0)).flatten(),
         );
-    // What's over the page goes as it's stepped back from.
-    let near = (1. - 4. * ui.back.share()).clamp(0., 1.);
     // Rune knows what has no key by its place among the others, and what's here comes and goes.
     let over_page = place(el(), page)
         .key("over-page")
@@ -362,13 +405,12 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
         .children(swipe::view(&ui.swipe, ui.page.place()))
         .children(column::view(&ui.column))
         .child(on_page)
-        .children(back::view(&ui.back))
         .children((!ui.is_covered()).then(|| page::grip(&ui.page)).flatten())
         .child(
             el().key("near")
                 .absolute(0., 0.)
                 .size(ui.size.0, ui.size.1)
-                .opacity(near)
+                .opacity(ui.near())
                 .opacity_motion(Anim::INSTANT)
                 .children(edge::view(&ui.edge, &ui.tabs.tabs, ui.size))
                 .children(page::view(&ui.page))

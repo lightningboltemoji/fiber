@@ -10,7 +10,9 @@ namespace fiber {
 // there and Chromium's stay apart.
 struct UiLibrary {
 #if BUILDFLAG(IS_MAC)
-#define FIBER_UI_PLATFORM_FUNCTIONS(F) F(fiber_ui_clear)
+#define FIBER_UI_PLATFORM_FUNCTIONS(F) \
+  F(fiber_ui_clear)                    \
+  F(fiber_ui_moves_apart)
 #else
 #define FIBER_UI_PLATFORM_FUNCTIONS(F) F(fiber_ui_add_buffer)
 #endif
@@ -118,12 +120,13 @@ struct UiLibrary {
   F(fiber_ui_stop_column)           \
   F(fiber_ui_finish_column)         \
   F(fiber_ui_column)                \
+  F(fiber_ui_back)                  \
   F(fiber_ui_cards)                 \
   F(fiber_ui_backdrop)              \
-  F(fiber_ui_wanted_pictures)       \
-  F(fiber_ui_set_picture)           \
+  F(fiber_ui_near_tabs)             \
   F(fiber_ui_set_page_drawn)        \
   F(fiber_ui_keep_page)             \
+  F(fiber_ui_get_tabs_ready)        \
   F(fiber_ui_hold_tabs)             \
   F(fiber_ui_step_held_tabs)        \
   F(fiber_ui_let_go_of_tabs)        \

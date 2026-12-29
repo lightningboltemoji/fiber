@@ -39,6 +39,8 @@ pub struct FiberUi {
     target: Target,
     event_text: [CString; 2],
     lent_text: CString,
+    /// Of the last cards the browser was told of.
+    card_keys: Vec<CString>,
     waker: Waker,
     favicons: Favicons,
     told: accessibility::Told,
@@ -49,6 +51,7 @@ pub struct FiberUi {
 pub enum FiberUiFrame {
     Same,
     Waits,
+    Moved,
     Drew,
 }
 
@@ -81,6 +84,7 @@ impl FiberUi {
             target,
             event_text: Default::default(),
             lent_text: Default::default(),
+            card_keys: vec![],
             waker,
             favicons: Favicons::default(),
             told: Default::default(),

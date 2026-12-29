@@ -1,11 +1,11 @@
 //! The column the window's pages sit in, and how it gets from one to another (.agents/COLUMN.md).
-//! The browser has the pages, and moves them to where this says. A page that has closed is a
-//! picture, which this draws.
+//! The browser has the pages and the pictures of those that aren't there, and moves them to where
+//! this says: they aren't part of what the UI draws, which would be all of the window, each frame.
 
 pub mod back;
 pub mod edge;
 
-use rune::{El, Pixels, Spring, SurfaceFit, Transition, el};
+use rune::{El, Spring, Transition, el};
 
 use crate::{
     mark::MARK,
@@ -37,7 +37,8 @@ pub const RADIUS: f32 = 12.;
 const SHADOW: f32 = 0.45;
 /// The dark New Tab page's.
 const NEW_TAB: u32 = 0x1e1e1eff;
-const SHADOW_BLUR: f32 = 40.;
+/// The sheet of the page that closed.
+pub const CLOSED: &str = "closed";
 
 /// How the window came to show another page. In fiber_ui.h's order.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,8 +58,6 @@ struct Moving {
     is_down: bool,
     /// Where they both show.
     area: Rect,
-    /// Of the one that closed.
-    picture: Option<Pixels>,
     /// From when it's first drawn, however long the browser takes to get there.
     since: Option<f64>,
     /// How far off the page that's come starts, and stops.
@@ -81,6 +80,32 @@ pub struct Column {
 pub struct Placed {
     pub rect: Rect,
     pub radius: f32,
+}
+
+/// What the browser draws of a page that isn't there, or over or under one that is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sheet {
+    /// What it's of, which is the same for as long as it's there.
+    pub key: String,
+    pub tab: Option<i32>,
+    pub placed: Placed,
+    pub opacity: f32,
+    /// How much of the page's picture there is over the page, from 0 to 1.
+    pub picture: f32,
+    pub dimming: f32,
+    /// How bright its edge is, for one as dark as what's behind it.
+    pub edge: f32,
+    pub shadow: f32,
+    /// Under the pages rather than over them.
+    pub is_behind: bool,
+}
+
+impl Sheet {
+    fn new(key: impl Into<String>, placed: Placed) -> Self {
+        let (key, opacity) = (key.into(), 1.);
+        let (picture, dimming, edge, shadow) = (0., 0., 0., 0.);
+        Self { key, tab: None, placed, opacity, picture, dimming, edge, shadow, is_behind: false }
+    }
 }
 
 /// The pages that have come, and the ones that have been left, if they're still there.
@@ -163,7 +188,7 @@ impl Moving {
 }
 
 impl Column {
-    pub fn go(&mut self, how: How, is_down: bool, area: Rect, picture: Option<Pixels>) {
+    pub fn go(&mut self, how: How, is_down: bool, area: Rect) {
         let is_shown = area.w > 0. && area.h > 0.;
         let from_edge = std::mem::take(&mut self.comes_from_edge) && is_down;
         let (from, to) = match how {
@@ -174,7 +199,7 @@ impl Column {
             How::Opened => (area.h * OPEN_THROW, SHORT),
             How::Dropped => (area.h + GAP - SHORT, 0.),
         };
-        let moving = Moving { how, is_down, area, picture, since: None, from, to };
+        let moving = Moving { how, is_down, area, since: None, from, to };
         self.moving = (!self.still && is_shown).then_some(moving);
     }
 
@@ -223,63 +248,67 @@ impl Column {
         self.moving.as_ref().map(|moving| moving.frame(self.now))
     }
 
+    /// Whether there's something here that the UI draws, which moves.
+    pub fn draws(&self) -> bool {
+        self.moving.as_ref().is_some_and(|moving| moving.how == How::Dropped)
+    }
+
     /// How far down what goes over the page is, to stay with it.
     pub fn offset(&self) -> f32 {
         snapped(self.moving.as_ref().map_or(0., |moving| moving.offset(self.now)))
     }
 }
 
-/// What's behind the page in front, as far as that isn't over it: the page that closed, dropping
-/// back, or the dark over one that comes back from there.
-pub fn view(column: &Column) -> Option<El> {
-    let (moving, now) = (column.moving.as_ref()?, column.now);
-    if let How::Switched | How::Opened = moving.how {
-        return None;
-    }
-    let (area, shown) = (moving.area, moving.uncovered(now));
-    let share = moving.share(now, DROP_SPEED);
-    let inside =
-        |rect: Rect| place(el(), Rect { x: rect.x - shown.x, y: rect.y - shown.y, ..rect });
-    let darkness = |alpha: f32| rgba(0x000000ff).alpha(alpha);
-    let what = match moving.how {
-        How::Closed => {
-            let Placed { rect, radius } = far(area, mix(1., FAR, share));
-            let picture = moving
-                .picture
-                .as_ref()
-                .map(|pixels| el().size(rect.w, rect.h).pixels_fit(pixels, SurfaceFit::Fill));
-            let dark =
-                el().absolute(0., 0.).size(rect.w, rect.h).fill(darkness(FAR_DARKNESS * share));
-            let page = inside(rect).clip_rounded(radius).fill(rgba(0x2a2a2eff));
-            vec![inside(area).fill(rgba(0x141416ff)), page.children(picture).child(dark)]
-        }
-        // Falling, as empty as it was.
-        How::Dropped => {
-            let Placed { rect, radius } = away(area, moving.offset(now) + area.h + GAP);
-            let mark = rune::icon(&MARK, MARK_SIZE).color(rgba(FAINT));
-            vec![inside(rect).radius(radius).fill(rgba(NEW_TAB)).center().child(mark)]
-        }
-        _ => {
-            let Placed { rect, radius } = moving.frame(now).front;
-            vec![inside(rect).radius(radius).fill(darkness(FAR_DARKNESS * (1. - share)))]
-        }
+/// What goes with the pages: the one that closed, which drops back, and the dark over one that
+/// comes back from there.
+pub fn sheets(column: &Column) -> Vec<Sheet> {
+    let Some(moving) = &column.moving else {
+        return vec![];
     };
-    // Of the page that covers it.
-    let frame = moving.frame(now);
-    let Placed { rect, radius } = frame.left.unwrap_or(frame.front);
-    let shadow = inside(rect).radius(radius).shadow(0., SHADOW_BLUR, darkness(SHADOW));
-    Some(part(shown, what.into_iter().chain([shadow]).collect()))
+    let (area, frame) = (moving.area, moving.frame(column.now));
+    let share = moving.share(column.now, DROP_SPEED);
+    let behind = |key: &str, placed: Placed| Sheet { is_behind: true, ..Sheet::new(key, placed) };
+    let ground = Sheet { dimming: 1., ..behind("ground", Placed { rect: area, radius: 0. }) };
+    match moving.how {
+        How::Switched | How::Opened | How::Dropped => vec![],
+        How::Closed => {
+            let closed = Sheet {
+                picture: 1.,
+                dimming: FAR_DARKNESS * share,
+                ..behind(CLOSED, far(area, mix(1., FAR, share)))
+            };
+            vec![ground, closed, Sheet { shadow: SHADOW, ..behind("shadow", frame.front) }]
+        }
+        How::Reopened => {
+            // Only where the page that leaves over it doesn't have it covered.
+            let (front, shown) = (frame.front.rect, moving.uncovered(column.now));
+            let (top, bottom) = (front.y.max(shown.y), front.bottom().min(shown.bottom()));
+            let rect = Rect { y: top, h: (bottom - top).max(0.), ..front };
+            let dark = Sheet::new("dark", Placed { rect, radius: 0. });
+            vec![ground, Sheet { dimming: FAR_DARKNESS * (1. - share), ..dark }]
+        }
+    }
 }
 
-/// Only what's within `shown` of it, moved as the browser moves the pages: at once.
-fn part(shown: Rect, what: Vec<El>) -> El {
-    place(el(), shown)
-        .key("column")
-        .transition(Transition::none())
-        .instant_changes()
-        .motion(Spring::NONE)
-        .clip_rounded(0.)
-        .children(what.into_iter().map(|el| el.motion(Spring::NONE)))
+/// The new tab that nothing was opened in, which falls away as empty as it was.
+pub fn view(column: &Column) -> Option<El> {
+    let moving = column.moving.as_ref().filter(|moving| moving.how == How::Dropped)?;
+    let (area, now) = (moving.area, column.now);
+    let shown = moving.uncovered(now);
+    let inside =
+        |rect: Rect| place(el(), Rect { x: rect.x - shown.x, y: rect.y - shown.y, ..rect });
+    let Placed { rect, radius } = away(area, moving.offset(now) + area.h + GAP);
+    let mark = rune::icon(&MARK, MARK_SIZE).color(rgba(FAINT));
+    let tab = inside(rect).radius(radius).fill(rgba(NEW_TAB)).center().child(mark);
+    Some(
+        place(el(), shown)
+            .key("column")
+            .transition(Transition::none())
+            .instant_changes()
+            .motion(Spring::NONE)
+            .clip_rounded(0.)
+            .child(tab.motion(Spring::NONE)),
+    )
 }
 
 #[cfg(test)]
@@ -290,7 +319,7 @@ mod tests {
 
     fn column(how: How, is_down: bool) -> Column {
         let mut column = Column::default();
-        column.go(how, is_down, AREA, None);
+        column.go(how, is_down, AREA);
         column.now = 5.;
         column.step();
         column
@@ -388,7 +417,7 @@ mod tests {
     #[test]
     fn cuts_for_those_who_would_rather() {
         let mut column = Column { still: true, ..Column::default() };
-        column.go(How::Switched, true, AREA, None);
+        column.go(How::Switched, true, AREA);
         assert!(!column.is_moving());
     }
 }

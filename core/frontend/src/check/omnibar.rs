@@ -16,9 +16,9 @@ pub fn check_omnibar(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     host.update(|ui| ui.show(Front::Omnibar));
     run(host, target, 1.);
     host.update(|_| ());
-    checks.check("first frame draws", host.frame(target), ());
+    checks.check("first frame draws", host.frame(target) == Drawn::Drew, ());
     host.wait();
-    checks.check("nothing is drawn while nothing changes", !host.frame(target), ());
+    checks.check("nothing is drawn while nothing changes", host.frame(target) == Drawn::Same, ());
     let pixels = target.read(&host.gpu.device);
     checks.check("the page is dimmed", pixels[..4] == [0, 0, 0, 0x73], &pixels[..4]);
     let [left, top, width, height] = host.rect("panel").expect("a panel");
@@ -173,7 +173,7 @@ pub fn check_omnibar(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
 
     host.update(|ui| ui.omnibar.open = false);
     let start = Instant::now();
-    while host.frame(target) && start.elapsed().as_secs() < 3 {
+    while host.frame(target) == Drawn::Drew && start.elapsed().as_secs() < 3 {
         host.wait();
     }
     let gone = host.rect("panel").is_none();

@@ -10,6 +10,7 @@
 #include "base/notimplemented.h"
 #include "base/task/bind_post_task.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/task/thread_pool.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/devtools/devtools_contents_resizing_strategy.h"
 #include "chrome/browser/devtools/devtools_window.h"
@@ -53,6 +54,7 @@
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/url_constants.h"
 #include "fiber/browser/column/came_from.h"
+#include "fiber/browser/column/card_picture.h"
 #include "fiber/browser/downloads/downloads_wait.h"
 #include "fiber/browser/extensions/extension_windows.h"
 #include "fiber/browser/new_tab/new_tab_page.h"
@@ -552,7 +554,7 @@ void FiberBrowserWindow::CloseShownTab(tabs::TabInterface* tab) {
       tab->GetContents()->GetRenderWidgetHostView();
   closing_tab_ = tab->GetHandle();
   if (!view || !view->IsSurfaceAvailableForCopy()) {
-    DidSnapshotTab(closing_tab_, is_peek, SkBitmap());
+    DidSnapshotTab(closing_tab_, SkBitmap(), nullptr);
     return;
   }
   // A page goes darkening and shrinking, so half of a sharp display's pixels
@@ -565,36 +567,44 @@ void FiberBrowserWindow::CloseShownTab(tabs::TabInterface* tab) {
           base::BindOnce(
               [](base::WeakPtr<FiberBrowserWindow> window, tabs::TabHandle tab,
                  bool is_peek, const content::CopyFromSurfaceResult& result) {
-                if (window) {
-                  window->DidSnapshotTab(
-                      tab, is_peek,
-                      result.has_value() ? result->bitmap : SkBitmap());
+                const SkBitmap snapshot =
+                    result.has_value() ? result->bitmap : SkBitmap();
+                if (is_peek) {
+                  if (window) {
+                    window->DidSnapshotTab(tab, snapshot, nullptr);
+                  }
+                  return;
                 }
+                base::ThreadPool::PostTaskAndReplyWithResult(
+                    FROM_HERE, {base::TaskPriority::USER_BLOCKING},
+                    base::BindOnce(&CardPicture::Make, snapshot, gfx::SizeF()),
+                    base::BindOnce(&FiberBrowserWindow::DidSnapshotTab, window,
+                                   tab, SkBitmap()));
               },
               GetWeakPtr(), closing_tab_, is_peek)));
   // A copy that never comes doesn't keep it open.
   base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
       FROM_HERE,
       base::BindOnce(&FiberBrowserWindow::DidSnapshotTab, GetWeakPtr(),
-                     closing_tab_, is_peek, SkBitmap()),
+                     closing_tab_, SkBitmap(), nullptr),
       base::Milliseconds(250));
 }
 
 void FiberBrowserWindow::DidSnapshotTab(tabs::TabHandle handle,
-                                        bool is_peek,
-                                        const SkBitmap& snapshot) {
+                                        const SkBitmap& peek,
+                                        scoped_refptr<CardPicture> page) {
   if (closing_tab_ != handle) {
     return;
   }
   closing_tab_ = tabs::TabHandle();
   tabs::TabInterface* tab = handle.Get();
-  if (!tab || (is_peek && !LowerTabOf(*browser_->GetTabStripModel(), tab))) {
+  if (!tab) {
     return;
   }
-  if (is_peek) {
-    ui_->WillClosePeek(handle.raw_value(), snapshot);
+  if (LowerTabOf(*browser_->GetTabStripModel(), tab)) {
+    ui_->WillClosePeek(handle.raw_value(), peek);
   } else {
-    ui_->WillClosePage(tab->GetContents(), snapshot);
+    ui_->WillClosePage(tab->GetContents(), std::move(page));
   }
   CloseTabNow(tab);
 }

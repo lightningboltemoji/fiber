@@ -97,6 +97,27 @@ bool OverlayTabs::Has(int32_t tab) const {
   return std::ranges::contains(tabs_, tab, &TabState::id);
 }
 
+std::pair<std::u16string, gfx::Image> OverlayTabs::GetFace(std::string_view key,
+                                                           int32_t tab) const {
+  if (auto it = std::ranges::find(tabs_, tab, &TabState::id);
+      it != tabs_.end()) {
+    return {it->title, it->favicon};
+  }
+  auto find = [key](const std::vector<PinState>& pins) {
+    return std::ranges::find_if(
+        pins, [key](const PinState& pin) { return key.ends_with(pin.id); });
+  };
+  if (auto it = find(pins_); it != pins_.end()) {
+    return {it->title, it->favicon};
+  }
+  for (const ShelfState& shelf : shelves_.value_or(std::vector<ShelfState>())) {
+    if (auto it = find(shelf.pages); it != shelf.pages.end()) {
+      return {it->title, it->favicon};
+    }
+  }
+  return {};
+}
+
 void OverlayTabs::SendTo(FiberUi* ui, float scale) {
   static_assert(tabs::TabHandle::NullValue == 0);
   SendDownloadsTo(ui, scale);

@@ -14,6 +14,7 @@
 #include "base/strings/sys_string_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
+#include "fiber/browser/overlay/frame_log.h"
 #include "fiber/browser/overlay/ui_library.h"
 #include "fiber/browser/overlay/ui_overlay.h"
 #import "fiber/browser/overlay/ui_view_mac.h"
@@ -36,7 +37,17 @@
 
 - (void)uiViewWantsFrame {
   if (_owner) {
+    // One for what the UI draws and for the pages it moves, or they'd reach the
+    // display a frame apart.
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
     _owner->overlay().OnFrame();
+    [CATransaction commit];
+    // The frame may have closed the window.
+    if (fiber::FrameLog* log =
+            _owner ? _owner->overlay().frame_log() : nullptr) {
+      log->DidCommit();
+    }
   }
 }
 
@@ -208,6 +219,11 @@ void UiSurfaceMac::StopFrames() {
   [view_ stopFrames];
 }
 
+base::TimeTicks UiSurfaceMac::GetFrameTime() const {
+  return base::TimeTicks::Now() -
+         base::Seconds(CACurrentMediaTime() - view_.frameTime);
+}
+
 gfx::NativeView UiSurfaceMac::GetView() const {
   return gfx::NativeView(window().contentView);
 }
@@ -251,7 +267,14 @@ bool UiSurfaceMac::CanDraw() const {
 FiberUiFrame UiSurfaceMac::Draw() {
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
-  const FiberUiFrame frame = Lib()->fiber_ui_frame(overlay_->ui());
+  // In the transaction, the UI's picture has everything else in it wait for the
+  // GPU: the panels under it are to go with it, but pages by themselves aren't.
+  const BOOL together = !Lib()->fiber_ui_moves_apart(overlay_->ui());
+  if (view_.picture.presentsWithTransaction != together) {
+    view_.picture.presentsWithTransaction = together;
+  }
+  const FiberUiFrame frame = Lib()->fiber_ui_frame(
+      overlay_->ui(), view_.frameShows - CACurrentMediaTime());
   if (frame == FIBER_UI_DREW) {
     idle_timer_.Stop();
     view_.picture.contentsScale = GetScale();

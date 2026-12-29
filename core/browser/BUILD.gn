@@ -8,6 +8,10 @@ source_set("browser") {
   sources = [
     "column/came_from.cc",
     "column/came_from.h",
+    "column/card_picture.cc",
+    "column/card_picture.h",
+    "column/card_pictures.cc",
+    "column/card_pictures.h",
     "column/page_drawn.cc",
     "column/page_drawn.h",
     "column/page_pictures.cc",
@@ -122,6 +126,8 @@ source_set("browser") {
     "omnibox/omnibox_ui.h",
     "overlay/downloads_data.cc",
     "overlay/downloads_data.h",
+    "overlay/frame_log.cc",
+    "overlay/frame_log.h",
     "overlay/overlay_extension_window.cc",
     "overlay/overlay_extension_window.h",
     "overlay/overlay_extensions.cc",
@@ -305,6 +311,7 @@ source_set("browser") {
 
   if (is_mac) {
     sources += [
+      "column/card_picture_mac.cc",
       "context_menu/context_menu_mac.h",
       "context_menu/context_menu_mac.mm",
       "downloads/file_icon_mac.mm",
@@ -332,6 +339,8 @@ source_set("browser") {
       "window/fiber_main_menu.mm",
       "window/fiber_window_mac.h",
       "window/fiber_window_mac.mm",
+      "window/page_cards_mac.h",
+      "window/page_cards_mac.mm",
       "window/pages_view_mac.h",
       "window/pages_view_mac.mm",
       "window/view_blur_mac.h",
@@ -351,6 +360,7 @@ source_set("browser") {
     frameworks = [
       "AppKit.framework",
       "CoreImage.framework",
+      "IOSurface.framework",
       "QuartzCore.framework",
       "UniformTypeIdentifiers.framework",
     ]
@@ -358,6 +368,7 @@ source_set("browser") {
 
   if (is_linux) {
     sources += [
+      "column/card_picture_linux.cc",
       "context_menu/page_menu_linux.cc",
       "downloads/file_icon_linux.cc",
       "hooks/desktop_settings_linux.cc",
@@ -373,6 +384,8 @@ source_set("browser") {
       "profiles/chrome_data_linux.cc",
       "swipe/history_swiper_linux.cc",
       "swipe/history_swiper_linux.h",
+      "window/page_cards_linux.cc",
+      "window/page_cards_linux.h",
       "window/pages_view_linux.cc",
       "window/pages_view_linux.h",
       "window/window_shortcuts_linux.cc",

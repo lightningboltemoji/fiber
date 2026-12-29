@@ -1,6 +1,6 @@
 //! Runs the UI with no window: the embedder gives it input and textures to draw into.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use rune::{
     Env, GesturePhase, Gpu, Ime, Key, KeyEvent, Mods, PhysicalInput, Runtime, WheelEvent,
@@ -22,9 +22,9 @@ use crate::{
     tabs::{
         self, Item,
         extensions::{EXTENSIONS_KEY, EXTENSIONS_MENU_KEY, MENU_RADIUS},
-        layout::{BEAD, CAPSULE, PANEL_RADIUS, PIN},
+        layout::{self, BEAD, CAPSULE, PANEL_RADIUS, PIN},
     },
-    ui::{Ui, view},
+    ui::{Along, Ui, view},
 };
 
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
@@ -35,7 +35,7 @@ pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
 pub const FINGERS: f32 = if cfg!(target_os = "macos") { 1. } else { 2.5 / 12. };
 
 /// Updates that come together, as Chrome's do, are worked out once.
-const BURST: Duration = Duration::from_millis(4);
+const BURST: f64 = 0.004;
 
 /// Black over the page.
 pub struct Shade {
@@ -46,13 +46,29 @@ pub struct Shade {
     pub opacity: f32,
 }
 
+/// What came of a frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Drawn {
+    /// Everything is as it was.
+    Same,
+    /// Only the pages have moved, and the UI is as it was last drawn.
+    Moved,
+    Drew,
+}
+
 pub struct Host {
     pub rt: Runtime<Ui>,
     pub gpu: Gpu,
     renderer: Renderer,
-    last: Instant,
+    /// The time that everything goes by: of the frame that's being worked out, when it will show, as
+    /// that's when it's seen. What happens before the next one happens then too.
+    clock: f64,
+    is_in_frame: bool,
+    /// Of that, how far Rune has been brought.
+    last: f64,
     /// Rune's count of what it has painted, as of the last frame, or none to draw it anyway.
     drawn: Option<u64>,
+    scale: f32,
     /// Whether an update hasn't been worked out yet.
     stale: bool,
     /// Called once there's something to draw, after there wasn't.
@@ -60,6 +76,13 @@ pub struct Host {
     /// Called with `next_wake()` after anything that leaves nothing to draw.
     pub on_wait: Box<dyn Fn(Option<f64>)>,
     has_told: bool,
+    /// What it draws that goes by where the pages are, and whether that has changed since.
+    along: Along,
+    is_behind: bool,
+    /// Whether the pages have moved since the browser last put them where they are.
+    has_moved: bool,
+    /// Whether what's stale is only for the next frame to work out.
+    waits: bool,
     /// What was painted before the pointer last moved.
     before_move: Vec<Instance>,
     dragging: bool,
@@ -81,12 +104,19 @@ impl Host {
             rt,
             gpu,
             renderer,
-            last: Instant::now(),
+            clock: 0.,
+            is_in_frame: false,
+            last: 0.,
             drawn: None,
+            scale,
             stale: false,
             on_change: Box::new(|| ()),
             on_wait: Box::new(|_| ()),
             has_told: false,
+            along: Along::default(),
+            is_behind: false,
+            has_moved: false,
+            waits: false,
             before_move: vec![],
             dragging: false,
             is_alt_held: false,
@@ -129,9 +159,8 @@ impl Host {
     /// Brings the UI's clock up to now, so that what happens next starts now.
     fn advance(&mut self) {
         self.catch_up();
-        let dt = self.last.elapsed().as_secs_f64();
-        self.last = Instant::now();
         self.set_clock();
+        let dt = self.clock - std::mem::replace(&mut self.last, self.clock);
         let profiles = &mut self.rt.state.profiles;
         if profiles.is_shown() {
             profiles.step();
@@ -147,14 +176,7 @@ impl Host {
             self.rt.state.swipe.step();
             self.rt.invalidate();
         }
-        if self.rt.state.column.is_moving() {
-            self.rt.state.column.step();
-            self.rt.invalidate();
-        }
-        if self.rt.state.back.is_moving() {
-            self.rt.state.back.move_on();
-            self.rt.invalidate();
-        }
+        self.move_along();
         if self.rt.state.tabs.reshapes {
             self.rt.state.tabs.step_carried();
             self.rt.invalidate();
@@ -162,13 +184,72 @@ impl Host {
         self.rt.frame(dt);
     }
 
+    /// Moves the pages on. Mostly nothing that the UI draws goes with them, or else that's behind.
+    fn move_along(&mut self) {
+        // It may end here, between two frames.
+        self.has_moved |= self.moves_pages();
+        let ui = &mut self.rt.state;
+        ui.column.step();
+        ui.back.move_on();
+        let along = ui.along();
+        if std::mem::replace(&mut self.along, along) != along {
+            self.rt.invalidate();
+            self.is_behind = true;
+        }
+    }
+
+    fn moves_pages(&self) -> bool {
+        self.rt.state.column.is_moving() || self.rt.state.back.is_moving()
+    }
+
+    /// Whether the pages are on their way without anything that the UI draws going with them.
+    pub fn moves_apart(&self) -> bool {
+        let ui = &self.rt.state;
+        (ui.back.is_shown() || ui.column.is_away()) && !ui.along().is_on_page()
+    }
+
+    /// Before each frame, whether there's anything to draw in it. Returns whether the pages move.
+    pub fn move_pages(&mut self) -> bool {
+        self.catch_up();
+        if self.moves_pages() {
+            self.set_clock();
+            self.move_along();
+        }
+        std::mem::take(&mut self.has_moved)
+    }
+
+    /// `ahead` is how long it is, in seconds, until what's drawn next shows.
+    pub fn begin_frame(&mut self, ahead: f64) {
+        self.clock = self.clock.max(self.elapsed() + ahead);
+        self.is_in_frame = true;
+    }
+
+    pub fn end_frame(&mut self) {
+        self.is_in_frame = false;
+    }
+
+    fn elapsed(&self) -> f64 {
+        self.started.elapsed().as_secs_f64()
+    }
+
     fn set_clock(&mut self) {
-        let now = self.started.elapsed().as_secs_f64();
+        if !self.is_in_frame {
+            self.clock = self.clock.max(self.elapsed());
+        }
+        let now = self.clock;
         let ui = &mut self.rt.state;
         (ui.tabs.now, ui.page.now, ui.prompts.now) = (now, now, now);
         (ui.notices.now, ui.peek.now, ui.profiles.now) = (now, now, now);
         (ui.passthrough.now, ui.swipe.now) = (now, now);
         (ui.column.now, ui.back.now, ui.edge.now) = (now, now, now);
+    }
+
+    /// For what the user did, which it knows before it's worked out how that looks.
+    pub fn events(&mut self) -> &mut Ui {
+        if !self.waits {
+            self.catch_up();
+        }
+        &mut self.rt.state
     }
 
     /// Works out what the last updates come to, for what's read of the UI after them.
@@ -184,6 +265,7 @@ impl Host {
     }
 
     fn work_out(&mut self) {
+        self.waits = false;
         if self.rt.state.settle() | std::mem::take(&mut self.stale) {
             self.rt.invalidate();
         }
@@ -209,7 +291,7 @@ impl Host {
     }
 
     fn tell_if_changed(&mut self) {
-        if self.is_drawn() {
+        if self.is_drawn() && !self.moves_pages() && !self.has_moved {
             (self.on_wait)(self.next_wake(false));
         } else {
             self.tell_change();
@@ -244,7 +326,7 @@ impl Host {
     }
 
     pub fn update(&mut self, update: impl FnOnce(&mut Ui)) {
-        if !self.stale || self.last.elapsed() > BURST {
+        if !self.stale || self.elapsed() - self.last > BURST {
             self.advance();
         }
         update(&mut self.rt.state);
@@ -273,6 +355,7 @@ impl Host {
 
     pub fn set_size(&mut self, size: (f32, f32), scale: f32) {
         self.rt.set_viewport(size, scale);
+        self.scale = scale;
         self.rt.state.tabs.set_size(size);
         if std::mem::replace(&mut self.rt.state.size, size) != size {
             // It was going by where the pages were.
@@ -286,29 +369,48 @@ impl Host {
     /// Whether there's anything new to draw.
     pub fn has_changed(&mut self) -> bool {
         self.catch_up();
-        let Ui { profiles, passthrough, swipe, column, back, tabs, .. } = &self.rt.state;
-        let moves = profiles.is_moving()
-            || passthrough.is_moving()
-            || swipe.is_moving()
-            || column.is_moving()
-            || back.is_moving()
-            || tabs.reshapes;
-        self.has_told = !self.is_drawn() || moves;
+        let Ui { profiles, passthrough, swipe, tabs, .. } = &self.rt.state;
+        let moves =
+            profiles.is_moving() || passthrough.is_moving() || swipe.is_moving() || tabs.reshapes;
+        self.has_told = !self.is_drawn() || moves || self.is_behind;
         self.has_told
     }
 
     /// Draws into `target` if anything changed.
-    pub fn frame(&mut self, target: &Offscreen) -> bool {
-        let changed = self.has_changed();
-        if changed {
+    pub fn frame(&mut self, target: &Offscreen) -> Drawn {
+        let moves = self.move_pages();
+        if self.has_changed() {
             self.draw(target);
+            Drawn::Drew
+        } else if moves {
+            Drawn::Moved
+        } else {
+            Drawn::Same
         }
-        changed
+    }
+
+    /// Works out the next frame, for `drawn_width` to be of that.
+    pub fn prepare(&mut self) {
+        self.advance();
+    }
+
+    /// How much of the window, from its left, there's anything drawn in. With the window back from
+    /// its page that's only the list, and a layer as big as the window would be slow to show.
+    pub fn drawn_width(&self) -> f32 {
+        let ui = &self.rt.state;
+        let narrow = layout::NARROW.min(ui.size.0);
+        let is_seen = |it: &&Instance| it.fill[3] > 0. || it.border[3] > 0.;
+        let reach = |it: &Instance| it.damage_quad_bounds().map_or(0., |(_, _, right, _)| right);
+        let drawn = self.rt.instances().iter().filter(is_seen).map(reach).fold(0., f32::max);
+        // What's scaled isn't where its bounds say.
+        let is_scaled = ui.along().is_on_page();
+        if is_scaled || drawn > narrow * self.scale { ui.size.0 } else { narrow }
     }
 
     pub fn draw(&mut self, target: &Offscreen) {
         self.advance();
         self.drawn = Some(self.rt.paint_count());
+        self.is_behind = false;
         let Gpu { device, queue, .. } = &self.gpu;
         self.renderer.render_runtime_to_offscreen(device, queue, target, &mut self.rt);
     }
@@ -348,7 +450,7 @@ impl Host {
 
     /// In seconds from now. While frames are drawn, Rune's own is theirs.
     pub fn next_wake(&self, drawing: bool) -> Option<f64> {
-        let now = self.started.elapsed().as_secs_f64();
+        let now = self.elapsed();
         let Ui { tabs, page, prompts, notices, peek, back, edge, .. } = &self.rt.state;
         let ours = [
             tabs.due(),
@@ -361,7 +463,7 @@ impl Host {
             edge.due(),
         ];
         let ours = ours.into_iter().flatten().min_by(f64::total_cmp).map(|due| due - now);
-        let since_frame = self.last.elapsed().as_secs_f64();
+        let since_frame = now - self.last;
         let rune = self.rt.wake_deadline().filter(|_| !drawing);
         let rune = rune.map(|due| due - self.rt.clock() - since_frame);
         [ours, rune].into_iter().flatten().min_by(f64::total_cmp).map(|wait| wait.max(0.))
@@ -519,9 +621,21 @@ impl Host {
                 return false;
             }
         }
+        let event = KeyEvent { key, mods };
+        if self.rt.state.steps(&event) {
+            // Worked out in the middle of a frame, it would hold up the next one, which has to be
+            // there soon after the display asks for it.
+            self.set_clock();
+            self.rt.update(|ui, tx| {
+                ui.key(&event, tx);
+            });
+            (self.stale, self.waits) = (true, true);
+            self.tell_change();
+            return true;
+        }
         self.advance();
         self.rt.state.passed = false;
-        self.rt.key(KeyEvent { key, mods });
+        self.rt.key(event);
         self.step();
         !self.rt.state.passed
     }

@@ -47,6 +47,7 @@ class UiSurfaceMac : public UiSurface {
   // UiSurface:
   void StartFrames() override;
   void StopFrames() override;
+  base::TimeTicks GetFrameTime() const override;
   gfx::NativeView GetView() const override;
   gfx::Size GetSize() const override;
   float GetScale() const override;

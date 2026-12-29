@@ -58,6 +58,7 @@ class UiSurfaceLinux : public UiSurface,
   // UiSurface:
   void StartFrames() override;
   void StopFrames() override;
+  base::TimeTicks GetFrameTime() const override;
   gfx::NativeView GetView() const override;
   gfx::Size GetSize() const override;
   float GetScale() const override;
@@ -150,6 +151,7 @@ class UiSurfaceLinux : public UiSurface,
   bool running_ = false;
   bool is_key_repeating_ = false;
   bool is_control_down_ = false;
+  base::TimeTicks frame_time_;
 
   base::WeakPtrFactory<UiSurfaceLinux> weak_factory_{this};
 };

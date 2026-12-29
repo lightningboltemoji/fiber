@@ -29,6 +29,8 @@ typedef enum {
   FIBER_UI_SAME,
   // It isn't, but there's nothing to draw into yet.
   FIBER_UI_WAITS,
+  // It is, but the pages have moved.
+  FIBER_UI_MOVED,
   FIBER_UI_DREW,
 } FiberUiFrame;
 
@@ -42,8 +44,13 @@ typedef enum {
 FiberUi* fiber_ui_new(float width, float height, float scale, void* layer,
                       void (*changed)(void*), void (*wake)(void*), void* data);
 // Draws the UI if it has changed, and shows it as the current CATransaction
-// commits. It doesn't wait for the GPU, which the window server does.
-FiberUiFrame fiber_ui_frame(FiberUi*);
+// commits. It doesn't wait for the GPU, which the window server does. `ahead` is
+// how many seconds it is until the display shows it, which what moves goes by: by
+// when it's drawn, it would go unevenly.
+FiberUiFrame fiber_ui_frame(FiberUi*, double ahead);
+// Whether the pages move without anything that the UI draws going with them, so
+// that they needn't wait for the GPU to have drawn that.
+bool fiber_ui_moves_apart(FiberUi*);
 // Gives back the layer's memory until the next frame, once its contents go too.
 void fiber_ui_clear(FiberUi*);
 #else
@@ -60,8 +67,10 @@ typedef struct {
 // Makes a BGRA buffer the size of the window, in pixels, to draw into. The caller
 // owns the `fd`.
 bool fiber_ui_add_buffer(FiberUi*, FiberUiBuffer* buffer);
-// Draws the UI into the buffer if it has changed, and waits for the GPU.
-FiberUiFrame fiber_ui_frame(FiberUi*, size_t buffer);
+// Draws the UI into the buffer if it has changed, and waits for the GPU. `ahead`
+// is how many seconds it is until the display shows it, which what moves goes by:
+// by when it's drawn, it would go unevenly.
+FiberUiFrame fiber_ui_frame(FiberUi*, size_t buffer, double ahead);
 #endif
 // `wake` can still be called after this.
 void fiber_ui_free(FiberUi*);
@@ -304,6 +313,8 @@ void fiber_ui_set_prompt_downloads(FiberUi*, const FiberUiDownload* downloads,
 // Opens the list of them, while the tabs are open.
 void fiber_ui_show_downloads(FiberUi*);
 
+// Has what the tabs need to be drawn loaded, before they open.
+void fiber_ui_get_tabs_ready(FiberUi*);
 // With the tabs open, goes through the ones used lately while a key is held:
 // `by` on from the first of `recent`, the active one. They only show if it isn't
 // just tapped. Letting go selects the one it's at.
@@ -470,11 +481,8 @@ enum {
 };
 
 // The pages in `area` took the place of others, which are up the column if these
-// came from further `down` it. For one that closed, what it looked like: BGRA
-// pixels, or none.
-void fiber_ui_move_column(FiberUi*, int how, bool down, FiberUiRect area,
-                          const uint8_t* pixels, uint32_t width,
-                          uint32_t height);
+// came from further `down` it.
+void fiber_ui_move_column(FiberUi*, int how, bool down, FiberUiRect area);
 // Something is opening in the new tab, which goes the rest of the way.
 void fiber_ui_finish_column(FiberUi*);
 // They're where they belong at once.
@@ -487,15 +495,31 @@ bool fiber_ui_column(FiberUi*, FiberUiPanel* front, FiberUiPanel* left);
 // Where the page's card was last drawn as the window steps back from it, and that
 // of the tab FIBER_UI_SHOW_PAGE asked for, with an opacity of 0 for out of sight.
 // Returns false if the window isn't back from its page.
-bool fiber_ui_cards(FiberUi*, FiberUiPanel* active, FiberUiPanel* shown);
+bool fiber_ui_back(FiberUi*, FiberUiPanel* active, FiberUiPanel* shown);
+
+// What the browser draws of a page that isn't there, or over one that is.
+typedef struct {
+  // What it's of, which is the same for as long as it's there: "closed" for the
+  // page that did, or as the rows of the tabs have it. Until the next call.
+  const char* key;
+  // Or 0 if it's of no tab.
+  int32_t tab;
+  FiberUiPanel place;
+  // How much there is of the page's picture, of black over it, of a white edge
+  // around it and of its shadow, from 0 to 1.
+  float picture, dimming, edge, shadow;
+  // Under the pages rather than over them.
+  bool behind;
+} FiberUiCard;
+
+// Writes up to `capacity` of them, from the back to the front, and returns how
+// many. They move with the pages.
+size_t fiber_ui_cards(FiberUi*, FiberUiCard* cards, size_t capacity);
 // Then, the tab whose page is behind them all, or 0 for the one that was.
 int32_t fiber_ui_backdrop(FiberUi*);
-// Writes up to `capacity` of the tabs it wants pictures of, for others' cards,
-// and returns how many. It asks for each once.
-size_t fiber_ui_wanted_pictures(FiberUi*, int32_t* tabs, size_t capacity);
-// What the tab's page looked like, in BGRA pixels, or none.
-void fiber_ui_set_picture(FiberUi*, int32_t tab, const uint8_t* pixels,
-                          uint32_t width, uint32_t height);
+// Writes up to `capacity` of the tabs whose pictures are to be ready, the likeliest
+// to show first, and returns how many.
+size_t fiber_ui_near_tabs(FiberUi*, int32_t* tabs, size_t capacity);
 // The tab that was active still shows, as the one that FIBER_UI_SHOW_PAGE asked
 // for does.
 void fiber_ui_keep_page(FiberUi*, int32_t tab);
@@ -732,6 +756,8 @@ enum {
 
   // `tab`'s page is to show, on its card, though the tab isn't to be active.
   FIBER_UI_SHOW_PAGE,
+  // As FIBER_UI_SELECT_TAB, but the tabs stay open.
+  FIBER_UI_GO_TO_TAB,
 };
 
 // The last is the Mac's.

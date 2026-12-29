@@ -3,7 +3,10 @@
 use std::ffi::c_void;
 
 use super::{Callbacks, FiberUi, FiberUiFrame, log, open_gpu};
-use crate::buffer::{Buffers, FiberUiBuffer};
+use crate::{
+    buffer::{Buffers, FiberUiBuffer},
+    host::Drawn,
+};
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_new(
@@ -34,14 +37,20 @@ pub extern "C" fn fiber_ui_add_buffer(ui: &mut FiberUi, out: &mut FiberUiBuffer)
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn fiber_ui_frame(ui: &mut FiberUi, buffer: usize) -> FiberUiFrame {
+pub extern "C" fn fiber_ui_frame(ui: &mut FiberUi, buffer: usize, ahead: f64) -> FiberUiFrame {
     let Some(target) = ui.target.get(buffer) else {
         return FiberUiFrame::Waits;
     };
-    let drew = ui.host.frame(target);
-    if drew {
+    ui.host.begin_frame(ahead);
+    let frame = ui.host.frame(target);
+    ui.host.end_frame();
+    if frame == Drawn::Drew {
         ui.host.wait();
     }
-    ui.waker.wake_in(ui.host.next_wake(drew));
-    if drew { FiberUiFrame::Drew } else { FiberUiFrame::Same }
+    ui.waker.wake_in(ui.host.next_wake(frame != Drawn::Same));
+    match frame {
+        Drawn::Same => FiberUiFrame::Same,
+        Drawn::Moved => FiberUiFrame::Moved,
+        Drawn::Drew => FiberUiFrame::Drew,
+    }
 }

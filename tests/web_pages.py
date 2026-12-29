@@ -166,6 +166,9 @@ class Pages(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(f"<!doctype html><title>had {had}</title>".encode())
             return
+        if name == "late":
+            # Nothing at all of it for a while.
+            time.sleep(1.5)
         self.send_header("Content-Type", "text/html")
         self.end_headers()
         if page := {"ask": ASK, "words": WORDS, "out": OUT_LINK, "keys": KEYS, "drag": DRAG, "wheel": WHEEL, "sound": SOUND, "looks": LOOKS, "full": FULL, "frames": FRAMES}.get(name):

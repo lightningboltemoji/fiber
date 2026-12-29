@@ -7,6 +7,7 @@
 
 #include "base/auto_reset.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "build/build_config.h"
@@ -15,6 +16,7 @@
 #include "content/public/browser/browser_thread.h"
 #include "content/public/common/result_codes.h"
 #include "fiber/browser/context_menu/menu_items.h"
+#include "fiber/browser/overlay/frame_log.h"
 #include "fiber/browser/overlay/overlay_extension_window.h"
 #include "fiber/browser/overlay/overlay_extensions.h"
 #include "fiber/browser/overlay/overlay_find_bar.h"
@@ -44,6 +46,8 @@ namespace {
 using Focus = UiSurface::Focus;
 
 // Enough for the frames to go on between one move of the pointer and the next.
+// From when the UI is there, as its window's page still loads then.
+constexpr base::TimeDelta kReadyDelay = base::Seconds(2);
 constexpr int kIdleFrames = 12;
 // The GPU process may take a while to start.
 constexpr int kStartingFrames = 900;
@@ -196,7 +200,9 @@ std::unique_ptr<UiMenu> ToUiMenu(const std::vector<MenuItem>& items) {
 }  // namespace
 
 UiOverlay::UiOverlay(PagesView& pages, Delegate* delegate)
-    : delegate_(delegate), tabs_(std::make_unique<OverlayTabs>()) {
+    : delegate_(delegate),
+      tabs_(std::make_unique<OverlayTabs>()),
+      frame_log_(FrameLog::Create()) {
   surface_ = UiSurface::Create(*this, pages);
   StartFrames();
 }
@@ -704,20 +710,16 @@ void UiOverlay::BeginSwipe(bool back, const SkBitmap& bitmap) {
   }
 }
 
-void UiOverlay::MoveColumn(int how,
-                           bool down,
-                           const gfx::Rect& area,
-                           const SkBitmap& bitmap) {
+void UiOverlay::MoveColumn(int how, bool down, const gfx::Rect& area) {
   if (!ui_) {
     delegate_->PlaceColumn(nullptr, nullptr);
     return;
   }
-  const Picture picture(bitmap);
-  Lib()->fiber_ui_move_column(ui_, how, down, ToUiRect(area), picture.pixels(),
-                              picture.width(), picture.height());
-  // So that they don't show where they belong first, until the UI draws.
+  Lib()->fiber_ui_move_column(ui_, how, down, ToUiRect(area));
+  // So that they don't show where they belong first, until the UI's next frame.
   placed_column_ = true;
   PlaceColumn();
+  PlaceCards();
 }
 
 void UiOverlay::StopColumn() {
@@ -837,6 +839,13 @@ void UiOverlay::HandleUiEvents() {
       case FIBER_UI_SHOW_PAGE:
         delegate_->ShowPageOf(event.tab);
         continue;
+      case FIBER_UI_GO_TO_TAB: {
+        // Or the page taking the focus would close the tabs.
+        base::AutoReset<bool> stay(&handling_input_, false);
+        event.kind = FIBER_UI_SELECT_TAB;
+        delegate_->HandleTabEvent(event);
+        continue;
+      }
       case FIBER_UI_REFUSE:
         surface_->Beep();
         continue;
@@ -953,6 +962,13 @@ void UiOverlay::StartFrames() {
   }
 }
 
+void UiOverlay::GetTabsReady() {
+  if (ui_ && shown_ == Shown::kNothing) {
+    tabs_->SendTo(ui_, scale_);
+    Lib()->fiber_ui_get_tabs_ready(ui_);
+  }
+}
+
 bool UiOverlay::UpdateSize() {
   const gfx::Size size = surface_->GetSize();
   const float scale = surface_->GetScale();
@@ -998,6 +1014,12 @@ bool UiOverlay::UpdateSize() {
       prompt->ShowIn(ui_, scale_);
     }
     UpdatePrompt();
+    // Once the browser has nothing better to do.
+    content::GetUIThreadTaskRunner({base::TaskPriority::BEST_EFFORT})
+        ->PostDelayedTask(FROM_HERE,
+                          base::BindOnce(&UiOverlay::GetTabsReady,
+                                         weak_factory_.GetWeakPtr()),
+                          kReadyDelay);
   } else {
     Lib()->fiber_ui_set_size(ui_, size.width(), size.height(), scale);
   }
@@ -1098,6 +1120,9 @@ void UiOverlay::OnFocusChanged(Focus gained, Focus lost) {
 }
 
 void UiOverlay::OnFrame() {
+  if (frame_log_) {
+    frame_log_->Begin(surface_->GetFrameTime());
+  }
   auto idle = [this] {
     if (!ui_ || !Lib()->fiber_ui_shows_anything(ui_)) {
       surface_->Hide();
@@ -1120,11 +1145,27 @@ void UiOverlay::OnFrame() {
   if (const std::optional<uint32_t> accent = surface_->GetAccentColor()) {
     Lib()->fiber_ui_set_accent(ui_, *accent);
   }
-  switch (surface_->Draw()) {
+  const FiberUiFrame frame = surface_->Draw();
+  base::ScopedClosureRunner log(base::BindOnce(
+      [](FrameLog* log, FiberUiFrame frame) {
+        if (log) {
+          log->End(frame);
+        }
+      },
+      frame_log_.get(), frame));
+  switch (frame) {
     case FIBER_UI_SAME:
+      if (redraws_cards_) {
+        PlaceCards();
+      }
       idle();
       return;
     case FIBER_UI_WAITS:
+      return;
+    case FIBER_UI_MOVED:
+      idle_frames_ = 0;
+      PlaceColumn();
+      PlaceCards();
       return;
     case FIBER_UI_DREW:
       break;
@@ -1167,11 +1208,28 @@ void UiOverlay::FinishColumn() {
   }
 }
 
+void UiOverlay::RedrawCards() {
+  redraws_cards_ = true;
+  StartFrames();
+}
+
 void UiOverlay::PlaceCards() {
+  if (!ui_) {
+    return;
+  }
+  redraws_cards_ = false;
+  std::array<int32_t, 64> tabs;
+  delegate_->SetNearTabs(base::span(tabs).first(
+      Lib()->fiber_ui_near_tabs(ui_, tabs.data(), tabs.size())));
+  std::array<FiberUiCard, 16> cards;
+  const size_t count = Lib()->fiber_ui_cards(ui_, cards.data(), cards.size());
+  if (std::exchange(shows_cards_, count > 0) || count > 0) {
+    delegate_->ShowCards(base::span(cards).first(count));
+  }
   FiberUiPanel active, shown;
-  if (!ui_ || !Lib()->fiber_ui_cards(ui_, &active, &shown)) {
+  if (!Lib()->fiber_ui_back(ui_, &active, &shown)) {
     if (std::exchange(backdrop_, std::nullopt)) {
-      delegate_->PlaceCards(nullptr, nullptr);
+      delegate_->PlaceBack(nullptr, nullptr);
     }
     return;
   }
@@ -1182,21 +1240,12 @@ void UiOverlay::PlaceCards() {
   if (backdrop && std::exchange(backdrop_, backdrop) != backdrop) {
     delegate_->SetBackdropOf(backdrop);
   }
-  delegate_->PlaceCards(&active, &shown);
-  std::array<int32_t, 16> wanted;
-  const size_t count =
-      Lib()->fiber_ui_wanted_pictures(ui_, wanted.data(), wanted.size());
-  for (size_t i = 0; i < count; ++i) {
-    delegate_->FindPicture(wanted[i]);
-  }
+  delegate_->PlaceBack(&active, &shown);
 }
 
-void UiOverlay::SetPicture(int32_t tab, const SkBitmap& bitmap) {
-  if (ui_) {
-    const Picture picture(bitmap);
-    Lib()->fiber_ui_set_picture(ui_, tab, picture.pixels(), picture.width(),
-                                picture.height());
-  }
+std::pair<std::u16string, gfx::Image> UiOverlay::GetFace(
+    const FiberUiCard& card) const {
+  return tabs_->GetFace(card.key, card.tab);
 }
 
 void UiOverlay::SetPageDrawn(int32_t tab) {
@@ -1319,6 +1368,7 @@ void UiOverlay::OnScrollEvent(ui::ScrollEvent& event, bool is_over_page) {
 }
 
 void UiOverlay::OnKeyEvent(ui::KeyEvent& event) {
+  FrameLog::Other other(frame_log_.get(), "keys");
   LetGoOfSwipe();
   const bool pressed = event.type() == ui::EventType::kKeyPressed;
   if (ui_ && shows_passthrough_ && event.key_code() == ui::VKEY_ESCAPE &&

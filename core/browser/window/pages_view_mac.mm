@@ -6,6 +6,7 @@
 
 #include "base/apple/scoped_cftyperef.h"
 #include "content/public/browser/web_contents.h"
+#import "fiber/browser/window/page_cards_mac.h"
 #import "fiber/browser/window/view_blur_mac.h"
 #include "third_party/skia/include/utils/mac/SkCGUtils.h"
 
@@ -177,6 +178,13 @@ PagesViewMac::PagesViewMac(Delegate* delegate, NSView* parent)
   SetRoundsCorners(true);
   container_.owner = this;
   [parent addSubview:container_];
+  cards_behind_ = [[FiberPageCards alloc] initWithFrame:container_.bounds];
+  cards_ = [[FiberPageCards alloc] initWithFrame:container_.bounds];
+  [container_ addSubview:cards_behind_];
+  [container_ addSubview:cards_];
+  // The pages are between them, wherever AppKit has those.
+  cards_behind_.layer.zPosition = -1;
+  cards_.layer.zPosition = 1;
 }
 
 PagesViewMac::~PagesViewMac() {
@@ -216,18 +224,26 @@ FiberPagePane* PagesViewMac::PaneFor(content::WebContents* contents) const {
 }
 
 void PagesViewMac::ShowPages() {
-  std::erase_if(panes_, [this](const auto& entry) {
-    if (std::ranges::contains(pages(), entry.first, [](const Page& page) {
+  const std::vector<Page> shown = pages();
+  std::vector<FiberPagePane*> left;
+  std::erase_if(panes_, [&](const auto& entry) {
+    if (std::ranges::contains(shown, entry.first, [](const Page& page) {
           return static_cast<const void*>(page.contents.get());
         })) {
       return false;
     }
-    [entry.second letGo];
-    [entry.second removeFromSuperview];
+    left.push_back(entry.second);
     return true;
   });
-  auto show = [this](bool in_front, bool devtools) {
-    for (const Page& page : pages()) {
+  for (FiberPagePane* pane : left) {
+    [pane letGo];
+    [pane removeFromSuperview];
+  }
+  auto show = [&](bool in_front, bool devtools) {
+    for (const Page& page : shown) {
+      if (shown != pages()) {
+        return;
+      }
       const bool is_in_front = page.leaves ||
                                page.place == Page::Place::kPeek ||
                                page.place == Page::Place::kFront;
@@ -303,7 +319,7 @@ void PagesViewMac::SetBackdrop(const SkBitmap& picture) {
   backdrop_.frame = container_.layer.bounds;
   backdrop_.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
   // Behind the pages, which are AppKit's to put in order.
-  backdrop_.zPosition = -1;
+  backdrop_.zPosition = -2;
   [container_.layer addSublayer:backdrop_];
   [CATransaction commit];
   if (last) {
@@ -318,6 +334,14 @@ void PagesViewMac::SetBackdrop(const SkBitmap& picture) {
     [backdrop_ addAnimation:fade forKey:@"opacity"];
     [CATransaction commit];
   }
+}
+
+void PagesViewMac::ShowCards(const std::vector<Card>& cards) {
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  [cards_behind_ showCards:cards behind:YES];
+  [cards_ showCards:cards behind:NO];
+  [CATransaction commit];
 }
 
 void PagesViewMac::Round(content::WebContents* contents, const float* radius) {

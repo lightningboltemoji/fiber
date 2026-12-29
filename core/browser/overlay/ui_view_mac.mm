@@ -1,6 +1,7 @@
 #import "fiber/browser/overlay/ui_view_mac.h"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <utility>
 #include <vector>
@@ -106,10 +107,13 @@ bool IsKeyBinding(NSEvent* event) {
   NSGlassEffectView* _outer;
   NSGlassEffectView* _inner;
   NSView* _holder;
+  // Where it shows, though its frame may be where it was.
+  NSRect _place;
 }
 
 - (instancetype)init {
   if ((self = [super initWithFrame:NSZeroRect])) {
+    self.wantsLayer = YES;
     _outer = [[NSGlassEffectView alloc] initWithFrame:NSZeroRect];
     _inner = [[NSGlassEffectView alloc] initWithFrame:NSZeroRect];
     _holder = [[NSView alloc] initWithFrame:NSZeroRect];
@@ -120,21 +124,41 @@ bool IsKeyBinding(NSEvent* event) {
   return self;
 }
 
+- (BOOL)isFlipped {
+  return YES;
+}
+
+// Whether it can be put there without being laid out again, which is slow for
+// glass.
+- (BOOL)fits:(NSRect)frame radius:(CGFloat)radius {
+  return NSEqualSizes(frame.size, self.frame.size) &&
+         _outer.cornerRadius == radius;
+}
+
+- (CGFloat)distanceTo:(NSRect)frame {
+  return std::hypot(NSMinX(frame) - NSMinX(_place),
+                    NSMinY(frame) - NSMinY(_place));
+}
+
 - (void)placeAt:(NSRect)frame radius:(CGFloat)radius {
-  const CGFloat rim = RimFor(radius);
-  if (!NSEqualRects(frame, self.frame)) {
+  _place = frame;
+  if (![self fits:frame radius:radius]) {
+    const CGFloat rim = RimFor(radius);
     self.frame = frame;
     _outer.frame = self.bounds;
     _holder.frame = _outer.bounds;
     // Null for less than the rim.
     const NSRect inside = NSInsetRect(_holder.bounds, rim, rim);
     _inner.frame = NSIsEmptyRect(inside) ? NSZeroRect : inside;
-  }
-  if (_outer.cornerRadius != radius) {
     _outer.cornerRadius = radius;
     _inner.cornerRadius = std::max(radius - rim, 0.0);
+    _inner.hidden = rim == 0;
   }
-  _inner.hidden = rim == 0;
+  // It moves what's in its layer, which AppKit has nothing to do for, and leaves
+  // as it is.
+  self.layer.sublayerTransform =
+      CATransform3DMakeTranslation(NSMinX(frame) - NSMinX(self.frame),
+                                   NSMinY(frame) - NSMinY(self.frame), 0);
 }
 
 @end
@@ -238,6 +262,8 @@ bool IsKeyBinding(NSEvent* event) {
 }
 
 @synthesize picture = _picture;
+@synthesize frameTime = _frameTime;
+@synthesize frameShows = _frameShows;
 @synthesize accessibilityAsked = _accessibilityAsked;
 
 - (instancetype)initWithDelegate:(id<FiberUiViewDelegate>)delegate {
@@ -301,6 +327,12 @@ bool IsKeyBinding(NSEvent* event) {
     [_displayLink addToRunLoop:NSRunLoop.mainRunLoop
                        forMode:NSRunLoopCommonModes];
   }
+  // A display that can slow down does, unless it's told not to. The window may
+  // have gone to another since.
+  if (const float most = self.window.screen.maximumFramesPerSecond; most > 0) {
+    _displayLink.preferredFrameRateRange =
+        CAFrameRateRangeMake(std::min(most, 60.f), most, most);
+  }
   _displayLink.paused = NO;
 }
 
@@ -315,6 +347,8 @@ bool IsKeyBinding(NSEvent* event) {
 }
 
 - (void)displayFrame:(CADisplayLink*)link {
+  _frameTime = link.timestamp;
+  _frameShows = link.targetTimestamp;
   [_delegate uiViewWantsFrame];
 }
 
@@ -326,15 +360,31 @@ bool IsKeyBinding(NSEvent* event) {
     [_glass addSubview:panel];
     [_panels addObject:panel];
   }
-  for (NSUInteger i = 0; i < _panels.count; ++i) {
-    _panels[i].hidden = i >= panels.size();
-    if (i < panels.size()) {
-      const FiberUiPanel& panel = panels[i];
-      [_panels[i]
-          placeAt:NSMakeRect(panel.x, panel.y, panel.width, panel.height)
-           radius:panel.radius];
-      _panels[i].alphaValue = panel.opacity;
+  // Each goes to the one that was there, or else to one that fits, as the others
+  // have to be laid out again: one more, or less, among them moves them all on.
+  NSMutableArray<FiberGlassPanel*>* free = [_panels mutableCopy];
+  CGFloat order = 0;
+  for (const FiberUiPanel& panel : panels) {
+    const NSRect place =
+        NSMakeRect(panel.x, panel.y, panel.width, panel.height);
+    FiberGlassPanel* best = nil;
+    for (FiberGlassPanel* glass in free) {
+      const BOOL fits = [glass fits:place radius:panel.radius];
+      const BOOL best_fits = [best fits:place radius:panel.radius];
+      if (!best || (fits && !best_fits) ||
+          (fits == best_fits &&
+           [glass distanceTo:place] < [best distanceTo:place])) {
+        best = glass;
+      }
     }
+    [free removeObject:best];
+    [best placeAt:place radius:panel.radius];
+    best.alphaValue = panel.opacity;
+    best.hidden = NO;
+    best.layer.zPosition = order++;
+  }
+  for (FiberGlassPanel* glass in free) {
+    glass.hidden = YES;
   }
   while (_shades.count < shades.size()) {
     CALayer* shade = [CALayer layer];

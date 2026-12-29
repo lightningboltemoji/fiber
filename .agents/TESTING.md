@@ -139,6 +139,22 @@ Typed keys that don't show right away mean the main thread is busy.
   main thread's samples by frame.
 - **The UI's own part:** `make frontend-check` ends with how long a key and a frame
   take, with 60 tabs.
+- **Frames, in the browser:** `--fiber-frame-log=<path>` adds a line for each time
+  that something moves: when, how many frames, how many the display went without,
+  how many were done so late that it may have, the most that one took and how much
+  of that was the platform's (on the Mac), and what else the browser did
+  meanwhile. Take pictures of the screen some other time, as they hold it up. On
+  the Mac, `open -a Fiber --args --fiber-frame-log=/tmp/frames`.
+- **What holds them up, on the Mac:** `sample <pid> 8 1` while it happens says
+  where the main thread was, AppKit's own work too, which nothing of ours can
+  time. The names of Fiber's functions are in `Fiber Framework.unstripped` in
+  the build's folder, at the address less the framework's.
+- **What the display is shown, on Linux:** `tests/linux/motion.py` records a strip of
+  it with each frame's time, and says how evenly an edge there moves, which is what
+  120 a second can still get wrong (`ONLY=motion`).
+- **Going through the tabs, by itself:** `check arrows` (in `core/frontend`, with
+  `--features check`) goes up and down 10, 60 and 300 of them at 5K. Time it
+  optimized, on the machine that matters: a 4090 hides what an M5 doesn't.
 - **A slow GPU:** something else that keeps it busy, such as a loop of compute
   shaders, shows what waits for it. The main thread shouldn't.
 

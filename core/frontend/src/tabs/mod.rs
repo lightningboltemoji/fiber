@@ -114,6 +114,8 @@ pub enum Event {
     /// A key had nothing to do.
     Refuse,
     Select(i32),
+    /// Likewise, but the tabs stay open.
+    GoTo(i32),
     Close(i32),
     /// Before the other tab, or after them all.
     Move(i32, Option<i32>),
@@ -206,9 +208,10 @@ pub struct Tabs {
     /// The digits typed so far, and when they're taken as they are.
     typed: Option<(usize, f64)>,
     hold: Cell<Option<Hold>>,
-    /// Where the pointer was as it opened. What came up under it wasn't pointed at.
+    /// Where the pointer was as it opened, or as a key was last pressed. What has come under it since
+    /// isn't pointed at until it moves, which the browser may say it did as pages do.
     resting: Option<(f32, f32)>,
-    pointer: (f32, f32),
+    pub pointer: (f32, f32),
     /// None in a window that has no pins or shelves.
     shelves: Option<Vec<Shelf>>,
     /// The shelf whose pages are listed, or none for the window's own tabs.
@@ -368,9 +371,9 @@ impl Tabs {
             downloads: self
                 .downloads_summary()
                 .map(|summary| download_list::capsule_width(&summary)),
-            // They do what they do to the active tab's page.
-            extensions: self.extensions_width().filter(|_| self.shown_elsewhere().is_none()),
+            extensions: self.extensions_width(),
             address: view::address_width(self),
+            has_spot: self.split.is_some(),
         };
         let layout = Layout::new(self.size, contents, self.hold.get().filter(|_| self.open));
         if self.open {
@@ -447,6 +450,17 @@ impl Tabs {
             _ => None,
         };
         (tab.is_some() || page.is_some()).then(|| Row { item: item.clone(), tab, page })
+    }
+
+    /// Extensions do what they do to the active tab's page, which is to be the one that's shown.
+    pub fn use_extension(&mut self, event: Event) {
+        match self.shown_elsewhere().map(|tab| tab.map(|tab| tab.id)) {
+            Some(Some(tab)) => self.events.push_back(Event::GoTo(tab)),
+            // A pin or a shelf's page opens for it.
+            Some(None) => self.selected.clone().iter().for_each(|item| self.pick(item)),
+            None => {}
+        }
+        self.events.push_back(event);
     }
 
     /// The tab whose page is on the card, if it isn't the active one's, or none for a page that
@@ -620,6 +634,7 @@ impl Tabs {
 
     /// Whether the key was the tabs'.
     pub fn key(&mut self, event: &KeyEvent) -> bool {
+        self.resting = Some(self.pointer);
         match &event.key {
             Key::Text(text) if event.mods.alt => {
                 if let Some(digit) = text.chars().next().and_then(|c| c.to_digit(10)) {

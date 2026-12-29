@@ -7,7 +7,9 @@
 #include <string>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "chrome/browser/devtools/devtools_contents_resizing_strategy.h"
 #include "fiber/browser/dialogs/prompt_ui.h"
@@ -44,6 +46,8 @@ class Accelerator;
 
 namespace fiber {
 
+class CardPicture;
+class CardPictures;
 class FiberBrowserWindow;
 class FiberDownloads;
 class FiberExtensionsToolbar;
@@ -145,7 +149,8 @@ class WindowUI : public ui::BaseWindow,
   // one of FIBER_UI_SWITCHED on.
   void DidGoToPage(int how, bool down);
   // What the active tab's page looks like, as it's about to close.
-  void WillClosePage(content::WebContents* contents, const SkBitmap& picture);
+  void WillClosePage(content::WebContents* contents,
+                     scoped_refptr<CardPicture> picture);
   // Whether the pages move as the user goes from one to another.
   bool MovesPages() const;
   // Tells the UI once the page has drawn in the window.
@@ -222,10 +227,11 @@ class WindowUI : public ui::BaseWindow,
   void PlacePeek(const FiberUiPanel* card, float cover) final;
   void PlaceSwipe(float x) final;
   void PlaceColumn(const FiberUiPanel* front, const FiberUiPanel* left) final;
-  void PlaceCards(const FiberUiPanel* active, const FiberUiPanel* shown) final;
+  void PlaceBack(const FiberUiPanel* active, const FiberUiPanel* shown) final;
+  void ShowCards(base::span<const FiberUiCard> cards) final;
+  void SetNearTabs(base::span<const int32_t> tabs) final;
   void ShowPageOf(int32_t tab) final;
   void SetBackdropOf(int32_t tab) final;
-  void FindPicture(int32_t tab) final;
   void HandleTabEvent(const FiberUiEvent& event) final;
 
   // PagesView::Delegate:
@@ -266,6 +272,13 @@ class WindowUI : public ui::BaseWindow,
   void FinishHistorySwipe(bool landed);
   // Those that the window shows for the active tab.
   std::vector<PagesView::Page> GetShownPages() const;
+  // Takes a picture of the page, for its card, and keeps it in the window until
+  // then.
+  void TakePicture(content::WebContents* contents);
+  void DidTakePicture(base::WeakPtr<content::WebContents> page, int32_t tab);
+  void PutOutOfSight(content::WebContents* contents);
+  // No longer shows the page of a tab that isn't active.
+  void LeaveCardPage();
   // As the window goes to `next`, keeps the pages it shows for them to go, once
   // DidGoToPage() says how.
   void KeepLeftPages(content::WebContents* next);
@@ -312,10 +325,13 @@ class WindowUI : public ui::BaseWindow,
   // Those that came in their place, and the area they came to.
   std::vector<base::WeakPtr<content::WebContents>> came_pages_;
   gfx::Rect came_to_;
-  SkBitmap closed_picture_;
+  scoped_refptr<CardPicture> closed_picture_;
+  std::unique_ptr<CardPictures> pictures_;
   // The page of another tab, shown on its card while the window is back from
   // the active one's.
   base::WeakPtr<content::WebContents> card_page_;
+  // Those that TakePicture() has yet to be done with.
+  std::vector<base::WeakPtr<content::WebContents>> drawing_pages_;
   base::WeakPtrFactory<WindowUI> weak_factory_{this};
 };
 

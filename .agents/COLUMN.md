@@ -60,13 +60,28 @@ more. In a smaller one the list is over the page, as it always was.
 - **It's the page itself,** not a picture: the active tab's, and that of a row
   the user rests on for a moment, which isn't made active for that. The others
   are pictures. A tab that hasn't been looked at has its icon on a plain card.
+- **Resting on a tab from an earlier session loads it,** and it keeps its picture
+  from then on, even if the user goes on before it has drawn: the page stays in
+  the window, out of sight, until it has (`WindowUI::TakePicture()`), as one that's
+  in no window doesn't draw on the Mac. The 64 nearest have a small picture ready,
+  so that no card is plain however fast they pass, and the next few a sharp one.
+- **It all moves by one share.** The card's place and size are each the same share
+  of the way there, so that every point of the page goes in a straight line. With
+  a curve of its own for its place, the page's right side went in, out and in
+  again.
 - **What it left stays beside what it goes to,** however far down the list that
   is, so what's seen going is always the page that was there.
-- **The address and the extensions are on the card,** as they're the page's. For
-  another tab's card there's only its address, and pressing that goes there and
-  edits it.
+- **The address and the extensions are over the list,** always as wide and always
+  there. They were on the card, where each one that passed covered them, the
+  address changed its width with every row, and the extensions went with any card
+  but the active tab's. The address is that of the card, or for a pin or a
+  shelf's page that isn't open, the one it opens at; pressing it goes there and
+  edits it. An extension is for the card too: using one with another tab's card up
+  goes to that tab first, with the tabs still open.
 - **A row dropped on the card** goes on the right of its page, which makes room
-  as the row's held there. A split's right tab has its icon over its side.
+  as the row's held there. A split's right tab has its icon beside the address.
+- **The keys win over a pointer that isn't moving,** as pages that move under it
+  have the browser say that it did.
 - **Rows have only titles,** with the host for two of the same title. The ones
   used last are brighter, so that one list shows both what's where and what's
   recent.
@@ -108,22 +123,42 @@ go lands. It's the same view as ⌘S, passing through.
 | | `column/page_pictures.cc` | A picture of each tab's page as it was last seen, as a JPEG, of about 200 KB in a window of 1784x1109, where a bitmap of all its pixels is 32 MB. |
 | | `column/page_drawn.cc` | When a page that was just put in the window has drawn. |
 | | `window/window_ui.cc` | Keeps the pages that are being left until they've gone, and puts them all where the UI has them. |
-| | `window/pages_view.cc` | Each platform's: where a page is, and what's behind them all. |
+| | `column/card_pictures.cc` | The pictures of the cards that show or are near, ready to draw (`card_picture.h`). |
+| | `window/pages_view.cc` | Each platform's: where a page is, the cards over and under them (`page_cards_*`), and what's behind them all. |
 | `frontend/src/` | `column/mod.rs` | Going from one page to another. |
 | | `column/back.rs` | Stepping back: the cards, and which pages are live. |
 | | `column/edge.rs` | Pages opened behind. |
 | | `tabs/held.rs` | The quick switch. |
 | | `tabs/layout.rs` | Where the list goes beside a card, and over the page. |
 
-- **The UI is one picture over the pages,** so what's behind a live page is the
-  browser's to draw: the backdrop is a tiny, blurred, dark picture of the page,
-  stretched (`PagesView::SetBackdrop()`).
+- **What moves is the browser's.** The UI only says where the pages and the cards
+  go (`fiber_ui_column()`, `fiber_ui_back()`, `fiber_ui_cards()`), and each is a
+  layer that the platform's compositor moves. The UI is one picture as big as the
+  window, and drawing it again for each frame of a move took a 5K display's 8 ms.
+  So a frame where only the pages move draws nothing (`FIBER_UI_MOVED`), and
+  what the UI does draw by where they are is in `Ui::along()`.
+- **What's behind a live page** is the browser's too: the backdrop is a tiny,
+  blurred, dark picture of the page, stretched (`PagesView::SetBackdrop()`).
 - **A tab that closes takes its page with it,** so its picture is taken first,
   as a peek's is, and is all that can be shown of it. The tab closes once it's
   there or 250 ms have gone by. Any other page that's left is live until it has
   gone.
-- **Moves start at their first frame,** however long the browser takes to get to
+- **Moves go by when the display shows each frame,** not by when it's worked out
+  (`Host::begin_frame()`). That's some milliseconds later after a key, say, and
+  with frames shown evenly but drawn for uneven times, 120 a second look like 90.
+- **And they start at their first frame,** however long the browser takes to get to
   that, or a slow one would miss most of the way.
+- **Nothing big is done in the middle of one.** What a key does to the list is
+  worked out with the next frame, and putting a page in the window, or its picture
+  behind the cards, waits until they've stopped.
+- **On the Mac, pages don't wait for the UI.** What it draws is shown in the same
+  transaction as the panels under it, which then waits for the GPU, but not while
+  only pages move (`fiber_ui_moves_apart()`).
+- **On the Mac, glass doesn't move by its view's frame.** AppKit lays it out
+  again each time, and ten of them took 3.3 ms of each frame's 8.3 on an M5 Pro,
+  where their layers take 0.06. They move what's in those (`sublayerTransform`),
+  as AppKit sets a view's own `transform` itself. Cards are layers with no views.
+  Pages do move by their frames, at under 0.1 ms.
 - **A page is never clear.** Chromium doesn't have a visible window with no
   opacity, so one that's out of sight is put below the window.
 - **As a page is hidden, it mustn't have views' focus,** or views gives it to

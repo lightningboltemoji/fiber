@@ -36,6 +36,7 @@ class ScrollEvent;
 
 namespace fiber {
 
+class FrameLog;
 class OverlayExtensions;
 class OverlayExtensionWindow;
 class OverlayFindBar;
@@ -82,15 +83,17 @@ class UiOverlay {
                              const FiberUiPanel* left) = 0;
     // Puts what the window shows of the active tab, and of the one that
     // ShowPageOf() was last called for, in these, or for null, where they
-    // belong, without the latter. See fiber_ui_cards().
-    virtual void PlaceCards(const FiberUiPanel* active,
-                            const FiberUiPanel* shown) = 0;
+    // belong, without the latter. See fiber_ui_back().
+    virtual void PlaceBack(const FiberUiPanel* active,
+                           const FiberUiPanel* shown) = 0;
+    // Draws these, or none, with the pages. See fiber_ui_cards().
+    virtual void ShowCards(base::span<const FiberUiCard> cards) = 0;
+    // The tabs whose pictures the next ones may be of, or none.
+    virtual void SetNearTabs(base::span<const int32_t> tabs) = 0;
     // Shows the page of a tab that isn't active, or no longer any other.
     virtual void ShowPageOf(int32_t tab) = 0;
     // Has what's behind the cards be of the tab's page.
     virtual void SetBackdropOf(int32_t tab) = 0;
-    // Calls SetPicture() with what the tab's page looks like.
-    virtual void FindPicture(int32_t tab) = 0;
     // The user did one of FIBER_UI_SELECT_TAB on, but for those that are the
     // overlay's.
     virtual void HandleTabEvent(const FiberUiEvent& event) = 0;
@@ -121,6 +124,7 @@ class UiOverlay {
   // Null until there's a GPU to draw it with.
   FiberUi* ui() const { return ui_; }
   UiSurface& surface() const { return *surface_; }
+  FrameLog* frame_log() const { return frame_log_.get(); }
   base::WeakPtr<UiOverlay> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
 
   // Stays in front of a page that was just added to the window.
@@ -145,12 +149,8 @@ class UiOverlay {
   // The page it landed on shows, or it's over anyway.
   void EndSwipe();
   // `area` shows other pages than before, which are on their way there. `how`
-  // is one of FIBER_UI_SWITCHED on, and `picture` of a page that closed. See
-  // fiber_ui_move_column().
-  void MoveColumn(int how,
-                  bool down,
-                  const gfx::Rect& area,
-                  const SkBitmap& picture);
+  // is one of FIBER_UI_SWITCHED on. See fiber_ui_move_column().
+  void MoveColumn(int how, bool down, const gfx::Rect& area);
   void StopColumn();
   // Has a new tab that stopped short go the rest of the way.
   void FinishColumn();
@@ -158,9 +158,13 @@ class UiOverlay {
   void PlaceColumn();
   // Whether the window is back from its page, or on its way there or home.
   bool StepsBack() const { return backdrop_.has_value(); }
+  int32_t BackdropTab() const { return backdrop_.value_or(0); }
   // Has the delegate put the pages where the cards are.
   void PlaceCards();
-  void SetPicture(int32_t tab, const SkBitmap& picture);
+  // Has the next frame do so, as their pictures have changed.
+  void RedrawCards();
+  // The title and icon of what a card is of.
+  std::pair<std::u16string, gfx::Image> GetFace(const FiberUiCard& card) const;
   void SetPageDrawn(int32_t tab);
   void SetPins(const std::vector<PinState>& pins,
                const std::vector<ShelfState>& shelves);
@@ -312,6 +316,8 @@ class UiOverlay {
 
   // Has the UI and its buffers fit the window. Returns whether there are any.
   bool UpdateSize();
+  // What would hold up the first time that the tabs open.
+  void GetTabsReady();
   // Has the UI show what this does, with what it needs for that.
   void ShowInUi();
   // Has the UI show that instead of what it shows, and moves the focus.
@@ -359,6 +365,11 @@ class UiOverlay {
   // The tab whose page is behind the cards, or 0 for none yet, while there are
   // any.
   std::optional<int32_t> backdrop_;
+  // Whether there are any cards.
+  bool shows_cards_ = false;
+  bool redraws_cards_ = false;
+  // If it's asked for.
+  const std::unique_ptr<FrameLog> frame_log_;
   std::vector<raw_ptr<OverlayPrompt>> prompts_;
   int32_t last_prompt_id_ = 0;
   bool shows_passthrough_ = false;

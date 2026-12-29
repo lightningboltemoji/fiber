@@ -51,11 +51,12 @@ const MIN_STEPPED: (f32, f32) = (960., 600.);
 const LIST_WIDTH: f32 = 308.;
 const LIST_MARGIN: f32 = 32.;
 const LIST_GAP: f32 = 40.;
-/// Between two cards, which has the address and the extensions of the lower one.
-pub const CARD_GAP: f32 = 56.;
+/// What takes in the list beside a card, and its shadow.
+pub const NARROW: f32 = LIST_MARGIN + LIST_WIDTH + 100.;
+/// Between two cards.
+pub const CARD_GAP: f32 = 24.;
 /// The least that shows of the cards above and below, but for the gap.
 const PEEKING: f32 = 48.;
-const HEADER_WAVE: f32 = 0.1;
 
 const BAR_RIM: f32 = 5.;
 /// How far each segment reaches under the next, so that their names sit closer together than their
@@ -79,6 +80,8 @@ pub struct Contents<'a> {
     pub extensions: Option<f32>,
     /// How wide the address is, unless it's cut short.
     pub address: f32,
+    /// Whether the split's spot shows beside a card, which takes what's dropped itself.
+    pub has_spot: bool,
 }
 
 /// What stays in place as what's shown changes, until the overlay closes or the window resizes.
@@ -204,7 +207,8 @@ impl Layout {
         if let Some(card) = card(size) {
             return Self::beside(card, size, contents, hold);
         }
-        let Contents { rows, pins, explains_empty, bar, downloads, extensions, address } = contents;
+        let Contents { rows, pins, explains_empty, bar, downloads, extensions, address, .. } =
+            contents;
         let width = MAX_WIDTH.min(size.0 - 2. * SIDE_MARGIN).max(0.);
         let x = ((size.0 - width) / 2.).round();
         let columns = (((width + SPACING) / PIN_STEP) as usize).max(1);
@@ -295,13 +299,15 @@ impl Layout {
         }
     }
 
-    /// The pins, the list, the shelves and the downloads from the top down, and the address and the
-    /// extensions on the card.
+    /// From the top down: the address with the split's spot and the extensions beside it, the pins,
+    /// the list, the shelves and the downloads.
     fn beside(card: Rect, size: (f32, f32), contents: Contents, hold: Option<Hold>) -> Self {
-        let Contents { rows, pins, explains_empty, bar, downloads, extensions, address } = contents;
+        let Contents { rows, pins, explains_empty, bar, downloads, extensions, has_spot, .. } =
+            contents;
         let (x, width) = (LIST_MARGIN, LIST_WIDTH);
         let columns = ((width + SPACING) / PIN_STEP) as usize;
-        let highest = MIN_TOP + pins.div_ceil(columns) as f32 * PIN_STEP;
+        let above = CAPSULE + SPACING + pins.div_ceil(columns) as f32 * PIN_STEP;
+        let highest = MIN_TOP + above;
         let row_below = |is_there: bool| if is_there { SPACING + CAPSULE } else { 0. };
         let below = row_below(bar.is_some()) + row_below(downloads.is_some());
         let content_height = rows_height(rows.max(explains_empty.into()));
@@ -333,16 +339,13 @@ impl Layout {
             w: PIN,
             h: PIN,
         };
-        let header = card.y - (CARD_GAP + CAPSULE) / 2.;
-        let extensions = extensions.map(|w| Rect { x: card.right() - w, y: header, w, h: CAPSULE });
-        let header_end = extensions.map_or(card.right(), |extensions| extensions.x - SPACING);
-        let spot = Rect { x: header_end - SPOT, y: header, w: SPOT, h: SPOT };
-        let address = Rect {
-            x: card.x,
-            y: header,
-            w: address.min(spot.x - SPACING - card.x).max(0.),
-            h: CAPSULE,
-        };
+        // Always as wide, however long the address is, as it changes with each row that's passed.
+        let y = top - above;
+        let extensions = extensions.map(|w| Rect { x: panel.right() - w, y, w, h: CAPSULE });
+        let end = extensions.map_or(panel.right(), |extensions| extensions.x - SPACING);
+        let spot = Rect { x: end - SPOT, y, w: SPOT, h: SPOT };
+        let end = if has_spot { spot.x - SPACING } else { end };
+        let address = Rect { x, y, w: (end - x).max(0.), h: CAPSULE };
         let bar_rect = bar.map(|(widths, button)| Bar::new(panel, panel.right(), widths, button));
         let downloads_top = panel.bottom() + row_below(bar.is_some()) + SPACING;
         let downloads =
@@ -414,9 +417,6 @@ impl Layout {
         const BESIDE_SPEED: f32 = 700.;
         const PANEL_SPEED: f32 = 4200.;
         let distance = |rect: &Rect| rect.distance(self.panel.x, self.panel.y);
-        if self.card.is_some_and(|card| rect.x >= card.x) {
-            return HEADER_WAVE;
-        }
         if self.beside && (rect == self.address || Some(rect) == self.extensions) {
             return distance(&rect) / BESIDE_SPEED;
         }

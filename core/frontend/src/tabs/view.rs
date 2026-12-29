@@ -1,11 +1,11 @@
 //! Draws the tab overlay. Each piece comes and goes on its own delay, as a wave from the panel's
 //! top left corner, which closing plays back quicker.
 
-use std::{borrow::Cow, time::Duration};
+use std::{borrow::Cow, hash::Hash, time::Duration};
 
 use rune::{
     Anim, Color, El, Icon, Pixels, ScrollSpec, Spring, SpringPair, SurfaceFit, Transition, Tx, col,
-    el, row, text,
+    el, memo, row, text,
     tok::{TextStyle, type_::BODY},
 };
 
@@ -152,7 +152,6 @@ pub fn view(tabs: &Tabs, back: &Back) -> El {
         return root;
     }
     let layout = tabs.layout();
-    let header = if layout.card.is_some() { back.header() } else { 1. };
     let outside = el()
         .key("outside")
         .absolute(0., 0.)
@@ -164,17 +163,17 @@ pub fn view(tabs: &Tabs, back: &Back) -> El {
     root.child(outside)
         .children(back::targets(back))
         .children(layout.card.is_none().then(|| pool(tabs, &layout)))
-        .child(address(tabs, &layout).opacity(header))
+        .child(address(tabs, &layout))
         .child(panel(tabs, &layout))
         .children(
             tabs.pins.iter().enumerate().map(|(index, pin)| pin_view(tabs, &layout, index, pin)),
         )
         .children(bead(tabs, &layout))
         .children(shelf_bar::view(tabs, &layout))
-        .children(split::view(tabs, &layout).map(|spot| spot.opacity(header)))
+        .children(split::view(tabs, &layout))
         .children(carried_view(tabs))
         .children(download_list::view(tabs, &layout))
-        .children(extensions::view(tabs, &layout, header))
+        .children(extensions::view(tabs, &layout))
 }
 
 impl Tabs {
@@ -201,28 +200,74 @@ fn pool(tabs: &Tabs, layout: &Layout) -> El {
 }
 
 /// Of the page that's shown, which may be another than the active tab's.
-fn address_label(tabs: &Tabs) -> (Cow<'_, str>, Color) {
-    if let Some(tab) = tabs.shown_elsewhere() {
-        let url = tab.map_or(String::new(), Tab::full_url);
-        return (url.trim_end_matches('/').to_owned().into(), Color::WHITE);
+impl Tabs {
+    /// Has the fonts that its titles need loaded, which the first time would hold up its opening.
+    pub fn get_ready(&self) {
+        for weight in [400., 600.] {
+            for row in self.rows() {
+                rune::text::measure(title_of(row.title()), &[], weigh(TITLE, weight), None);
+            }
+        }
     }
-    match tabs.address.as_str() {
-        "" => ("Search or enter address".into(), ink(0x66)),
-        address => (address.into(), Color::WHITE),
+}
+
+/// The page's address, its host apart from the rest of it, or what to do where there's none.
+struct Address<'a> {
+    host: Cow<'a, str>,
+    path: &'a str,
+    is_hint: bool,
+}
+
+impl Address<'_> {
+    fn whole(&self) -> String {
+        [&*self.host, self.path].concat()
+    }
+}
+
+fn address_of(tabs: &Tabs) -> Address<'_> {
+    let hint = || Address { host: "Search or enter address".into(), path: "", is_hint: true };
+    if layout::card(tabs.size).is_none() {
+        return match tabs.address.as_str() {
+            "" => hint(),
+            address => Address { host: address.into(), path: "", is_hint: false },
+        };
+    }
+    // Beside a card it's the card's, as each is passed. A pin or a shelf's page that isn't open has
+    // the one it opens at.
+    let url = match (tabs.shown_elsewhere(), &tabs.selected) {
+        (Some(_), Some(item)) => tabs.row_of(item).and_then(|row| row.url()),
+        // The one that's in use: a split's right tab too, or the peek over it.
+        _ => tabs.active.and_then(|active| {
+            let own = || tabs.tabs.iter().find(|tab| tab.id == active);
+            tabs.peek_over(active).or_else(own).map(|tab| &tab.url)
+        }),
+    };
+    match url.filter(|(origin, _)| !origin.starts_with("fiber://newtab")) {
+        Some((origin, path)) => {
+            Address { host: origin.into(), path: path.trim_end_matches('/'), is_hint: false }
+        }
+        None => hint(),
     }
 }
 
 /// Unless it's cut short.
 pub fn address_width(tabs: &Tabs) -> f32 {
     let icon = if tabs.incognito { INCOGNITO_ICON + ADDRESS_GAP } else { 0. };
-    2. * ADDRESS_INSET + icon + rune::text::measure(&address_label(tabs).0, &[], TITLE, None).0
+    let whole = address_of(tabs).whole();
+    2. * ADDRESS_INSET + icon + rune::text::measure(&whole, &[], TITLE, None).0
 }
 
 fn address(tabs: &Tabs, layout: &Layout) -> El {
-    let (label, color) = address_label(tabs);
+    let address = address_of(tabs);
+    let color = if address.is_hint { ink(0x66) } else { Color::WHITE };
+    let words = row()
+        .grow(1.)
+        .min_w(0.)
+        .child(text(&*address.host).font(TITLE).color(color).max_w_full().truncate_middle())
+        .child(text(address.path).font(TITLE).color(ink(0x73)).grow(1.).min_w(0.).truncate());
     let capsule = glass(row(), layout::CAPSULE / 2.)
         .key("address")
-        .label(&*label)
+        .label(address.whole())
         .h(layout::CAPSULE)
         .max_w_full()
         .px(ADDRESS_INSET)
@@ -231,7 +276,9 @@ fn address(tabs: &Tabs, layout: &Layout) -> El {
         .on_press(|ui: &mut Ui| ui.tabs.press_address())
         .gap(ADDRESS_GAP)
         .children(tabs.incognito.then(|| rune::icon(&INCOGNITO, INCOGNITO_ICON).color(color)))
-        .child(text(&*label).font(TITLE).color(color).truncate_middle());
+        .child(words);
+    // Beside a card it keeps its width, whatever's in it.
+    let capsule = if layout.card.is_some() { capsule.w_full() } else { capsule };
     let away = if layout.beside { (-SIDE_TRAVEL, 0.) } else { (0., -TRAVEL) };
     let slot = place(row().key("address-slot"), layout.address).frame_motion(LAYOUT);
     let slot = if layout.beside { slot.justify_end() } else { slot };
@@ -297,10 +344,18 @@ fn panel(tabs: &Tabs, layout: &Layout) -> El {
                         .chain(guest.iter().map(|(to, row)| (*to, row)))
                         .map(|(index, row)| {
                             let url = match layout.card {
-                                Some(_) => host_view(&rows, row),
-                                None => url_view(row),
+                                Some(_) if !has_twin(&rows, row) => Beside::Nothing,
+                                Some(_) => Beside::Host,
+                                None => Beside::Url,
                             };
-                            row_view(tabs, index, row, row_width, url)
+                            let build = || row_view(tabs, index, row, row_width, url);
+                            // It goes by where it's held, frame by frame.
+                            if tabs.dragged.is_some() || tabs.carried.is_some() {
+                                return build();
+                            }
+                            // Going from one to the next changes two of them.
+                            let looks = row_looks(tabs, index, row, row_width, url);
+                            memo(key(&row.item), looks, build)
                         }),
                 ),
         )
@@ -362,11 +417,11 @@ fn selected(tabs: &Tabs, item: &Item) -> Selected {
 /// `lift` is how far it has come out of the list.
 fn title_view(tabs: &Tabs, shown: &Row, lift: f32) -> El {
     let is_active = shown.tab.is_some_and(|tab| tabs.leads(tab.id));
-    let recency = || shown.tab.and_then(|tab| tabs.recency(tab.id));
+    let recency = || shown.tab.and_then(|tab| recent_place(tabs, tab.id));
     let color = match () {
         _ if is_active => Color::WHITE,
         _ if shown.tab.is_none() => ink(0x66),
-        _ => ink(recency().and_then(|place| RECENT.get(place).copied()).unwrap_or(EARLIER)),
+        _ => ink(recency().map_or(EARLIER, |place| RECENT[place])),
     };
     text(title_of(shown.title()))
         .font(weigh(TITLE, if is_active { 600. } else { 400. }))
@@ -374,10 +429,42 @@ fn title_view(tabs: &Tabs, shown: &Row, lift: f32) -> El {
         .truncate()
 }
 
-/// Beside a card, which has room for its address, only what tells it from others of the same name.
-fn host_view(rows: &[Row], shown: &Row) -> Option<El> {
-    let is_twin = |row: &Row| row.item != shown.item && row.title() == shown.title();
-    let (origin, _) = shown.url().filter(|_| rows.iter().any(is_twin))?;
+/// What of its address a row has: beside a card, which there's room for it with, only what tells it
+/// from others of the same name.
+#[derive(Clone, Copy, Hash, PartialEq)]
+enum Beside {
+    Nothing,
+    Host,
+    Url,
+}
+
+fn has_twin(rows: &[Row], shown: &Row) -> bool {
+    rows.iter().any(|row| row.item != shown.item && row.title() == shown.title())
+}
+
+/// All that `row_view` goes by, for it to be built again once any of that changes.
+fn row_looks(tabs: &Tabs, index: usize, shown: &Row, width: f32, url: Beside) -> impl Hash {
+    let (item, tab) = (&shown.item, shown.tab.map(|tab| tab.id));
+    let icon = |pixels: Option<&Pixels>| pixels.map(Pixels::id);
+    let peek = tab.and_then(|tab| tabs.peek_over(tab));
+    let near_close = tabs.near_close.as_ref().filter(|(near, _)| near == item).map(|(_, on)| *on);
+    (
+        (index, tabs.place(item, index), width.to_bits(), url, tab),
+        (shown.title().to_owned(), shown.url().cloned(), icon(shown.favicon())),
+        (shown.tab.is_some_and(|tab| tab.loading), tabs.numbered, near_close),
+        (tab.is_some_and(|tab| tabs.leads(tab)), tab.and_then(|tab| recent_place(tabs, tab))),
+        (tabs.is_selected(item), tabs.naming.is_some()),
+        peek.map(|peek| (icon(peek.favicon.as_ref()), peek.url.0.clone())),
+    )
+}
+
+/// Among those used last, which are brighter.
+fn recent_place(tabs: &Tabs, tab: i32) -> Option<usize> {
+    tabs.recency(tab).filter(|place| *place < RECENT.len())
+}
+
+fn host_view(shown: &Row) -> Option<El> {
+    let (origin, _) = shown.url()?;
     let color = ink(if shown.tab.is_none() { 0x40 } else { 0x66 });
     Some(text(origin.as_str()).font(URL).color(color).max_w_frac(0.5).truncate_middle())
 }
@@ -394,8 +481,13 @@ fn url_view(shown: &Row) -> Option<El> {
     })
 }
 
-fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32, url: Option<El>) -> El {
+fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32, url: Beside) -> El {
     let item = &shown.item;
+    let url = match url {
+        Beside::Nothing => None,
+        Beside::Host => host_view(shown),
+        Beside::Url => url_view(shown),
+    };
     let dragged = tabs.dragged.as_ref().filter(|dragged| dragged.item == *item);
     let lifted = dragged.filter(|dragged| !dragged.is_off_list());
     let top = lifted.map_or(layout::row_top(tabs.place(item, index)), |lifted| lifted.at.1);

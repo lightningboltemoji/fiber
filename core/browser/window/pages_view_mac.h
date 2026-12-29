@@ -8,6 +8,7 @@
 #include "base/memory/raw_ptr.h"
 #include "fiber/browser/window/pages_view.h"
 
+@class FiberPageCards;
 @class FiberPagePane;
 @class FiberPagesContainer;
 @class FiberViewBlur;
@@ -37,6 +38,7 @@ class PagesViewMac : public PagesView {
   void Transform(content::WebContents* contents,
                  const FiberUiPanel* card) override;
   void SetBackdrop(const SkBitmap& picture) override;
+  void ShowCards(const std::vector<Card>& cards) override;
   void Round(content::WebContents* contents, const float* radius) override;
   void Slide(content::WebContents* contents, float x) override;
   void Cover(content::WebContents* contents, float cover) override;
@@ -60,6 +62,8 @@ class PagesViewMac : public PagesView {
   FiberPagesContainer* __strong container_;
   FiberViewBlur* __strong blur_;
   CALayer* __strong backdrop_;
+  FiberPageCards* __strong cards_behind_;
+  FiberPageCards* __strong cards_;
   bool has_veil_ = false;
   // Each of the pages', by its address, as they may be gone before their panes.
   std::map<const void*, FiberPagePane * __strong> panes_;

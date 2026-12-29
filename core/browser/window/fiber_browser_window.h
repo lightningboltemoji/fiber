@@ -30,6 +30,7 @@ class SkBitmap;
 
 namespace fiber {
 
+class CardPicture;
 class DownloadsWait;
 class FiberStatusBubble;
 class PinnedTabs;
@@ -344,9 +345,11 @@ class FiberBrowserWindow : public BrowserWindow,
       const input::NativeWebKeyboardEvent& event) const;
   // Its page used an Escape (see fiber/renderer/page_keys.h).
   void PeekDidUseEscape(tabs::TabHandle peek);
+  // What it looked like, as `peek` if it is one or else as `page`, if it's
+  // known.
   void DidSnapshotTab(tabs::TabHandle tab,
-                      bool is_peek,
-                      const SkBitmap& snapshot);
+                      const SkBitmap& peek,
+                      scoped_refptr<CardPicture> page);
   void CloseTabNow(tabs::TabInterface* tab);
   // Session restore hides each tab it restores in the background, after the
   // UI may have put its page on screen beside the active one (a split's, a

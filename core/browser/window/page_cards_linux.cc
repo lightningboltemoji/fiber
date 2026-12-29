@@ -1,0 +1,234 @@
+#include "fiber/browser/window/page_cards_linux.h"
+
+#include <algorithm>
+#include <functional>
+#include <memory>
+#include <set>
+#include <utility>
+
+#include "base/functional/bind.h"
+#include "base/functional/callback.h"
+#include "cc/paint/paint_flags.h"
+#include "fiber/browser/column/card_picture.h"
+#include "third_party/skia/include/core/SkColor.h"
+#include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/compositor/layer.h"
+#include "ui/gfx/canvas.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/rounded_corners_f.h"
+#include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/size_conversions.h"
+#include "ui/gfx/geometry/transform.h"
+#include "ui/gfx/shadow_value.h"
+#include "ui/gfx/skia_paint_util.h"
+
+namespace fiber {
+
+namespace {
+
+constexpr SkColor kPlainColor = SkColorSetRGB(0x22, 0x22, 0x26);
+constexpr int kShadowBlur = 40;
+
+// A layer of a card, which is painted once and then only moves and fades.
+class Part : public views::View {
+  METADATA_HEADER(Part, views::View)
+
+ public:
+  using Paint = base::RepeatingCallback<void(gfx::Canvas*, const gfx::Size&)>;
+
+  Part() {
+    SetPaintToLayer();
+    layer()->SetFillsBoundsOpaquely(false);
+  }
+
+  void SetPaint(Paint paint) {
+    paint_ = std::move(paint);
+    SchedulePaint();
+  }
+
+  void Fade(float opacity) {
+    SetVisible(opacity > 0);
+    layer()->SetOpacity(opacity);
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    if (paint_) {
+      paint_.Run(canvas, size());
+    }
+  }
+
+ private:
+  Paint paint_;
+};
+
+BEGIN_METADATA(Part)
+END_METADATA
+
+void PaintLook(scoped_refptr<CardPicture> look,
+               gfx::Canvas* canvas,
+               const gfx::Size& size) {
+  canvas->DrawColor(kPlainColor);
+  if (!look) {
+    return;
+  }
+  const gfx::ImageSkia& image = look->image();
+  gfx::Rect to(size);
+  gfx::Size from = image.size();
+  if (!look->size().IsEmpty()) {
+    to.ClampToCenteredSize(gfx::ToRoundedSize(look->size()));
+  } else {
+    // Its top left, for a card of another shape.
+    from = gfx::ScaleToFlooredSize(from, look->ShownWidth(gfx::SizeF(size)),
+                                   look->ShownHeight(gfx::SizeF(size)));
+  }
+  canvas->DrawImageInt(image, 0, 0, from.width(), from.height(), to.x(), to.y(),
+                       to.width(), to.height(), /*filter=*/true);
+}
+
+void PaintEdge(float radius, gfx::Canvas* canvas, const gfx::Size& size) {
+  cc::PaintFlags flags;
+  flags.setAntiAlias(true);
+  flags.setStyle(cc::PaintFlags::kStroke_Style);
+  flags.setStrokeWidth(1);
+  flags.setColor(SK_ColorWHITE);
+  gfx::RectF edge{gfx::SizeF(size)};
+  edge.Inset(0.5f);
+  canvas->DrawRoundRect(edge, radius, flags);
+}
+
+void PaintShadow(float radius, gfx::Canvas* canvas, const gfx::Size& size) {
+  cc::PaintFlags flags;
+  flags.setAntiAlias(true);
+  flags.setColor(SK_ColorTRANSPARENT);
+  flags.setLooper(gfx::CreateShadowDrawLooper(
+      {gfx::ShadowValue(gfx::Vector2d(), kShadowBlur, SK_ColorBLACK)}));
+  gfx::RectF inside{gfx::SizeF(size)};
+  inside.Inset(kShadowBlur);
+  canvas->DrawRoundRect(inside, radius, flags);
+}
+
+}  // namespace
+
+class PageCardsLinux::Card : public views::View {
+  METADATA_HEADER(Card, views::View)
+
+ public:
+  Card() {
+    SetPaintToLayer(ui::LAYER_NOT_DRAWN);
+    shadow_ = AddChildView(std::make_unique<Part>());
+    inside_ = AddChildView(std::make_unique<views::View>());
+    inside_->SetPaintToLayer(ui::LAYER_NOT_DRAWN);
+    inside_->layer()->SetIsFastRoundedCorner(true);
+    inside_->layer()->SetMasksToBounds(true);
+    picture_ = inside_->AddChildView(std::make_unique<Part>());
+    dark_ = inside_->AddChildView(std::make_unique<Part>());
+    dark_->SetPaint(
+        base::BindRepeating([](gfx::Canvas* canvas, const gfx::Size&) {
+          canvas->DrawColor(SK_ColorBLACK);
+        }));
+    edge_ = inside_->AddChildView(std::make_unique<Part>());
+    picture_->SetPaint(base::BindRepeating(&PaintLook, nullptr));
+  }
+
+  // It's as big as the window's pages, or only half as wide, and scaled, so
+  // that nothing is painted again as it moves.
+  void Show(const PagesView::Card& card, const gfx::Size& window) {
+    const FiberUiPanel& place = card.place;
+    if (place.width <= 0 || place.height <= 0 || window.IsEmpty()) {
+      SetVisible(false);
+      return;
+    }
+    SetVisible(true);
+    const bool is_whole =
+        place.width / place.height > 0.9f * window.width() / window.height();
+    const float height = window.height();
+    const gfx::Size natural(
+        is_whole ? window.width()
+                 : base::ClampRound(place.width * height / place.height),
+        window.height());
+    const float across = place.width / natural.width();
+    const float down = place.height / natural.height();
+    if (size() != natural) {
+      SetSize(natural);
+      const gfx::Rect all(natural);
+      inside_->SetBoundsRect(all);
+      picture_->SetBoundsRect(all);
+      dark_->SetBoundsRect(all);
+      edge_->SetBoundsRect(all);
+      gfx::Rect shadow = all;
+      shadow.Outset(kShadowBlur);
+      shadow_->SetBoundsRect(shadow);
+    }
+    gfx::Transform transform;
+    transform.Translate(place.x, place.y);
+    transform.Scale(across, down);
+    layer()->SetTransform(transform);
+    layer()->SetOpacity(std::max(place.opacity, 0.01f));
+    const float radius = place.radius / across;
+    inside_->layer()->SetRoundedCornerRadius(gfx::RoundedCornersF(radius));
+    picture_->Fade(card.picture);
+    dark_->Fade(card.dimming);
+    edge_->Fade(card.edge);
+    shadow_->Fade(card.shadow);
+    if (std::exchange(look_, card.look) != card.look) {
+      picture_->SetPaint(base::BindRepeating(&PaintLook, look_));
+    }
+    // Its corners hardly change size once it's back.
+    if (std::abs(radius_ - radius) > 0.5f) {
+      radius_ = radius;
+      edge_->SetPaint(base::BindRepeating(&PaintEdge, radius));
+      shadow_->SetPaint(base::BindRepeating(&PaintShadow, radius));
+    }
+  }
+
+ private:
+  raw_ptr<Part> shadow_;
+  raw_ptr<views::View> inside_;
+  raw_ptr<Part> picture_;
+  raw_ptr<Part> dark_;
+  raw_ptr<Part> edge_;
+  scoped_refptr<CardPicture> look_;
+  float radius_ = -1;
+};
+
+BEGIN_METADATA(PageCardsLinux, Card)
+END_METADATA
+
+PageCardsLinux::PageCardsLinux(bool is_behind) : is_behind_(is_behind) {
+  SetPaintToLayer(ui::LAYER_NOT_DRAWN);
+  SetCanProcessEventsWithinSubtree(false);
+}
+
+PageCardsLinux::~PageCardsLinux() = default;
+
+void PageCardsLinux::ShowCards(const std::vector<PagesView::Card>& cards) {
+  std::set<std::string> gone;
+  for (const auto& [key, card] : cards_) {
+    gone.insert(key);
+  }
+  size_t order = 0;
+  for (const PagesView::Card& card : cards) {
+    if (card.is_behind != is_behind_) {
+      continue;
+    }
+    raw_ptr<Card>& view = cards_[card.key];
+    if (!view) {
+      view = AddChildView(std::make_unique<Card>());
+    }
+    gone.erase(card.key);
+    view->Show(card, size());
+    if (GetIndexOf(view) != order) {
+      ReorderChildView(view, order);
+    }
+    ++order;
+  }
+  for (const std::string& key : gone) {
+    RemoveChildViewT(std::exchange(cards_[key], nullptr).get());
+    cards_.erase(key);
+  }
+}
+
+BEGIN_METADATA(PageCardsLinux)
+END_METADATA
+
+}  // namespace fiber

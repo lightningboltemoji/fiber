@@ -183,7 +183,12 @@ void UiSurfaceLinux::StopFrames() {
   }
 }
 
+base::TimeTicks UiSurfaceLinux::GetFrameTime() const {
+  return frame_time_;
+}
+
 void UiSurfaceLinux::OnAnimationStep(base::TimeTicks timestamp) {
+  frame_time_ = timestamp;
   overlay_->OnFrame();
 }
 
@@ -279,7 +284,11 @@ FiberUiFrame UiSurfaceLinux::Draw() {
     return FIBER_UI_WAITS;
   }
   const size_t index = buffer - buffers_.begin();
-  const FiberUiFrame frame = Lib()->fiber_ui_frame(overlay_->ui(), index);
+  // About one of the display's after it asked for this.
+  const float rate = parent_->GetHost()->compositor()->refresh_rate();
+  const base::TimeTicks shows = frame_time_ + base::Seconds(1 / rate);
+  const FiberUiFrame frame = Lib()->fiber_ui_frame(
+      overlay_->ui(), index, (shows - base::TimeTicks::Now()).InSecondsF());
   if (frame == FIBER_UI_DREW) {
     ShowBuffer(index);
   }

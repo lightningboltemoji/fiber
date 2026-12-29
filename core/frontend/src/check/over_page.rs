@@ -8,6 +8,7 @@ use fiber_ui::{
 use rune::{Key, Mods, render::Offscreen};
 
 use super::{
+    Drawn,
     tabs::{open_tabs, tab_events},
     *,
 };
@@ -24,7 +25,7 @@ pub fn check_page(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     checks.check("nothing over the page", ends && !host.rt.state.shows_anything(), ());
 
     host.update_page(|page| page.set_loading(true, 0.1));
-    checks.check("a load starting draws nothing", !host.frame(target), ());
+    checks.check("a load starting draws nothing", host.frame(target) == Drawn::Same, ());
     run(host, target, 0.2);
     host.update_page(|page| page.set_loading(false, 1.));
     let ends = run(host, target, 1.);
@@ -46,7 +47,7 @@ pub fn check_page(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
 
     let long = "https://en.wikipedia.org/w/index.php?title=Optical_fiber&action=history&offset=20260114&limit=500&and=so_on_and_so_on_and_so_on_for_longer_than_half_of_it";
     host.update_page(|page| page.set_status("https://example.com/"));
-    checks.check("a link crossed draws nothing", !host.frame(target), ());
+    checks.check("a link crossed draws nothing", host.frame(target) == Drawn::Same, ());
     run(host, target, 0.8);
     let short = host.rect(left);
     let placed = short.is_some_and(|[x, y, w, h]| (x, y, h) == (10., 762., 28.) && w < 200.);
@@ -65,7 +66,7 @@ pub fn check_page(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     checks.check("and then all it needs", whole > Some(800.), whole);
 
     host.update_page(|page| page.point((700., 400.)));
-    let still = !host.frame(target);
+    let still = host.frame(target) == Drawn::Same;
     checks.check("the pointer moving elsewhere draws nothing", still, ());
     host.update_page(|page| page.point((200., 790.)));
     run(host, target, 0.5);
@@ -512,7 +513,7 @@ pub fn check_edge(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let got = tab_events(host);
     checks.check("a click goes to it", got == [Event::Select(15)], got);
     let area = fiber_ui::rect::Rect { x: 0., y: 0., w: 1280., h: 800. };
-    host.update(|ui| ui.column.go(fiber_ui::column::How::Switched, true, area, None));
+    host.update(|ui| ui.column.go(fiber_ui::column::How::Switched, true, area));
     let from = host.rt.state.column.offset();
     checks.check("from where its edge is", from == 746., from);
     run(host, target, 1.);
@@ -760,16 +761,10 @@ pub fn check_bubbles(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
 
 /// Going from one page to another, whose pages the browser moves to where this says.
 pub fn check_column(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
-    use fiber_ui::column::How;
+    use fiber_ui::column::{CLOSED, How};
     let area = fiber_ui::rect::Rect { x: 0., y: 0., w: 1280., h: 800. };
     let go = |host: &mut Host, how: How, down: bool| {
-        host.update(|ui| {
-            let picture = matches!(how, How::Closed).then(|| {
-                let pixels = (0..64 * 40).flat_map(|i| [90, (i % 64) as u8 * 3, 160, 255]);
-                rune::Pixels::from_rgba(64, 40, pixels.collect())
-            });
-            ui.column.go(how, down, area, picture);
-        });
+        host.update(|ui| ui.column.go(how, down, area));
         run(host, target, 0.05);
         host.rt.state.column.frame()
     };
@@ -788,8 +783,10 @@ pub fn check_column(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let front = go(host, How::Switched, false).map_or(0., |frame| frame.front.rect.y);
     checks.check("one further up from above", front < 0. && front > -200., front);
     let front = go(host, How::Closed, true).map(|frame| (frame.front.rect.y, frame.left.is_none()));
-    checks.check("one that closed is a picture", front.is_some_and(|it| it.0 > 0. && it.1), front);
-    save(host, "53-closing");
+    let sheets = |host: &Host| fiber_ui::column::sheets(&host.rt.state.column);
+    let closed = sheets(host).iter().any(|it| it.key == CLOSED && it.picture == 1. && it.is_behind);
+    let is_so = closed && front.is_some_and(|it| it.0 > 0. && it.1);
+    checks.check("one that closed is a picture under it", is_so, front);
     let ends = run(host, target, 2.);
     checks.check("which goes", ends && at_rest(host), ends);
 
@@ -807,7 +804,7 @@ pub fn check_column(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     checks.check("and so does something opened in it", ends && at_rest(host), ends);
     host.update(|ui| {
         ui.column.still = true;
-        ui.column.go(How::Switched, true, area, None);
+        ui.column.go(How::Switched, true, area);
     });
     checks.check("with less motion, it's there at once", at_rest(host), ());
     host.update(|ui| ui.column.still = false);

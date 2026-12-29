@@ -6,6 +6,7 @@
 
 #include "base/time/time.h"
 #include "content/public/browser/web_contents.h"
+#include "fiber/browser/window/page_cards_linux.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/aura/window.h"
 #include "ui/base/cursor/cursor.h"
@@ -79,6 +80,9 @@ PagesViewLinux::PagesViewLinux(Delegate* delegate) : PagesView(delegate) {
   SetBackground(views::CreateSolidBackground(kBackgroundColor));
   last_backdrop_ = AddChildView(std::make_unique<Backdrop>());
   backdrop_ = AddChildView(std::make_unique<Backdrop>());
+  cards_behind_ =
+      AddChildView(std::make_unique<PageCardsLinux>(/*is_behind=*/true));
+  cards_ = AddChildView(std::make_unique<PageCardsLinux>(/*is_behind=*/false));
 }
 
 PagesViewLinux::~PagesViewLinux() = default;
@@ -88,7 +92,8 @@ gfx::Size PagesViewLinux::GetSize() const {
 }
 
 void PagesViewLinux::ShowPages() {
-  for (views::WebView* view : views_) {
+  const std::vector<Page> shown = pages();
+  for (views::WebView* view : std::vector(views_)) {
     if (!std::ranges::contains(pages(), view->web_contents(),
                                &Page::contents)) {
       // Or it's as a peek had it when it's next shown.
@@ -104,8 +109,14 @@ void PagesViewLinux::ShowPages() {
       view->SetVisible(false);
     }
   }
-  for (const Page& page : pages()) {
+  for (const Page& page : shown) {
+    if (shown != pages()) {
+      return;
+    }
     views::WebView* view = ViewFor(page.contents);
+    if (shown != pages()) {
+      return;
+    }
     view->holder()->SetNativeViewCornerRadii(
         gfx::RoundedCornersF(RadiusAt(page.place)));
     view->SetVisible(!IsHidden(page.contents));
@@ -114,9 +125,10 @@ void PagesViewLinux::ShowPages() {
       ReorderChildView(view, children().size());
     } else if (page.place == Page::Place::kDevTools) {
       // But not behind what's behind them all.
-      ReorderChildView(view, 2);
+      ReorderChildView(view, 3);
     }
   }
+  ReorderChildView(cards_, children().size());
 }
 
 void PagesViewLinux::PlacePage(content::WebContents* contents,
@@ -162,6 +174,13 @@ void PagesViewLinux::SetBackdrop(const SkBitmap& picture) {
         backdrop_->layer()->GetAnimator());
     settings.SetTransitionDuration(kBackdropFade);
     backdrop_->layer()->SetOpacity(1);
+  }
+}
+
+void PagesViewLinux::ShowCards(const std::vector<Card>& cards) {
+  for (PageCardsLinux* view : {cards_behind_.get(), cards_.get()}) {
+    view->SetBoundsRect(GetLocalBounds());
+    view->ShowCards(cards);
   }
 }
 
@@ -248,8 +267,9 @@ views::WebView* PagesViewLinux::ViewFor(content::WebContents* contents) {
         std::make_unique<views::WebView>(contents->GetBrowserContext())));
     view = views_.end() - 1;
   }
-  (*view)->SetWebContents(contents);
-  return *view;
+  views::WebView* const free = *view;
+  free->SetWebContents(contents);
+  return free;
 }
 
 }  // namespace fiber

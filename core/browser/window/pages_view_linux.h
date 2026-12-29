@@ -13,6 +13,8 @@ class WebView;
 
 namespace fiber {
 
+class PageCardsLinux;
+
 class PagesViewLinux : public PagesView, public views::View {
  public:
   explicit PagesViewLinux(Delegate* delegate);
@@ -25,6 +27,7 @@ class PagesViewLinux : public PagesView, public views::View {
   void Transform(content::WebContents* contents,
                  const FiberUiPanel* card) override;
   void SetBackdrop(const SkBitmap& picture) override;
+  void ShowCards(const std::vector<Card>& cards) override;
   void Round(content::WebContents* contents, const float* radius) override;
   void Slide(content::WebContents* contents, float x) override;
   void Cover(content::WebContents* contents, float cover) override;
@@ -54,6 +57,8 @@ class PagesViewLinux : public PagesView, public views::View {
   // The one behind the pages, and the one it takes the place of.
   raw_ptr<Backdrop> backdrop_ = nullptr;
   raw_ptr<Backdrop> last_backdrop_ = nullptr;
+  raw_ptr<PageCardsLinux> cards_behind_ = nullptr;
+  raw_ptr<PageCardsLinux> cards_ = nullptr;
 };
 
 }  // namespace fiber

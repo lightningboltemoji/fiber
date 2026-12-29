@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 
+#include "base/time/time.h"
 #include "fiber/frontend/fiber_ui.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/geometry/vector2d.h"
@@ -41,6 +42,8 @@ class UiSurface {
   // Calls UiOverlay::OnFrame() for each of the display's frames.
   virtual void StartFrames() = 0;
   virtual void StopFrames() = 0;
+  // When the display asked for the one that's going on.
+  virtual base::TimeTicks GetFrameTime() const = 0;
 
   // The window's.
   virtual gfx::NativeView GetView() const = 0;

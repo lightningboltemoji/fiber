@@ -11,6 +11,7 @@ import os
 import pathlib
 import shutil
 import signal
+import statistics
 import subprocess
 import sys
 import threading
@@ -22,6 +23,7 @@ try:
 except ImportError:
     gi = None
 
+import motion
 from checks import DEVTOOLS, check, close_page, failed, pages, until
 from desktop import CONFIG, DOWNLOADS, OUT, PROFILE, ROOT
 from desktop import key, pixel, shot, title, type_text, wanted, watch_windows, window, windows
@@ -553,6 +555,84 @@ def go_extensions(pointer):
     check("the page has the keyboard after", until(title, "hixd") == "hixd", title())
     key("BackSpace")
     until(title, "hix")
+    url = f"http://127.0.0.1:{DEVTOOLS}/json/new?http://127.0.0.1:{PORT}/second"
+    urllib.request.urlopen(urllib.request.Request(url, method="PUT")).close()
+    until(title, "Second page")
+    key("1", "CTRL")
+    until(title, "hix")
+    open_tabs(2)
+    key("Down")
+    time.sleep(0.6)
+    button = place(2, 2, what="puzzle")
+    pointer.click(button[0] - 30, button[1])
+    check("with another tab's card up, it's for that", until(title, "Second page") == "Second page", title())
+    check("and opens there", until(lambda: popup() is not None, True))
+    check("by its button, with the tabs still open", (popup() or (9999, 0))[0] < window()["at"][0] + 500, popup())
+    key("Escape")
+    time.sleep(0.4)
+    key("Escape")
+    close_page("second")
+    until(title, "hix")
+
+
+@part
+def go_cards(pointer):
+    """With only the tab hix. The cards are of the pages as they are, and the keys go through them."""
+    names = ["r1", "r2", "r3"]
+    for name in names:
+        url = f"http://127.0.0.1:{DEVTOOLS}/json/new?http://127.0.0.1:{PORT}/{name}"
+        urllib.request.urlopen(urllib.request.Request(url, method="PUT")).close()
+        until(title, f"{name.upper()} page")
+    key("1", "CTRL")
+    until(title, "hix")
+    (left, top), (width, height) = window()["at"], window()["size"]
+    at = open_tabs(4)
+    # The pages that move under it have the browser say that it moved.
+    pointer.move(*at(row=0))
+    for _ in range(2):
+        key("Down")
+        time.sleep(0.4)
+    key("Return")
+    check("the keys go on from a row under a still pointer", until(title, "R2 page") == "R2 page", title())
+    time.sleep(0.6)
+    open_tabs(4)
+    page = card()
+    middle = lambda: pixel(round(page[0] - left + page[2] * 0.7), round(page[1] - top + page[3] * 0.7))
+    # As near as a picture is that's been compressed.
+    is_near = lambda color: all(abs(a - b) < 12 for a, b in zip(middle(), color))
+    colors = lambda: is_near((0x33, 0x66, 0xCC)) or is_near((0x11, 0x77, 0x44))
+    check("the page is on its card", until(colors, True), middle())
+    key("Down")
+    time.sleep(0.25)
+    shot("108-card")
+    check("and so is the next as it's gone to", until(colors, True, 0.2), middle())
+    key("Escape")
+    for name in names:
+        close_page(name)
+    until(pages, ["first"])
+    until(title, "hix")
+
+
+@part
+def go_motion(pointer):
+    """With only the tab hix. As the display is shown it: as many frames as it has, with each as far on
+    from the last as it should be."""
+    (left, top), (width, height) = window()["at"], window()["size"]
+    row = round(left), round(top + height * 0.3), round(width), 1
+    # A page's stripes, which nothing beside it is as colorful as.
+    is_page = lambda color: max(color) - min(color) > 80
+    steps, held = [], 0
+    for _ in range(3):
+        strip, frames = motion.watch(row, 0.75, lambda: key("s", "CTRL"))
+        edges = [(at, strip.edges(pixels, is_page)) for at, pixels in frames]
+        path = [(at, edge[0]) for at, edge in edges if edge and edge[0] < strip.size[0] * 0.3]
+        steps += motion.unevenness(path)
+        moves = [b[0] - a[0] for a, b in zip(path, path[1:]) if a[1] != b[1]]
+        held += sum(move > 1.5 * statistics.median(moves) for move in moves)
+        key("Escape")
+        time.sleep(0.8)
+    check("a page steps back in even steps", len(steps) > 40 and statistics.median(steps) < 0.15, steps[:20])
+    check("without missing more than a frame or two", held <= 3, held)
 
 
 @part
@@ -728,6 +808,45 @@ def go_commands(pointer):
     until(lambda: len(windows()), 1)
 
 
+def check_unloaded(ours):
+    """Of the window with Third page, whose others, Second page and one that's slow to come, Late page,
+    haven't loaded since they came back."""
+    third = next(w for w in ours() if w["title"] == "Third page")
+    to = f'hl.dsp.focus({{ window = "address:{third["address"]}" }})'
+    subprocess.run(["hyprctl", "dispatch", to], stdout=subprocess.DEVNULL)
+    until(lambda: window()["address"], third["address"])
+    # With the others beside it, it's too narrow for cards.
+    key("F11")
+    until(lambda: window()["fullscreen"] > 0, True)
+    time.sleep(0.5)
+    page = card()
+    (left, top) = window()["at"]
+    middle = lambda: pixel(round(page[0] - left + page[2] * 0.7), round(page[1] - top + page[3] * 0.7))
+    # As near as a picture is that's been compressed.
+    is_near = lambda color: all(abs(a - b) < 12 for a, b in zip(middle(), color))
+    striped = lambda: is_near((0x33, 0x66, 0xCC)) or is_near((0x11, 0x77, 0x44))
+    open_tabs(3, 0)
+    key("Up")
+    # Rested on, but not for as long as it takes.
+    time.sleep(0.9)
+    key("Up")
+    check("a tab that hasn't loaded does as it's rested on", until(striped, True), middle())
+    time.sleep(2.5)
+    key("Down")
+    time.sleep(0.25)
+    shot("110-loaded")
+    check("so does one left before it had", striped(), middle())
+    key("Down")
+    time.sleep(1)
+    key("Up")
+    # Dimmer until it's in the middle, but never gray, as a plain card is.
+    seen = [middle() for _ in range(15)]
+    check("which keeps its picture", min(max(c) - min(c) for c in seen) > 20 and until(striped, True), seen)
+    key("Escape")
+    time.sleep(0.5)
+    key("F11")
+
+
 @part
 def go_sessions(pointer):
     """With a profile of its own, which it quits, kills, and opens from other apps."""
@@ -746,6 +865,8 @@ def go_sessions(pointer):
         start("--new-window", f"http://127.0.0.1:{PORT}/second").wait(15)
         both = ["First page", "Second page"]
         check("the launcher's New Window opens one in it", until(titles, both) == both, titles())
+        start(f"http://127.0.0.1:{PORT}/late").wait(15)
+        until(titles, ["First page", "Late page"], 15)
         start(f"http://127.0.0.1:{PORT}/third").wait(15)
         both = ["First page", "Third page"]
         check("and a link goes to the window last used", until(titles, both) == both, titles())
@@ -758,6 +879,26 @@ def go_sessions(pointer):
             app = start()
             check(f"its windows come back after {how}", until(titles, both, 15) == both, titles())
             time.sleep(4)
+        check_unloaded(ours)
+        key("t", "CTRL")
+        time.sleep(0.5)
+        type_text(f"127.0.0.1:{PORT}/out")
+        key("Return")
+        until(title, "Out page")
+        time.sleep(0.5)
+        (left, top), (width, height) = window()["at"], window()["size"]
+        pointer.click(left + width * 0.3, top + height * 0.6)
+        both = ["First page", "Words page"]
+        check("a peek opens in it", until(titles, both) == both, titles())
+        time.sleep(4)
+        app.send_signal(signal.SIGTERM)
+        app.wait(15)
+        until(titles, [])
+        app = start()
+        check("a window left on a peek comes back", until(titles, both, 15) == both, titles())
+        time.sleep(1)
+        check("and stays", app.poll() is None, app.returncode)
+        shot("111-peek-back")
         app.send_signal(signal.SIGTERM)
         app.wait(15)
     finally:
@@ -1549,7 +1690,7 @@ def card():
     (left, top), (width, height) = window()["at"], window()["size"]
     if width < 960 or height < 600:
         return None
-    room = width - 420, height - 208
+    room = width - 420, height - 144
     scale = min(room[0] / width, room[1] / height)
     across, down = round(width * scale), round(height * scale)
     x, y = 380 + round((room[0] - across) / 2), round((height - down) / 2)
@@ -1562,14 +1703,15 @@ def place(rows, pins, row=None, pin=None, bar=None, what="row", held=0):
     beside it, the "address", the "puzzle" piece or the "downloads"."""
     (left, top), (width, height) = window()["at"], window()["size"]
     list_height = 18 + 36 * rows
-    if page := card():
-        highest = 72 + 44 * -(-pins // 7)
+    if card():
+        above = 48 + 44 * -(-pins // 7)
+        highest = 72 + above
         panel = highest + max(round((height - highest - 96 - list_height) / 2), 0)
         x, across, below = left + 32, 308, panel + list_height
-        header, right = page[1] - 28, page[0] + page[2]
+        header, right = top + panel - above + 20, x + across
         puzzle = right - 21, header
         spot = right - 42 - 30 * held - 28, header
-        address = page[0] + 30, header
+        address = x + 30, header
         downloads = x + 60, top + below + 48 + 28
     else:
         above = 44 if pins else 0
@@ -1659,8 +1801,7 @@ def pick_in_menu(pointer, at, across, down):
     """Right-clicks at `at`, and then clicks that far from there, which is the menu's corner."""
     pointer.click(*at, button=RIGHT)
     time.sleep(0.3)
-    # Which may open one to the right.
-    pointer.move(at[0] + min(across, 40), at[1] + down)
+    pointer.move(at[0] + 40, at[1] + down)
     time.sleep(0.5)
     shot(f"21-menu-{across}-{down}")
     pointer.click(at[0] + across, at[1] + down)
@@ -1701,8 +1842,7 @@ def go_split(pointer):
         pointer.click(left + width * x, top + height * 0.9)
         check(f"a click on {name} goes to it", until(title, name) == name, title())
     at = open_tabs(1)
-    # By the window's edge, it opens to the left.
-    pick_in_menu(pointer, at(what="spot"), -120 if card() else 40, 47)
+    pick_in_menu(pointer, at(what="spot"), 40, 47)
     key("Escape")
     whole = lambda: halves()[1]
     check("its menu separates them", until(whole, 1.0) == 1.0 and pages() == both, widths)

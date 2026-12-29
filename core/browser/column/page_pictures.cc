@@ -9,10 +9,15 @@
 #include "base/memory/weak_ptr.h"
 #include "base/task/bind_post_task.h"
 #include "base/task/thread_pool.h"
+#include "base/time/time.h"
+#include "base/timer/timer.h"
 #include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_contents_observer.h"
 #include "content/public/browser/web_contents_user_data.h"
+#include "fiber/browser/column/card_picture.h"
+#include "fiber/browser/new_tab/new_tab_page.h"
 #include "third_party/skia/include/core/SkCanvas.h"
 #include "third_party/skia/include/core/SkColorFilter.h"
 #include "third_party/skia/include/core/SkImage.h"
@@ -27,6 +32,12 @@ namespace fiber {
 namespace {
 
 constexpr int kQuality = 85;
+// How long a page has to draw anything, and to then draw the rest of it.
+constexpr base::TimeDelta kDrawingTime = base::Seconds(15);
+constexpr base::TimeDelta kSettlingTime = base::Milliseconds(400);
+constexpr base::TimeDelta kCopyingTime = base::Seconds(1);
+
+constexpr int kSmallWidth = 640;
 
 constexpr int kBackdropWidth = 64;
 constexpr float kBackdropBlur = 5;
@@ -34,25 +45,37 @@ constexpr float kBackdropBlur = 5;
 constexpr float kBackdropLight = 0.38;
 
 struct Taken {
-  std::vector<uint8_t> jpeg;
+  std::vector<uint8_t> whole;
+  std::vector<uint8_t> small;
   SkBitmap backdrop;
 };
 
-class PagePicture : public content::WebContentsUserData<PagePicture> {
+class PagePicture : public content::WebContentsUserData<PagePicture>,
+                    public content::WebContentsObserver {
  public:
   ~PagePicture() override = default;
 
-  void Set(Taken taken) { taken_ = std::move(taken); }
+  void Take(base::OnceClosure done);
   const Taken& taken() const { return taken_; }
-  base::WeakPtr<PagePicture> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
 
  private:
   friend WebContentsUserData;
 
   explicit PagePicture(content::WebContents* contents)
-      : WebContentsUserData(*contents) {}
+      : WebContentsUserData(*contents), WebContentsObserver(contents) {}
+
+  // content::WebContentsObserver:
+  void DidFirstVisuallyNonEmptyPaint() override;
+
+  void Copy();
+  void DidCopy(const content::CopyFromSurfaceResult& result);
+  void Set(Taken taken);
+  void Finish();
 
   Taken taken_;
+  base::OnceClosure done_;
+  // For the page to draw something, and then the rest.
+  base::OneShotTimer wait_;
   base::WeakPtrFactory<PagePicture> weak_factory_{this};
 
   WEB_CONTENTS_USER_DATA_KEY_DECL();
@@ -100,59 +123,122 @@ SkBitmap MakeBackdrop(const SkBitmap& picture) {
   return backdrop;
 }
 
+SkBitmap Shrink(const SkBitmap& picture) {
+  const int height = std::max(
+      1, picture.height() * kSmallWidth / std::max(1, picture.width()));
+  SkBitmap small;
+  if (picture.width() <= kSmallWidth ||
+      !small.tryAllocN32Pixels(kSmallWidth, height, /*isOpaque=*/true)) {
+    return picture;
+  }
+  SkCanvas canvas(small);
+  canvas.drawImageRect(
+      picture.asImage(), SkRect::MakeWH(kSmallWidth, height),
+      SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
+  return small;
+}
+
 Taken Compress(const SkBitmap& picture) {
-  return {.jpeg = gfx::JPEGCodec::Encode(picture, kQuality)
-                      .value_or(std::vector<uint8_t>()),
+  auto encode = [](const SkBitmap& picture) {
+    return gfx::JPEGCodec::Encode(picture, kQuality)
+        .value_or(std::vector<uint8_t>());
+  };
+  return {.whole = encode(picture),
+          .small = encode(Shrink(picture)),
           .backdrop = MakeBackdrop(picture)};
 }
 
-SkBitmap Decompress(const std::vector<uint8_t>& jpeg) {
-  SkBitmap picture = gfx::JPEGCodec::Decode(jpeg);
+scoped_refptr<CardPicture> Decompress(const std::vector<uint8_t>& jpeg) {
+  return CardPicture::Make(gfx::JPEGCodec::Decode(jpeg));
+}
+
+void PagePicture::Take(base::OnceClosure done) {
+  // Whoever asked before is as well served by the next.
+  if (done_) {
+    done = std::move(done_).Then(std::move(done));
+  }
+  done_ = std::move(done);
+  if (web_contents()->CompletedFirstVisuallyNonEmptyPaint()) {
+    Copy();
+  } else if (!wait_.IsRunning()) {
+    wait_.Start(FROM_HERE, kDrawingTime, this, &PagePicture::Finish);
+  }
+}
+
+void PagePicture::DidFirstVisuallyNonEmptyPaint() {
+  if (wait_.IsRunning()) {
+    wait_.Start(FROM_HERE, kSettlingTime, this, &PagePicture::Copy);
+  }
+}
+
+void PagePicture::Copy() {
+  content::RenderWidgetHostView* view =
+      web_contents()->GetRenderWidgetHostView();
+  const gfx::Size size = view ? view->GetViewBounds().size() : gfx::Size();
+  if (!view || !view->IsSurfaceAvailableForCopy() || size.IsEmpty()) {
+    Finish();
+    return;
+  }
+  // In points, which is sharp enough for a card. One that never comes isn't
+  // waited for.
+  wait_.Start(FROM_HERE, kCopyingTime, this, &PagePicture::Finish);
+  view->CopyFromSurface(
+      /*src_rect=*/gfx::Rect(), size, base::TimeDelta(),
+      base::BindPostTaskToCurrentDefault(
+          base::BindOnce(&PagePicture::DidCopy, weak_factory_.GetWeakPtr())));
+}
+
+void PagePicture::DidCopy(const content::CopyFromSurfaceResult& result) {
+  if (!result.has_value() || result->bitmap.drawsNothing()) {
+    Finish();
+    return;
+  }
+  SkBitmap picture = result->bitmap;
   picture.setImmutable();
-  return picture;
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, {base::TaskPriority::USER_VISIBLE},
+      base::BindOnce(&Compress, picture),
+      base::BindOnce(&PagePicture::Set, weak_factory_.GetWeakPtr()));
+}
+
+void PagePicture::Set(Taken taken) {
+  taken_ = std::move(taken);
+  Finish();
+}
+
+void PagePicture::Finish() {
+  wait_.Stop();
+  if (done_) {
+    std::move(done_).Run();
+  }
 }
 
 }  // namespace
 
-void TakePagePicture(content::WebContents* contents, base::OnceClosure taken) {
-  content::RenderWidgetHostView* view =
-      contents ? contents->GetRenderWidgetHostView() : nullptr;
-  const gfx::Size size = view ? view->GetViewBounds().size() : gfx::Size();
-  if (!view || !view->IsSurfaceAvailableForCopy() || size.IsEmpty()) {
+void TakePagePicture(content::WebContents* contents, base::OnceClosure done) {
+  // The UI draws what's in Fiber's New Tab page.
+  if (IsEmptyNewTabPage(contents)) {
+    std::move(done).Run();
     return;
   }
   PagePicture::CreateForWebContents(contents);
-  // In points, which is sharp enough for a card.
-  view->CopyFromSurface(
-      /*src_rect=*/gfx::Rect(), size, base::TimeDelta(),
-      base::BindPostTaskToCurrentDefault(base::BindOnce(
-          [](base::WeakPtr<PagePicture> page, base::OnceClosure taken,
-             const content::CopyFromSurfaceResult& result) {
-            if (!page || !result.has_value() || result->bitmap.drawsNothing()) {
-              return;
-            }
-            SkBitmap picture = result->bitmap;
-            picture.setImmutable();
-            base::ThreadPool::PostTaskAndReplyWithResult(
-                FROM_HERE, {base::TaskPriority::USER_VISIBLE},
-                base::BindOnce(&Compress, picture),
-                base::BindOnce(&PagePicture::Set, page).Then(std::move(taken)));
-          },
-          PagePicture::FromWebContents(contents)->GetWeakPtr(),
-          std::move(taken))));
+  PagePicture::FromWebContents(contents)->Take(std::move(done));
 }
 
 void GetPagePicture(content::WebContents* contents,
-                    base::OnceCallback<void(const SkBitmap&)> done) {
+                    PictureSize size,
+                    base::OnceCallback<void(scoped_refptr<CardPicture>)> done) {
   const PagePicture* page =
       contents ? PagePicture::FromWebContents(contents) : nullptr;
+  if (!page || page->taken().whole.empty()) {
+    std::move(done).Run(nullptr);
+    return;
+  }
+  const std::vector<uint8_t>& jpeg =
+      size == PictureSize::kSmall ? page->taken().small : page->taken().whole;
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::TaskPriority::USER_BLOCKING},
-      base::BindOnce(&Decompress,
-                     page ? page->taken().jpeg : std::vector<uint8_t>()),
-      base::BindOnce([](base::OnceCallback<void(const SkBitmap&)> done,
-                        SkBitmap picture) { std::move(done).Run(picture); },
-                     std::move(done)));
+      base::BindOnce(&Decompress, jpeg), std::move(done));
 }
 
 SkBitmap GetPageBackdrop(content::WebContents* contents) {

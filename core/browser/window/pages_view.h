@@ -2,10 +2,13 @@
 #define FIBER_BROWSER_WINDOW_PAGES_VIEW_H_
 
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "base/memory/raw_ptr.h"
+#include "base/memory/scoped_refptr.h"
 #include "chrome/browser/devtools/devtools_contents_resizing_strategy.h"
+#include "fiber/browser/column/card_picture.h"
 #include "fiber/frontend/fiber_ui.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/gfx/geometry/rect.h"
@@ -45,6 +48,20 @@ class PagesView {
     bool operator==(const Page&) const = default;
   };
 
+  // What's drawn of a page that isn't there, or over one that is: see
+  // FiberUiCard.
+  struct Card {
+    std::string key;
+    FiberUiPanel place;
+    float picture;
+    float dimming;
+    float edge;
+    float shadow;
+    bool is_behind;
+    // Null for a plain one.
+    scoped_refptr<CardPicture> look;
+  };
+
   static constexpr int kPeekCornerRadius = 12;
 
   // `delegate` outlives this.
@@ -69,6 +86,8 @@ class PagesView {
   // Shows a small picture, stretched, behind the pages, fading from the one
   // before. An empty one takes that away at once.
   virtual void SetBackdrop(const SkBitmap& picture) = 0;
+  // From the back to the front, over the pages or under them.
+  virtual void ShowCards(const std::vector<Card>& cards) = 0;
   // Rounds the corners of the page as it's shown, or for null as its place
   // does.
   virtual void Round(content::WebContents* contents, const float* radius) = 0;
@@ -83,7 +102,9 @@ class PagesView {
   static constexpr float kCoverDimming = 0.2;
 
   // Has the views of just pages(), each as its place has it, those in front
-  // after the others and DevTools behind them.
+  // after the others and DevTools behind them. A page may load as it's shown,
+  // which can change which they are and call this again: that one has shown
+  // them all, and this one has to stop.
   virtual void ShowPages() = 0;
   virtual void PlacePage(content::WebContents* contents,
                          const gfx::Rect& bounds) = 0;

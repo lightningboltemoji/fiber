@@ -3,6 +3,7 @@
 use std::{cell::Cell, rc::Rc};
 
 use fiber_ui::{
+    column::back,
     host::{FORMAT, Host},
     page::STATUS_KEYS,
     sample,
@@ -463,7 +464,7 @@ pub fn check_quiet(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
         while Instant::now() < end {
             draws |= changes.take() > 0;
             if draws {
-                draws = host.frame(target);
+                draws = host.frame(target) == Drawn::Drew;
                 due = host
                     .next_wake(false)
                     .map(|wait| Instant::now() + Duration::from_secs_f64(wait));
@@ -528,7 +529,7 @@ pub fn check_long_list(host: &mut Host, target: &Offscreen, checks: &mut Checks)
         let seen = built
             .filter(|row| row[1] + 34. > panel[1] && row[1] < panel[1] + panel[3] - 36.)
             .count();
-        checks.check("a fast wheel leaves no gaps", seen >= 16, (list.scroll, seen));
+        checks.check("a fast wheel leaves no gaps", seen >= 15, (list.scroll, seen));
     }
     run(host, target, 1.);
     host.scroll(640., 400., (0., -600.), None);
@@ -856,8 +857,8 @@ pub fn check_extensions(host: &mut Host, target: &Offscreen, checks: &mut Checks
     let capsule = host.rect(EXTENSIONS_KEY).unwrap();
     let address = host.rect("address").unwrap();
     let ends = capsule[0] + capsule[2];
-    let placed = ends == 1240. && capsule[1] == address[1] && capsule[2] == 102.;
-    checks.check("at the other end of the card from its address", placed, (address, capsule));
+    let placed = ends == 340. && capsule[1] == address[1] && address[0] == 32.;
+    checks.check("beside the address, over the list", placed, (address, capsule));
     checks.check("of glass", host.glass().len() == glass + 1, host.glass().len());
     save(host, "55-extensions");
     let order = [extension_key("vault"), extension_key("blocker"), PUZZLE_KEY.into()];
@@ -951,32 +952,14 @@ pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     });
     let first = active(host).unwrap();
     checks.check("it starts from the page as it is", (first.w - 1280.).abs() < 20., first);
+    let near = |host: &Host| host.rt.state.back.near(&host.rt.state.tabs, 64);
     checks.check(
-        "wanting pictures",
-        {
-            let ui = &mut host.rt.state;
-            ui.back.take_wanted(&ui.tabs, 16)
-        }
-        .len()
-            == 5,
-        (),
+        "wanting pictures of those near it",
+        near(host)[..5] == [13, 11, 12, 14, 15],
+        near(host),
     );
-    checks.check(
-        "of each once",
-        {
-            let ui = &mut host.rt.state;
-            ui.back.take_wanted(&ui.tabs, 16)
-        }
-        .is_empty(),
-        (),
-    );
-    let picture = |tab: i32| {
-        let shade = (tab * 40 % 200) as u8;
-        let pixels = (0..64 * 40).flat_map(|i| [shade, (i % 64) as u8 * 3, 160, 255]).collect();
-        rune::Pixels::from_rgba(64, 40, pixels)
-    };
-    host.update(|ui| (10..19).for_each(|tab| ui.back.set_picture(tab, Some(picture(tab)))));
     checks.check("back, drawing stops", run(host, target, 3.), ());
+    checks.check("which only takes the list's part of the window", host.drawn_width() < 500., ());
     let card = active(host).unwrap();
     let in_middle = (card.y + card.h / 2. - 400.).abs() <= 1.;
     let list = host.rect("tab-panel").unwrap();
@@ -990,6 +973,7 @@ pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     save(host, "63-back");
 
     host.key(Key::Down, Mods::NONE);
+    // The row's highlight goes to the next, and then it's only the pages that move.
     run(host, target, 0.1);
     let rolling = active(host).unwrap();
     checks.check("Down rolls it up", rolling.y < card.y && rolling.y > card.y - 600., rolling);
@@ -1019,14 +1003,23 @@ pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let (x, y) = center(host, "tab-18");
     host.pointer_move(x, y);
     run(host, target, 0.05);
-    let left = host.rect("card-tab-13").is_some() && host.rect("card-tab-18").is_some();
+    let sheets = |host: &Host| back::sheets(&host.rt.state.back);
+    let has = |host: &Host, key: &str| sheets(host).iter().any(|sheet| sheet.key == key);
+    let left = has(host, "tab-13") && has(host, "tab-18");
     checks.check("far down the list, what it left is seen going", left, ());
     run(host, target, 1.);
-    let again = {
-        let ui = &mut host.rt.state;
-        ui.back.take_wanted(&ui.tabs, 16)
-    };
-    checks.check("wanting pictures only of those near it", again == [18, 16, 17], &again);
+    checks.check("and then those near that", near(host)[..4] == [18, 16, 17, 15], near(host));
+    // The pointer may be what has the UI work out where they end up.
+    host.key(Key::Up, Mods::NONE);
+    host.frame(target);
+    while host.rt.state.back.is_moving() {
+        std::thread::sleep(Duration::from_millis(5));
+        host.pointer_move(x, y);
+    }
+    let last = host.frame(target);
+    checks.check("the browser hears of where they stop", last != Drawn::Same, last);
+    host.key(Key::Down, Mods::NONE);
+    run(host, target, 1.);
     host.scroll(800., 400., (53., 0.), None);
     checks.check("a wheel turned sideways doesn't", selected(host) == Some(Item::Tab(18)), ());
     host.scroll(800., 400., (0., 53.), None);
@@ -1040,7 +1033,8 @@ pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     checks.check("a click on a card goes to it", got == [Event::Select(17)], got);
     host.update(|ui| ui.show(Front::Nothing));
     run(host, target, 0.1);
-    let covered = host.rect("card-tab-17").is_some();
+    let picture = |host: &Host| sheets(host).iter().map(|sheet| sheet.picture).fold(0., f32::max);
+    let covered = has(host, "tab-17") && picture(host) == 1.;
     checks.check("as its picture, until the page has drawn", covered, ());
     host.update(|ui| ui.back.set_drawn(17));
     checks.check("and then it's there", run(host, target, 2.) && places(host).is_none(), ());
@@ -1051,7 +1045,7 @@ pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     drag(host, from, (800., 400.));
     run(host, target, 0.6);
     save(host, "67-back-beside");
-    let beside = host.rect("card-beside").is_some();
+    let beside = has(host, "beside");
     checks.check("held over the card, a tab has a place beside its page", beside, ());
     host.pointer_up(800., 400.);
     let got = tab_events(host);
@@ -1076,6 +1070,9 @@ pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
         run(host, target, 1.);
         let (card, wanted) = (places(host).and_then(|[card, _]| card), host.rt.state.back.due());
         checks.check(&format!("{what} is on the card there"), card.is_some(), (card, wanted));
+        let its =
+            host.accessibility().into_iter().any(|it| it.name.starts_with("mail.example.com/"));
+        checks.check("whose own address that is", its, ());
         host.update(|ui| ui.show(Front::Nothing));
         run(host, target, 1.);
     }

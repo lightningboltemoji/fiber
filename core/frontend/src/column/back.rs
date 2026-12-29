@@ -1,17 +1,17 @@
 //! Stepping back from the page, which becomes a card in the column, of the row that's selected in
 //! the list beside it. The browser has the active tab's page, and that of the row the user rests on;
-//! the rest are pictures, which it's asked for.
+//! the rest are pictures.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::VecDeque;
 
-use rune::{Color, El, Pixels, Spring, SurfaceFit, Transition, col, el, row, text};
+use rune::{Color, El, Spring, Transition, el};
 
-use super::{GAP, Placed, RADIUS, mix, throw};
+use super::{GAP, Placed, RADIUS, Sheet, mix, throw};
 use crate::{
     rect::Rect,
-    style::{ink, place, rgba, weigh},
+    style::place,
     tabs::{
-        Item, Row, TITLE, Tabs, Target, favicon, key,
+        Item, Row, Tabs, Target, key,
         layout::{self, CARD_GAP},
         title_of,
     },
@@ -28,6 +28,9 @@ const MOST_ROLLED: f32 = 1.5;
 const DIMMING: f32 = 0.5;
 /// How long the user rests on a row before its page itself shows.
 const REST: f64 = 0.35;
+const MOMENT: f64 = 0.03;
+/// How much of the way to the next card is as good as there.
+const NEARLY: f32 = 0.15;
 /// How long a picture stays over a page that hasn't drawn, and how long it takes to go.
 const COVER: f64 = 0.6;
 const UNCOVER: f64 = 0.12;
@@ -37,18 +40,17 @@ const DROP: f64 = 0.22;
 /// How many cards either side of the one shown have pictures ready.
 const READY: usize = 2;
 const NEXT: usize = 6;
-const ICON: f32 = 16.;
 /// How bright a card's edge is, for one as dark as what's behind it.
 const EDGE: f32 = 0.1;
 const BESIDE_GAP: f32 = 8.;
+/// How far to the right one comes from.
+const BESIDE_TRAVEL: f32 = 48.;
 
 #[derive(Clone)]
 struct Card {
     item: Item,
     tab: Option<i32>,
     title: String,
-    origin: String,
-    favicon: Option<Pixels>,
 }
 
 impl Card {
@@ -57,8 +59,6 @@ impl Card {
             item: row.item.clone(),
             tab: row.tab.map(|tab| tab.id),
             title: title_of(row.title()).into(),
-            origin: row.url().map_or(String::new(), |(origin, _)| origin.clone()),
-            favicon: row.favicon().cloned(),
         }
     }
 }
@@ -72,6 +72,8 @@ struct Dropped {
 /// What's over the page that was picked, until that has drawn.
 #[derive(Clone, Copy)]
 struct Cover {
+    /// None if it's only being opened.
+    tab: Option<i32>,
     since: f64,
     drawn: Option<f64>,
 }
@@ -113,8 +115,6 @@ pub struct Back {
     cover: Option<Cover>,
     /// The tab it's on, and since when.
     rests: (Option<i32>, f64),
-    pictures: HashMap<i32, Pixels>,
-    requested: HashSet<i32>,
 }
 
 impl Default for Back {
@@ -142,8 +142,6 @@ impl Default for Back {
             is_drawn: false,
             cover: None,
             rests: (None, 0.),
-            pictures: HashMap::new(),
-            requested: HashSet::new(),
         }
     }
 }
@@ -201,11 +199,8 @@ impl Back {
         }
     }
 
-    /// It has landed, and the pictures were only for that.
     fn forget(&mut self) {
         self.cards.clear();
-        self.pictures.clear();
-        self.requested.clear();
         (self.at, self.asked, self.is_drawn, self.is_gentle) = (0, None, false, false);
     }
 
@@ -324,7 +319,8 @@ impl Back {
                 card.tab.is_some() && (card.tab == self.active || self.is_drawn_as_asked(card.tab))
             });
             if !is_there {
-                self.cover = Some(Cover { since: self.now, drawn: None });
+                let tab = shown.and_then(|card| card.tab);
+                self.cover = Some(Cover { tab, since: self.now, drawn: None });
             }
         } else if let Some(item) = tabs.active.and_then(|active| tabs.item_of(active)) {
             let left = shown.cloned();
@@ -356,40 +352,47 @@ impl Back {
         if self.asked == Some(tab) {
             self.is_drawn = true;
         }
-        if let Some(cover) = self.cover.as_mut().filter(|cover| cover.drawn.is_none()) {
+        let is_its = |cover: &&mut Cover| cover.tab.is_none_or(|it| it == tab);
+        if let Some(cover) = self.cover.as_mut().filter(is_its).filter(|it| it.drawn.is_none()) {
             cover.drawn = Some(self.now);
         }
     }
 
-    pub fn set_picture(&mut self, tab: i32, picture: Option<Pixels>) {
-        if let Some(picture) = picture.filter(|_| self.is_shown()) {
-            self.pictures.insert(tab, picture);
-        }
-    }
-
-    /// Up to `most` of the tabs that it needs pictures of, each once while it does. It lets go of
-    /// the others, which are megabytes each.
-    pub fn take_wanted(&mut self, tabs: &Tabs, most: usize) -> Vec<i32> {
+    /// Up to `most` tabs whose pictures are to be ready: that of the card it's at, those that show
+    /// with it or may next, and then the rest from the nearest on.
+    pub fn near(&self, tabs: &Tabs, most: usize) -> Vec<i32> {
         if !self.is_shown() {
             return vec![];
         }
+        let shown = self.cards.get(self.at).and_then(|card| card.tab);
         let near = self.at.saturating_sub(READY)..(self.at + READY + 1).min(self.cards.len());
         let near = near.filter_map(|index| self.cards.get(index)?.tab);
         let beside = self.beside.as_ref().and_then(|card| card.tab);
+        let left = self.left.as_ref().and_then(|(card, _)| card.tab);
+        let dropped = self.dropped.as_ref().and_then(|dropped| dropped.card.tab);
         // Those next to come may be anywhere in the list.
-        let mut tabs: Vec<_> = near.chain(beside).chain(tabs.held_tabs().take(NEXT)).collect();
-        let shown = self.cards.get(self.at).and_then(|card| card.tab);
-        tabs.sort_by_key(|tab| Some(*tab) != shown);
-        let mut kept: HashSet<i32> = tabs.iter().copied().collect();
-        kept.extend(self.seen().iter().filter_map(|(card, ..)| card.tab));
-        self.pictures.retain(|tab, _| kept.contains(tab));
-        self.requested.retain(|tab| kept.contains(tab));
-        tabs.into_iter().filter(|tab| self.requested.insert(*tab)).take(most).collect()
+        let next = tabs.held_tabs().take(NEXT);
+        let rest = (READY + 1..self.cards.len()).flat_map(|away| {
+            [self.at.checked_add(away), self.at.checked_sub(away)].into_iter().flatten()
+        });
+        let rest = rest.filter_map(|index| self.cards.get(index)?.tab);
+        let first = shown.into_iter().chain(near).chain(left).chain(dropped).chain(beside);
+        let mut all: Vec<i32> = vec![];
+        for tab in first.chain(next).chain(rest) {
+            if all.len() == most {
+                break;
+            }
+            if !all.contains(&tab) {
+                all.push(tab);
+            }
+        }
+        all
     }
 
-    /// The tab whose page is behind it all, blurred.
+    /// The tab whose page is behind it all, blurred, or none while others pass, for the last one.
     pub fn backdrop(&self) -> Option<i32> {
-        let shown = self.is_shown().then(|| self.cards.get(self.at)).flatten();
+        let is_there = self.is_shown() && self.roll.is_near(self.now, self.pitch() * NEARLY);
+        let shown = is_there.then(|| self.cards.get(self.at)).flatten();
         shown.and_then(|card| card.tab)
     }
 
@@ -401,7 +404,11 @@ impl Back {
     /// When `tick` next has something to do.
     pub fn due(&self) -> Option<f64> {
         let tab = self.rested()?;
-        Some(if self.rests.0 == Some(tab) { self.rests.1 + REST } else { self.now })
+        Some(match self.rests.0 == Some(tab) {
+            true if self.now >= self.rests.1 + REST => self.now + MOMENT,
+            true => self.rests.1 + REST,
+            false => self.now,
+        })
     }
 
     /// Has the page of a row that the user rests on show.
@@ -411,7 +418,8 @@ impl Back {
         };
         if self.rests.0 != Some(tab) {
             self.rests = (Some(tab), self.now);
-        } else if self.now >= self.rests.1 + REST {
+        } else if self.now >= self.rests.1 + REST && !self.roll.is_moving() {
+            // Putting a page in the window takes about a frame, which would be seen until then.
             (self.asked, self.is_drawn) = (Some(tab), false);
             self.events.push_back(tab);
         }
@@ -433,11 +441,10 @@ impl Back {
 
     /// Where the card that many after the one it's at is.
     fn slot(&self, places: f32) -> Rect {
-        let (share, card, (width, _)) = (self.share(), self.card_rect(), self.size);
-        let w = mix(width, card.w, share);
+        let (share, card) = (self.share(), self.card_rect());
+        // All of it by the one share, or it would sway as it shrinks.
+        let (x, w) = (mix(0., card.x, share), mix(self.size.0, card.w, share));
         let h = self.card_height();
-        // A little way back it's still in the middle.
-        let x = mix((width - w) / 2., card.x, smooth(0.12, 1., share));
         let rolls = match self.rolls {
             Some(true) => places >= 0.,
             Some(false) => places <= 0.,
@@ -498,12 +505,6 @@ impl Back {
         Some((rect, rect.w / self.size.0.max(1.)))
     }
 
-    /// How much what's by the card shows, which is of that card and goes as others pass.
-    pub fn header(&self) -> f32 {
-        let rolled = self.roll.sample(self.now).0.abs();
-        smooth(0.6, 1., self.share()) * (1. - (rolled / 90.).min(1.))
-    }
-
     /// Whether the browser has the card's page, and it can be seen.
     fn is_live(&self, card: &Card, place: i32) -> bool {
         if !self.is_back && place == 0 {
@@ -528,101 +529,80 @@ fn cards_of(tabs: &Tabs, shown: Option<&Item>) -> (Vec<Card>, usize) {
     (cards, 0)
 }
 
-fn picture_of(back: &Back, card: &Card, rect: Rect) -> El {
-    let at = |el: El| el.absolute(0., 0.).size(rect.w, rect.h);
-    match card.tab.and_then(|tab| back.pictures.get(&tab)) {
-        Some(pixels) => at(el()).pixels_fit(pixels, SurfaceFit::Fill),
-        None => at(col()).fill(rgba(0x222226ff)).center().gap(14.).children([
-            row().size(ICON, ICON).scale(2.5).child(favicon(
-                card.favicon.as_ref(),
-                &card.origin,
-                false,
-            )),
-            row().pt(14.).child(
-                text(card.title.as_str()).font(weigh(TITLE, 500.)).color(ink(0x99)).truncate(),
-            ),
-        ]),
-    }
-}
-
-/// Under the list: the cards that the browser doesn't have, and what's over those that it has.
-pub fn view(back: &Back) -> Option<El> {
+/// The cards, for the browser: pictures of those whose pages it doesn't show, and what's over those
+/// that it does.
+pub fn sheets(back: &Back) -> Vec<Sheet> {
     if !back.is_shown() {
-        return None;
+        return vec![];
     }
     let share = back.share();
-    let still = |el: El| el.instant_changes().motion(Spring::NONE).transition(Transition::none());
-    let dark = |rect: Rect, alpha: f32| {
-        el().absolute(0., 0.).size(rect.w, rect.h).fill(rgba(0x000000ff).alpha(alpha))
-    };
     let dropped = back.dropped.as_ref().map(|Dropped { card, from, since }| {
         let gone = ((back.now - since) / DROP).clamp(0., 1.) as f32;
         let gone = 1. - (1. - gone) * (1. - gone);
         let (w, h) = (from.w * mix(1., DROPPED, gone), from.h * mix(1., DROPPED, gone));
         let rect = Rect { x: from.x + (from.w - w) / 2., y: from.y + (from.h - h) / 2., w, h };
-        still(place(el(), rect))
-            .key("card-dropped")
-            .clip_rounded(RADIUS)
-            .opacity(1. - gone)
-            .child(picture_of(back, card, rect))
-            .child(dark(rect, DIMMING * gone))
+        Sheet {
+            tab: card.tab,
+            opacity: 1. - gone,
+            picture: 1.,
+            dimming: DIMMING * gone,
+            is_behind: true,
+            ..Sheet::new(format!("dropped-{}", key(&card.item)), Placed { rect, radius: RADIUS })
+        }
     });
     let middle = back.slot(0.).y - back.roll.sample(back.now).0;
     let cards = back.seen().into_iter().map(|(card, places, rect)| {
         let away = ((rect.y - middle) / back.pitch()).abs();
-        let dimming = DIMMING * away.min(1.) * smooth(0., 0.5, share);
         let uncovered = match back.cover.and_then(|cover| cover.drawn) {
             Some(drawn) if places == 0 => ((back.now - drawn) / UNCOVER).clamp(0., 1.) as f32,
             _ => 0.,
         };
-        let picture = (!back.is_live(card, places))
-            .then(|| picture_of(back, card, rect).opacity(1. - uncovered));
-        let edge = el()
-            .absolute(0., 0.)
-            .size(rect.w, rect.h)
-            .radius(back.radius())
-            .border(1., Color::WHITE.alpha(EDGE * share));
-        still(place(el(), rect))
-            .key(format!("card-{}", key(&card.item)))
-            .clip_rounded(back.radius())
-            .children(picture)
-            .child(dark(rect, dimming))
-            .child(edge)
+        Sheet {
+            tab: card.tab,
+            picture: if back.is_live(card, places) { 0. } else { 1. - uncovered },
+            dimming: DIMMING * away.min(1.) * smooth(0., 0.5, share),
+            edge: EDGE * share,
+            ..Sheet::new(key(&card.item), Placed { rect, radius: back.radius() })
+        }
     });
     let beside = back.beside.as_ref().map(|card| {
         let (page, comes) = (back.slot(0.), back.comes.sample(back.now).0);
-        let half = Rect { w: (page.w - BESIDE_GAP) / 2., ..page };
-        let x = page.w - half.w * comes;
-        let held = still(place(el(), Rect { x, y: 0., ..half }))
-            .clip_rounded(RADIUS)
-            .shadow(0., 30., rgba(0x000000ff).alpha(0.5 * comes.clamp(0., 1.)))
-            .child(picture_of(back, card, half));
-        still(place(el(), page)).key("card-beside").clip_rounded(RADIUS).child(held)
+        let w = (page.w - BESIDE_GAP) / 2.;
+        let x = page.right() - w + BESIDE_TRAVEL * (1. - comes);
+        Sheet {
+            tab: card.tab,
+            opacity: comes.clamp(0., 1.),
+            picture: 1.,
+            edge: EDGE,
+            shadow: 0.5,
+            ..Sheet::new("beside", Placed { rect: Rect { x, w, ..page }, radius: RADIUS })
+        }
     });
-    let all = dropped.into_iter().chain(cards).chain(beside);
-    Some(still(el().key("cards").absolute(0., 0.).size(back.size.0, back.size.1)).children(all))
+    dropped.into_iter().chain(cards).chain(beside).collect()
 }
 
-/// What the pointer has of the cards, over what closes the tabs: each goes to its page.
+/// What the pointer has of the cards, over what closes the tabs: each goes to its page. They're
+/// where the cards are going, as the UI doesn't draw again while those roll.
 pub fn targets(back: &Back) -> Vec<El> {
     if !back.is_back {
         return vec![];
     }
-    back.seen()
-        .into_iter()
-        .map(|(card, _, rect)| {
-            let item = card.item.clone();
-            place(el(), rect)
-                .key(format!("target-{}", key(&card.item)))
-                .label(card.title.as_str())
-                .fill(Color::TRANSPARENT)
-                .instant_changes()
-                .motion(Spring::NONE)
-                .transition(Transition::none())
-                .on_press(move |ui: &mut Ui| {
-                    ui.tabs.show(&item);
-                    ui.tabs.pick(&item);
-                })
-        })
-        .collect()
+    let (card, pitch) = (back.card_rect(), back.card_rect().h + CARD_GAP);
+    let near = back.at.saturating_sub(1)..(back.at + 2).min(back.cards.len());
+    near.map(|index| {
+        let (it, places) = (&back.cards[index], index as f32 - back.at as f32);
+        let item = it.item.clone();
+        place(el(), Rect { y: card.y + places * pitch, ..card })
+            .key(format!("target-{}", key(&it.item)))
+            .label(it.title.as_str())
+            .fill(Color::TRANSPARENT)
+            .instant_changes()
+            .motion(Spring::NONE)
+            .transition(Transition::none())
+            .on_press(move |ui: &mut Ui| {
+                ui.tabs.show(&item);
+                ui.tabs.pick(&item);
+            })
+    })
+    .collect()
 }

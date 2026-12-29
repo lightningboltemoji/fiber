@@ -69,6 +69,11 @@ typedef NS_ENUM(NSInteger, FiberUiEdit) {
 
 // What the UI draws into, hidden to begin with.
 @property(nonatomic, readonly) CAMetalLayer* picture;
+// When the display asked for the frame that's going on, as Core Animation has
+// the time.
+@property(nonatomic, readonly) CFTimeInterval frameTime;
+// And when it will show it.
+@property(nonatomic, readonly) CFTimeInterval frameShows;
 // What's under the picture, for the glass to be over the shades.
 // `blurPool` is null for none.
 - (void)setPanels:(std::span<const FiberUiPanel>)panels

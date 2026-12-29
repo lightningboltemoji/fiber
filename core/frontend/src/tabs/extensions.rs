@@ -161,10 +161,10 @@ fn button(extension: &Extension, capsule: Rect, index: usize) -> El {
         .press_scale(0.92)
         .transition(Transition::scale(0.6).combined(Transition::opacity()))
         .on_press(move |ui: &mut Ui| {
-            ui.tabs.events.push_back(Event::RunExtension(run.clone(), false));
+            ui.tabs.use_extension(Event::RunExtension(run.clone(), false));
         })
         .on_secondary_press(move |ui: &mut Ui, at, _| {
-            ui.tabs.events.push_back(Event::ExtensionMenu(menu.clone(), (at.x, at.y)));
+            ui.tabs.use_extension(Event::ExtensionMenu(menu.clone(), (at.x, at.y)));
         })
         .child(icon(extension))
         .children(badge(extension))
@@ -205,10 +205,10 @@ fn menu_row(extension: &Extension) -> El {
         .hover_fill(ink(0x1a))
         .on_press(move |ui: &mut Ui| {
             ui.tabs.show_extensions(false);
-            ui.tabs.events.push_back(Event::RunExtension(run.clone(), true));
+            ui.tabs.use_extension(Event::RunExtension(run.clone(), true));
         })
         .on_secondary_press(move |ui: &mut Ui, at, _| {
-            ui.tabs.events.push_back(Event::ExtensionMenu(menu.clone(), (at.x, at.y)));
+            ui.tabs.use_extension(Event::ExtensionMenu(menu.clone(), (at.x, at.y)));
         })
         .child(icon(extension))
         .child(name.grow(1.).min_w(0.))
@@ -302,8 +302,7 @@ fn menu(tabs: &Tabs, extensions: &[Extension], capsule: Rect) -> [El; 2] {
     [behind, panel]
 }
 
-/// `shown` is how much of the capsule shows, from 0 to 1.
-pub(super) fn view(tabs: &Tabs, layout: &Layout, shown: f32) -> Vec<El> {
+pub(super) fn view(tabs: &Tabs, layout: &Layout) -> Vec<El> {
     let (Some(extensions), Some(capsule)) = (&tabs.extensions, layout.extensions) else {
         return vec![];
     };
@@ -331,7 +330,7 @@ pub(super) fn view(tabs: &Tabs, layout: &Layout, shown: f32) -> Vec<El> {
         .frame_motion(super::view::LAYOUT)
         .children(buttons)
         .child(puzzle);
-    let bar = wave(bar, layout, layout.delay(capsule), away).opacity(shown);
+    let bar = wave(bar, layout, layout.delay(capsule), away);
     let menu = tabs.extensions_open.then(|| menu(tabs, extensions, capsule));
     std::iter::once(bar).chain(menu.into_iter().flatten()).collect()
 }

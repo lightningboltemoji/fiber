@@ -7,7 +7,7 @@ use rune::Pixels;
 use super::{FiberUi, FiberUiPanel, FiberUiRect, favicon, items, string};
 use crate::{
     bubbles::{PAGE_RADIUS, Window},
-    column::{self, Placed},
+    column::{self, Placed, back},
     menu::{Choice, Entry},
     notice::Again,
     peek::{CARD_RADIUS, How},
@@ -76,6 +76,7 @@ pub unsafe extern "C" fn fiber_ui_set_status(ui: &mut FiberUi, text: *const c_ch
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_point_at_page(ui: &mut FiberUi, x: f32, y: f32) {
     ui.host.rt.state.peek.pointer = (x, y);
+    ui.host.rt.state.tabs.pointer = (x, y);
     ui.host.rt.state.edge.pointer = (x, y);
     ui.host.update_page(|page| page.point((x, y)));
 }
@@ -494,17 +495,12 @@ pub extern "C" fn fiber_ui_peek(
     frame.is_some()
 }
 
-/// # Safety
-/// As `picture`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn fiber_ui_move_column(
+pub extern "C" fn fiber_ui_move_column(
     ui: &mut FiberUi,
     how: c_int,
     down: bool,
     area: FiberUiRect,
-    pixels: *const u8,
-    width: u32,
-    height: u32,
 ) {
     let how = match how {
         0 => column::How::Switched,
@@ -513,8 +509,7 @@ pub unsafe extern "C" fn fiber_ui_move_column(
         3 => column::How::Opened,
         _ => column::How::Dropped,
     };
-    let picture = unsafe { picture(pixels, width, height) };
-    ui.host.update(|ui| ui.column.go(how, down, area.into(), picture));
+    ui.host.update(|ui| ui.column.go(how, down, area.into()));
 }
 
 #[unsafe(no_mangle)]
@@ -546,7 +541,7 @@ pub extern "C" fn fiber_ui_column(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn fiber_ui_cards(
+pub extern "C" fn fiber_ui_back(
     ui: &mut FiberUi,
     active: &mut FiberUiPanel,
     shown: &mut FiberUiPanel,
@@ -564,6 +559,49 @@ pub extern "C" fn fiber_ui_cards(
     places.is_some()
 }
 
+#[repr(C)]
+pub struct FiberUiCard {
+    key: *const c_char,
+    tab: i32,
+    place: FiberUiPanel,
+    picture: f32,
+    dimming: f32,
+    edge: f32,
+    shadow: f32,
+    behind: bool,
+}
+
+/// # Safety
+/// `cards` has room for `capacity` of them.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fiber_ui_cards(
+    ui: &mut FiberUi,
+    cards: *mut FiberUiCard,
+    capacity: usize,
+) -> usize {
+    let state = ui.state();
+    let sheets = [column::sheets(&state.column), back::sheets(&state.back)].concat();
+    ui.card_keys =
+        sheets.iter().map(|sheet| CString::new(sheet.key.as_str()).unwrap_or_default()).collect();
+    let all = sheets.iter().zip(&ui.card_keys).take(capacity);
+    let count = sheets.len().min(capacity);
+    for (index, (sheet, key)) in all.enumerate() {
+        let Placed { rect: Rect { x, y, w, h }, radius } = sheet.placed;
+        let card = FiberUiCard {
+            key: key.as_ptr(),
+            tab: sheet.tab.unwrap_or_default(),
+            place: FiberUiPanel::new([x, y, w, h], radius, sheet.opacity),
+            picture: sheet.picture,
+            dimming: sheet.dimming,
+            edge: sheet.edge,
+            shadow: sheet.shadow,
+            behind: sheet.is_behind,
+        };
+        unsafe { cards.add(index).write(card) };
+    }
+    count
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_backdrop(ui: &mut FiberUi) -> i32 {
     ui.state().back.backdrop().unwrap_or_default()
@@ -572,29 +610,15 @@ pub extern "C" fn fiber_ui_backdrop(ui: &mut FiberUi) -> i32 {
 /// # Safety
 /// `tabs` has room for `capacity` of them.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn fiber_ui_wanted_pictures(
+pub unsafe extern "C" fn fiber_ui_near_tabs(
     ui: &mut FiberUi,
     tabs: *mut i32,
     capacity: usize,
 ) -> usize {
     let state = ui.state();
-    let wanted = state.back.take_wanted(&state.tabs, capacity);
-    unsafe { std::ptr::copy_nonoverlapping(wanted.as_ptr(), tabs, wanted.len()) };
-    wanted.len()
-}
-
-/// # Safety
-/// As `picture`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn fiber_ui_set_picture(
-    ui: &mut FiberUi,
-    tab: i32,
-    pixels: *const u8,
-    width: u32,
-    height: u32,
-) {
-    let picture = unsafe { picture(pixels, width, height) };
-    ui.host.update(|ui| ui.back.set_picture(tab, picture));
+    let near = state.back.near(&state.tabs, capacity);
+    unsafe { std::ptr::copy_nonoverlapping(near.as_ptr(), tabs, near.len()) };
+    near.len()
 }
 
 #[unsafe(no_mangle)]

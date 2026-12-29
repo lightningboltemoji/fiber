@@ -231,6 +231,11 @@ pub unsafe extern "C" fn fiber_ui_set_prompt_downloads(
     ui.host.update(|ui| ui.prompts.set_downloads(downloads));
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_get_tabs_ready(ui: &mut FiberUi) {
+    ui.host.rt.state.tabs.get_ready();
+}
+
 /// # Safety
 /// `recent` points to `count` of them.
 #[unsafe(no_mangle)]

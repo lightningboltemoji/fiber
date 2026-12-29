@@ -5,12 +5,14 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "fiber/browser/downloads/download_state.h"
 #include "fiber/browser/pins/pinned_tabs.h"
 #include "fiber/browser/window/tab_state.h"
+#include "ui/gfx/image/image.h"
 
 struct FiberUi;
 
@@ -36,6 +38,10 @@ class OverlayTabs {
 
   int32_t active() const { return active_; }
   bool Has(int32_t tab) const;
+  // The title and icon of the tab, or else of the pin or shelf's page whose key
+  // the UI has as `key`.
+  std::pair<std::u16string, gfx::Image> GetFace(std::string_view key,
+                                                int32_t tab) const;
 
   // These do nothing if it's all as it was the last time.
   void SendTo(FiberUi* ui, float scale);
