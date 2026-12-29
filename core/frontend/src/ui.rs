@@ -481,7 +481,7 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
     let in_place = if ui.column.sets_out() { in_place.instant_entrances() } else { in_place };
     let on_page = on_page(ui, "on-page", on_page_at, scale)
         .opacity(ui.back.page_opacity())
-        .children(peek::view(&ui.peek))
+        .child(peek::view(&ui.peek, ui.size))
         // What the UI draws isn't blurred under the profiles.
         .child(
             in_place.children(

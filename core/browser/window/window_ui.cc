@@ -790,9 +790,12 @@ void WindowUI::OnPagesPlaced() {
     overlay_->SetPage(GetPages().BoundsOf(contents_),
                       in_peek ? PagesView::kPeekCornerRadius : 0);
     SendSplit();
-    if (peek_tab_ && ShowsPeek() &&
+    const bool has_peek = peek_tab_ && ShowsPeek();
+    if (has_peek &&
         GetPages().BoundsOf(peek_->peek->GetContents()) != peek_bounds_) {
       SendPeek(FIBER_UI_AT_ONCE);
+    } else if (has_peek || retiring_page_) {
+      overlay_->PlacePeek();
     }
     // Placing them has put them where they belong.
     const std::vector<PagesView::Page> shown = GetShownPages();

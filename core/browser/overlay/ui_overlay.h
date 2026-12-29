@@ -157,6 +157,8 @@ class UiOverlay {
   void StopColumn();
   // See fiber_ui_set_new_tab_from().
   void SetNewTabFrom(int32_t tab);
+  // Has the delegate put a peek's page where its card is.
+  void PlacePeek();
   // Has the delegate put the pages where the column has them.
   void PlaceColumn();
   // Whether the window is back from its page, or on its way there or home.

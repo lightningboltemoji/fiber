@@ -625,8 +625,18 @@ pub fn check_peek(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     checks.check("it goes at once with its tab", place(host).is_none(), place(host));
     run(host, target, 1.);
     set(host, Some(21), How::AtOnce);
+    host.frame(target);
+    let whole =
+        |host: &Host| host.peek_frame().map(|it| (it.card.map(|(_, opacity)| opacity), it.cover));
+    let is_whole = whole(host) == Some((Some(1.), 1.));
+    checks.check("and is back at once", place(host) == at_card && is_whole, whole(host));
+    set(host, None, How::Closed);
     run(host, target, 0.05);
-    checks.check("and is back at once", place(host) == at_card, place(host));
+    let cover = whole(host).map_or(0., |(_, cover)| cover);
+    checks.check("closed after that, it still goes slowly", cover > 0. && cover < 1., cover);
+    run(host, target, 1.);
+    set(host, Some(21), How::AtOnce);
+    run(host, target, 0.05);
     set(host, None, How::Expanded);
     run(host, target, 0.1);
     let growing = place(host).unwrap();

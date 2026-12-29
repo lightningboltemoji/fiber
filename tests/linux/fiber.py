@@ -1191,6 +1191,15 @@ def go_peek(pointer):
     around, inside = pixel(20, 300), pixel(300, 300)
     check("the page behind is darker around it", 0x40 < around[0] < 0xA0, around)
     check("its own is as it is", inside == (255, 255, 255), inside)
+    pointer.move(left + width / 2, top + height - 20)
+    row = round(left), round(top + height * 0.5), round(width), 1
+    for way, name in ((1, "stepping back"), (-1, "landing")):
+        strip, frames = motion.watch(row, 0.9, lambda: key("s", "CTRL"))
+        edges = [strip.edges(pixels, lambda color: min(color) > 240)[:1] for _, pixels in frames]
+        path = [edge[0] for edge in edges if edge]
+        back = max((way * (a - b) for a, b in zip(path, path[1:])), default=99)
+        check(f"{name}, its page never jumps the other way", len(path) > 20 and back <= 1, back)
+        time.sleep(0.5)
     open_tabs(2)
     shot("73-peek-in-tabs")
     key("Escape")

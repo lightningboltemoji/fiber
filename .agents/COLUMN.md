@@ -271,7 +271,8 @@ go lands. It's the same view as ⌘S, passing through.
   (`PagesViewLinux::ShowPages()`).
 - **Views lays the pages out when it likes,** which has each back in its place,
   so they're put on their cards again whenever that happens
-  (`WindowUI::OnPagesPlaced()`).
+  (`WindowUI::OnPagesPlaced()`), and a peek's on its own. Left for the next frame, that
+  was in its place for one of them as the picture ⌘S takes was done, which was a flash.
 - **Pages moving under the pointer make up mouse events,** with no modifiers in
   them, so those say nothing of whether Control is still held.
 

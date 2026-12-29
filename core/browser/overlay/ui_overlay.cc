@@ -1176,12 +1176,7 @@ void UiOverlay::OnFrame() {
   for (OverlayPage* page : pages_) {
     page->Place();
   }
-  FiberUiPanel card;
-  float cover = 0;
-  const bool places_peek = Lib()->fiber_ui_peek(ui_, &card, &cover);
-  if (std::exchange(placed_peek_, places_peek) || places_peek) {
-    delegate_->PlacePeek(places_peek && card.width ? &card : nullptr, cover);
-  }
+  PlacePeek();
   float x = 0;
   const bool places_swipe = Lib()->fiber_ui_swipe(ui_, &x);
   if (std::exchange(placed_swipe_, places_swipe) || places_swipe) {
@@ -1191,6 +1186,15 @@ void UiOverlay::OnFrame() {
   }
   PlaceColumn();
   PlaceCards();
+}
+
+void UiOverlay::PlacePeek() {
+  FiberUiPanel card;
+  float cover = 0;
+  const bool places = ui_ && Lib()->fiber_ui_peek(ui_, &card, &cover);
+  if (std::exchange(placed_peek_, places) || places) {
+    delegate_->PlacePeek(places && card.width ? &card : nullptr, cover);
+  }
 }
 
 void UiOverlay::PlaceColumn() {

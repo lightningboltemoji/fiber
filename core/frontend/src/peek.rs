@@ -186,13 +186,13 @@ fn button(key: &'static str, label: &'static str, icon: &'static Icon, rect: Rec
         .child(rune::icon(icon, (rect.h * 0.36).round()).color(ink(0xe6)))
 }
 
-pub fn view(peek: &Peek) -> Vec<El> {
+pub fn view(peek: &Peek, window: (f32, f32)) -> El {
     let cover = Transition::opacity().springs(SpringPair::new(COVER, COVER));
     let backdrop = peek.tab.map(|tab| {
-        let backdrop = place(el(), peek.area)
+        place(el(), peek.area)
             .key(COVER_KEY)
-            .on_press(move |ui: &mut Ui| ui.peek.events.push_back(Event::Close(tab)));
-        if peek.at_once { backdrop } else { backdrop.transition(cover) }
+            .transition(cover)
+            .on_press(move |ui: &mut Ui| ui.peek.events.push_back(Event::Close(tab)))
     });
     let card = peek.card.map(|card| {
         let rect = match card {
@@ -238,5 +238,7 @@ pub fn view(peek: &Peek) -> Vec<El> {
                 .on_press(move |ui: &mut Ui| ui.peek.events.push_back(Event::Expand(tab))),
         ]
     });
-    backdrop.into_iter().chain(leaving).chain(card).chain(buttons).collect()
+    let all = el().key("peek").absolute(0., 0.).size(window.0, window.1);
+    let all = if peek.at_once { all.instant_entrances() } else { all };
+    all.children(backdrop.into_iter().chain(leaving).chain(card).chain(buttons))
 }
