@@ -34,7 +34,6 @@ struct UiLibrary {
   F(fiber_ui_frame)                 \
   F(fiber_ui_panels)                \
   F(fiber_ui_shades)                \
-  F(fiber_ui_blur_pool)             \
   F(fiber_ui_mouse)                 \
   F(fiber_ui_key)                   \
   F(fiber_ui_scroll)                \
@@ -58,8 +57,7 @@ struct UiLibrary {
   F(fiber_ui_set_pins)              \
   F(fiber_ui_set_split)             \
   F(fiber_ui_set_shelves)           \
-  F(fiber_ui_set_address)           \
-  F(fiber_ui_set_page_thumbnail)    \
+  F(fiber_ui_set_incognito)         \
   F(fiber_ui_set_downloads)         \
   F(fiber_ui_show_downloads)        \
   F(fiber_ui_show_prompt)           \

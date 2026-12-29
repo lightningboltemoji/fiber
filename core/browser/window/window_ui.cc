@@ -40,7 +40,6 @@
 #include "fiber/browser/swipe/page_snapshots.h"
 #include "fiber/browser/window/fiber_browser_window.h"
 #include "fiber/browser/window/fiber_location_bar.h"
-#include "fiber/browser/window/page_thumbnail.h"
 #include "fiber/browser/window/tab_state.h"
 #include "fiber/frontend/fiber_ui.h"
 #include "ui/gfx/animation/animation.h"
@@ -564,10 +563,17 @@ void WindowUI::ShowCards(base::span<const FiberUiCard> cards) {
 
 void WindowUI::SetBackdropOf(int32_t tab_id) {
   tabs::TabInterface* tab = tabs::TabHandle(tab_id).Get();
-  const SkBitmap backdrop =
-      tab ? GetPageBackdrop(tab->GetContents()) : SkBitmap();
+  content::WebContents* contents = tab ? tab->GetContents() : nullptr;
+  const SkBitmap backdrop = GetPageBackdrop(contents);
+  const bool is_drawing = std::ranges::any_of(
+      drawing_pages_,
+      [contents](const auto& page) { return contents == page.get(); });
   if (!backdrop.drawsNothing()) {
     GetPages().SetBackdrop(backdrop);
+  } else if (!contents || !is_drawing) {
+    // Or it would be the color of another page. One that's drawing has its own
+    // soon.
+    GetPages().SetBackdrop(GetPlainBackdrop());
   }
 }
 
@@ -782,11 +788,10 @@ void WindowUI::HideStatusText() {
 
 void WindowUI::SetPageState(const PageState& state) {
   UpdateTitle();
-  overlay_->SetAddress(state.display_url,
-                       window_->browser()->GetProfile()->IsOffTheRecord());
+  const bool incognito = window_->browser()->GetProfile()->IsOffTheRecord();
+  overlay_->SetIncognito(incognito);
   has_passthrough_ = state.key_passthrough;
   overlay_->ShowPassthrough(has_passthrough_ && shows_controls_);
-  const bool incognito = window_->browser()->GetProfile()->IsOffTheRecord();
   overlay_->SetStandIn(state.sad_tab         ? FIBER_UI_CRASHED
                        : !state.new_tab_page ? FIBER_UI_THE_PAGE
                        : incognito           ? FIBER_UI_INCOGNITO
@@ -1090,8 +1095,6 @@ void WindowUI::DidShowTabs() {
   if (contents_) {
     TakePicture(contents_);
   }
-  CapturePageThumbnail(contents_, base::BindOnce(&UiOverlay::SetPageThumbnail,
-                                                 overlay_->GetWeakPtr()));
   if (downloads_) {
     downloads_->OnShown();
   }

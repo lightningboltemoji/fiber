@@ -9,7 +9,7 @@ use rune::{
 use super::{
     Event, Tabs,
     layout::{CAPSULE, Layout},
-    view::{SIDE_TRAVEL, TITLE, TRAVEL, wave},
+    view::{TITLE, TRAVEL, arriving},
 };
 use crate::{
     icons::{GEAR, PUSHPIN, PUZZLE},
@@ -324,13 +324,12 @@ pub(super) fn view(tabs: &Tabs, layout: &Layout) -> Vec<El> {
         })
         .child(rune::icon(&PUZZLE, ICON).color(ink(0xcc)));
     let buttons = tabs.pinned().enumerate().map(|(index, it)| button(it, capsule, index));
-    let away = if layout.beside { (-SIDE_TRAVEL, 0.) } else { (0., -TRAVEL) };
     let bar = solid(place(glass(el(), CAPSULE / 2.), capsule))
         .key(EXTENSIONS_KEY)
         .frame_motion(super::view::LAYOUT)
         .children(buttons)
         .child(puzzle);
-    let bar = wave(bar, layout, layout.delay(capsule), away);
+    let bar = arriving(bar, (0., -TRAVEL));
     let menu = tabs.extensions_open.then(|| menu(tabs, extensions, capsule));
     std::iter::once(bar).chain(menu.into_iter().flatten()).collect()
 }

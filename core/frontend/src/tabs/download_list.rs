@@ -15,7 +15,7 @@ use super::{
     layout::{
         CAPSULE, DOWNLOAD_ROW, DOWNLOAD_STEP, LIST_INSET, Layout, PANEL_RADIUS, downloads_height,
     },
-    view::{TITLE, TRAVEL, wave},
+    view::{TITLE, TRAVEL, arriving},
 };
 use crate::{
     accessibility::joined,
@@ -123,7 +123,7 @@ pub(super) fn view(tabs: &Tabs, layout: &Layout) -> Vec<El> {
     if open {
         glass = glass.backdrop_blur(OVERLAP_BLUR);
     }
-    let glass = wave(glass, layout, layout.delay(capsule), (0., TRAVEL));
+    let glass = arriving(glass, (0., TRAVEL));
     behind.into_iter().chain([shadow(rect, open), glass]).collect()
 }
 

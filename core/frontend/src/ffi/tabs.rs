@@ -7,7 +7,6 @@ use crate::tabs::{
     Pin, Shelf, Split, Tab, built_in_icon,
     downloads::{Download, Status},
     extensions::Extension,
-    lightness,
 };
 
 #[repr(C)]
@@ -137,16 +136,9 @@ pub unsafe extern "C" fn fiber_ui_set_shelves(
     ui.host.update(|ui| ui.tabs.set_shelves(shelves));
 }
 
-/// # Safety
-/// `address` is a UTF-8 C string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn fiber_ui_set_address(
-    ui: &mut FiberUi,
-    address: *const c_char,
-    incognito: bool,
-) {
-    let address = unsafe { string(address) };
-    ui.host.update(|ui| (ui.tabs.address, ui.tabs.incognito) = (address, incognito));
+pub extern "C" fn fiber_ui_set_incognito(ui: &mut FiberUi, incognito: bool) {
+    ui.host.update(|ui| ui.tabs.incognito = incognito);
 }
 
 #[repr(C)]
@@ -366,17 +358,4 @@ pub unsafe extern "C" fn fiber_draw_page_icon(
     };
     unsafe { rgba.copy_from_nonoverlapping(pixels.as_ptr(), pixels.len()) };
     true
-}
-
-/// # Safety
-/// `bgra` points to `width` * `height` pixels.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn fiber_ui_set_page_thumbnail(
-    ui: &mut FiberUi,
-    bgra: *const u8,
-    width: usize,
-    height: usize,
-) {
-    let lightness = lightness(unsafe { items(bgra, 4 * width * height) }, width);
-    ui.host.update(|ui| ui.tabs.lightness = lightness);
 }

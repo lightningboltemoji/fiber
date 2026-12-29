@@ -63,8 +63,6 @@ struct ShelfState;
 
 // What the window shows of the active tab's page, besides the page.
 struct PageState {
-  // Empty where Chrome shows none, e.g. on the New Tab page.
-  std::u16string display_url;
   std::u16string title;
   bool can_go_back = false;
   bool can_go_forward = false;

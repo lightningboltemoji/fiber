@@ -91,7 +91,6 @@ class UiSurfaceLinux : public UiSurface,
   bool HasFocus(gfx::NativeView page) const override;
 
  private:
-  class BlurPool;
   struct Buffer {
     scoped_refptr<gpu::ClientSharedImage> image;
     bool in_use = false;
@@ -137,7 +136,6 @@ class UiSurfaceLinux : public UiSurface,
   std::unique_ptr<OverlayAccessibility> accessibility_;
   const std::unique_ptr<OverlayTextInput> text_input_;
 
-  std::unique_ptr<BlurPool> blur_pool_;
   // One for each panel, and maybe more, hidden, from when there were more.
   std::vector<std::unique_ptr<ui::LayerSolidColor>> blurs_;
   std::unique_ptr<ui::LayerWithExternalTexture> texture_;

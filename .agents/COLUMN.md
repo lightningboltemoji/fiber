@@ -55,14 +55,13 @@ getting lost was being somewhere new.
 ## Stepping back (⌘S)
 
 The page becomes a card, with those before and after it in the list above and
-below, and the list at its left. It's the tab overlay in a window of 960x600 or
-more. In a smaller one the list is over the page, as it always was.
+below, and the list at its left. In a window under 960x600 there's no room for
+one, so the page goes and the list is over what's behind it ([below](#with-no-room-for-a-card)).
 
 - **The card is of the selected row,** so going down the list, by the keys, the
   pointer or scrolling over the cards, rolls the column up. Return, a click or ⌘S
   again lands on it, as it's what the user is looking at, and only Escape on the
-  page the window left. In a smaller window that's still what they look at, so ⌘S
-  does as Escape does.
+  page the window left.
 - **It's the page itself,** not a picture: the active tab's, and that of a row
   the user rests on for a moment, which isn't made active for that. The others
   are pictures. A tab that hasn't been looked at has its icon on a plain card.
@@ -76,10 +75,9 @@ more. In a smaller one the list is over the page, as it always was.
   are made ready while an arrow's held down (`CardPictures`).
 - **The sidebar comes in with the page,** from beyond the window's edge and always
   as far from the card, in one piece and with nothing in it fading. It goes the
-  same way, and turns around midway. The overlay's own way of coming, each part
-  from its own direction, was too much on top of the page's, and had the list over
-  the page until that was out of the way. That's still how it comes over a page.
-  Keeping it still, for the page to uncover, was the calmer other way: its rows
+  same way, and turns around midway. Each part coming from its own direction was too
+  much on top of the page's, and had the list over the page until that was out of the
+  way. Keeping it still, for the page to uncover, was the calmer other way: its rows
   were cut off by the page's edge all the way.
 - **The pointer counts once it moves.** The browser only says where it is once the
   tabs are open, so the first time it does isn't a move, or ⌘S would go to
@@ -105,13 +103,35 @@ more. In a smaller one the list is over the page, as it always was.
   shelf's page that isn't open, the one it opens at; pressing it goes there and
   edits it. An extension is for the card too: using one with another tab's card up
   goes to that tab first, with the tabs still open.
-- **A row dropped on the card** goes on the right of its page, which makes room
-  as the row's held there. A split's right tab has its icon beside the address.
+- **A split is made in the list,** on the spot at its foot. A row held there has the
+  card go to the page it would be beside, and dropped, the card is the two of them.
+  Dropping it on the card itself wasn't something anyone would find, and showing half
+  of the page under the other's picture meanwhile looked like a mistake. An icon by the
+  address for the right tab looked like a pin.
+- **What's behind a page with no picture is plain,** as a new tab, one that hasn't
+  loaded and a pin that isn't open are, rather than the color of the one before.
 - **The keys win over a pointer that isn't moving,** as pages that move under it
   have the browser say that it did.
 - **Rows have only titles,** with the host for two of the same title. The ones
   used last are brighter, so that one list shows both what's where and what's
   recent.
+
+### With no room for a card
+
+It's the same view, without the cards, and the keys, ⌘S and ⌃Tab do the same. The
+list used to be over the page there, dimmed and blurred, and ⌘S went back rather than
+landing: which of the two it did was up to the window's width.
+
+- **The page is a card as big as the window,** which gets a little smaller and fades
+  as the window steps back from it, and the list comes by as much. What's left is
+  what's behind the cards, in the color of the row's page.
+- **That doesn't say which page it is,** as most are white and so gray there. The row
+  and the address over the list do.
+- **Resting on a row loads nothing,** as there'd be nothing to see of it.
+- **It only starts to fade a fifth of the way back,** which a tap of ⌃Tab doesn't get
+  to, or that would be a flicker.
+- **Beside the list there's nothing to scroll,** and a click there goes back, as one
+  beside the card does.
 
 ## The quick switch (⌃Tab)
 
@@ -168,7 +188,7 @@ go lands. It's the same view as ⌘S, passing through.
 | | `column/back.rs` | Stepping back: the cards, and which pages are live. |
 | | `column/edge.rs` | Pages opened behind. |
 | | `tabs/held.rs` | The quick switch. |
-| | `tabs/layout.rs` | Where the list goes beside a card, and over the page. |
+| | `tabs/layout.rs` | Where the list goes, and the card, if there's room. |
 
 - **What moves is the browser's.** The UI only says where the pages and the cards
   go (`fiber_ui_column()`, `fiber_ui_back()`, `fiber_ui_cards()`), and each is a

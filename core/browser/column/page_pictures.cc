@@ -20,6 +20,7 @@
 #include "fiber/browser/column/card_picture.h"
 #include "fiber/browser/new_tab/new_tab_page.h"
 #include "third_party/skia/include/core/SkCanvas.h"
+#include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkColorFilter.h"
 #include "third_party/skia/include/core/SkImage.h"
 #include "third_party/skia/include/core/SkPaint.h"
@@ -45,6 +46,8 @@ constexpr int kBackdropWidth = 64;
 constexpr float kBackdropBlur = 5;
 // Of the page's own light.
 constexpr float kBackdropLight = 0.38;
+// A little darker than a card with no picture.
+constexpr SkColor kPlainBackdrop = SkColorSetRGB(0x1a, 0x1a, 0x1d);
 
 // Shared with whoever decompresses it, as a copy would take a while.
 using Jpeg = scoped_refptr<base::RefCountedBytes>;
@@ -255,6 +258,14 @@ SkBitmap GetPageBackdrop(content::WebContents* contents) {
   const PagePicture* page =
       contents ? PagePicture::FromWebContents(contents) : nullptr;
   return page ? page->taken().backdrop : SkBitmap();
+}
+
+SkBitmap GetPlainBackdrop() {
+  SkBitmap backdrop;
+  backdrop.allocN32Pixels(1, 1, /*isOpaque=*/true);
+  backdrop.eraseColor(kPlainBackdrop);
+  backdrop.setImmutable();
+  return backdrop;
 }
 
 }  // namespace fiber

@@ -82,10 +82,8 @@ void OverlayTabs::SetPins(const std::vector<PinState>& pins,
   changed_ = true;
 }
 
-void OverlayTabs::SetAddress(const std::u16string& address, bool incognito) {
-  address_ = address;
-  incognito_ = incognito;
-  changed_ = true;
+void OverlayTabs::SetIncognito(bool incognito) {
+  changed_ |= std::exchange(incognito_, incognito) != incognito;
 }
 
 void OverlayTabs::SetDownloads(std::vector<DownloadState> downloads) {
@@ -151,8 +149,7 @@ void OverlayTabs::SendTo(FiberUi* ui, float scale) {
   }
   Lib()->fiber_ui_set_peeks(ui, peeks.data(), peeks.size());
   Lib()->fiber_ui_set_tabs(ui, tabs.tabs().data(), tabs.tabs().size(), active_);
-  Lib()->fiber_ui_set_address(ui, base::UTF16ToUTF8(address_).c_str(),
-                              incognito_);
+  Lib()->fiber_ui_set_incognito(ui, incognito_);
 }
 
 void OverlayTabs::SendDownloadsTo(FiberUi* ui, float scale) {

@@ -1,7 +1,6 @@
-//! Draws the tab overlay. Each piece comes and goes on its own delay, as a wave from the panel's
-//! top left corner, which closing plays back quicker.
+//! Draws the tab overlay, which comes and goes as one, with the page (`sidebar`).
 
-use std::{borrow::Cow, hash::Hash, time::Duration};
+use std::{hash::Hash, time::Duration};
 
 use rune::{
     Anim, Color, El, Icon, Pixels, ScrollSpec, Spring, SpringPair, SurfaceFit, Transition, Tx, col,
@@ -10,9 +9,7 @@ use rune::{
 };
 
 use super::{
-    Event, Item, Pin, Row, Tab, Tabs,
-    dimming::pool_opacity,
-    download_list,
+    Event, Item, Pin, Row, Tab, Tabs, download_list,
     drag::{Shape, draggable},
     extensions,
     layout::{self, Layout},
@@ -29,7 +26,7 @@ use crate::{
     rect::Rect,
     style::{
         ACCENT_TEXT, OVERLAP_BLUR, OVERLAP_GLASS, glass, glass_border, ink, moved, place, rgba,
-        shade, solid, weigh,
+        solid, weigh,
     },
     ui::Ui,
 };
@@ -47,32 +44,21 @@ const HIGHLIGHT: Spring = Spring::new(0.22, 0.15);
 const COME: f32 = 0.3;
 const GO: f32 = 0.15;
 pub(super) const TRAVEL: f32 = 6.;
-pub(super) const SIDE_TRAVEL: f32 = 9.;
 
 const CLOSE_BUTTON: f32 = 24.;
 /// How near the pointer comes to a close button for it to show.
 const CLOSE_REACH: f32 = 10.;
 const PIN_DWELL: Duration = Duration::from_millis(120);
-pub const POOL_KEY: &str = "pool";
-pub const POOL_BLUR: f32 = 160.;
-/// How far past the glass the pool goes, before it's blurred.
-const POOL_SPREAD: f32 = 80.;
-pub const POOL_RADIUS: f32 = layout::PANEL_RADIUS + POOL_SPREAD;
-/// How far inside the pool the page is blurred too, and how wide that edge is.
-pub const BLUR_INSET: f32 = POOL_SPREAD - 32.;
-pub const BLUR_EDGE: f32 = 64.;
 const ADDRESS_INSET: f32 = 16.;
 const ADDRESS_GAP: f32 = 6.;
 const INCOGNITO_ICON: f32 = 14.;
-/// The pool's opacity over a page that isn't known.
-const POOL: f32 = 0.41;
 /// How far out of sight the list's rows are built, for it to scroll into.
 const OVERSCAN: f32 = 6. * layout::ROW_STEP;
 /// Long enough to cross from a pin to its bead.
 const PIN_LEAVE: Duration = Duration::from_millis(150);
-const ROW_RADIUS: f32 = 12.;
-const ROW_INSET: f32 = 10.;
-const ROW_GAP: f32 = 10.;
+pub(super) const ROW_RADIUS: f32 = 12.;
+pub(super) const ROW_INSET: f32 = 10.;
+pub(super) const ROW_GAP: f32 = 10.;
 /// The opacity of the icon of a page that isn't open.
 const CLOSED: f32 = 0.4;
 const ICON: f32 = 16.;
@@ -101,15 +87,13 @@ pub fn bead_key(id: &str) -> String {
     format!("bead-{id}")
 }
 
-/// Comes in from `(x, y)` away, `delay` after the overlay starts to open.
-pub(super) fn wave(el: El, layout: &Layout, delay: f32, (x, y): (f32, f32)) -> El {
+/// For what may come while the tabs are open, from `(x, y)` away.
+pub(super) fn arriving(el: El, (x, y): (f32, f32)) -> El {
     el.transition(
         Transition::offset(x, y)
             .combined(Transition::opacity())
             .springs(SpringPair::new(Spring::new(COME, 0.), Spring::new(GO, 0.))),
     )
-    .enter_delay(delay)
-    .exit_delay((layout.last_delay() - delay).max(0.) / 2.)
 }
 
 /// For a page without a favicon at that origin.
@@ -148,17 +132,13 @@ pub fn favicon(pixels: Option<&Pixels>, origin: &str, loading: bool) -> El {
 /// `back` is the window as it steps back, with its cards.
 pub fn view(tabs: &Tabs, back: &Back) -> El {
     let root = el().key("tabs").absolute(0., 0.).size(tabs.size.0, tabs.size.1);
-    let shows = if tabs.is_sidebar() { back.is_shown() } else { tabs.open && !tabs.waits() };
-    if !shows {
+    if !back.is_shown() {
         return root;
     }
-    let layout = tabs.layout();
-    let root = root.children(tabs.open.then(|| outside(tabs))).children(back::targets(back));
-    let root = match layout.card {
-        Some(card) => root.child(sidebar(tabs, &layout, card, back)),
-        None => root.child(pool(tabs, &layout)).children(parts(tabs, &layout)),
-    };
-    root.children(carried_view(tabs))
+    root.children(tabs.open.then(|| outside(tabs)))
+        .children(back::targets(back))
+        .child(sidebar(tabs, back))
+        .children(carried_view(tabs))
 }
 
 fn outside(tabs: &Tabs) -> El {
@@ -171,54 +151,31 @@ fn outside(tabs: &Tabs) -> El {
         .on_press(|ui: &mut Ui| ui.tabs.events.push_back(Event::Dismiss))
 }
 
-/// All of it in one, as far from the page's edge the whole way in and out.
-fn sidebar(tabs: &Tabs, layout: &Layout, card: Rect, back: &Back) -> El {
+/// All of it in one: beside a card, as far from that the whole way in and out. With no card, it comes
+/// as the page goes.
+fn sidebar(tabs: &Tabs, back: &Back) -> El {
+    let layout = tabs.layout();
+    let (x, opacity) = match layout.card {
+        Some(card) => (back.edge() - card.x, 1.),
+        None => (0., 1. - back.presence()),
+    };
+    let pins = tabs.pins.iter().enumerate().map(|(index, pin)| pin_view(tabs, &layout, index, pin));
     el().key(format!("sidebar-{}", tabs.openings))
-        .absolute(back.edge() - card.x, 0.)
+        .absolute(x, 0.)
         .size(tabs.size.0, tabs.size.1)
+        .opacity(opacity)
         .frame_motion(Anim::INSTANT)
+        .opacity_motion(Anim::INSTANT)
         .transition(Transition::none())
         .mount_whole()
-        .children(parts(tabs, layout))
+        .children([address(tabs, &layout), panel(tabs, &layout)])
+        .children(pins)
+        .children(bead(tabs, &layout))
+        .children(shelf_bar::view(tabs, &layout))
+        .children(download_list::view(tabs, &layout))
+        .children(extensions::view(tabs, &layout))
 }
 
-fn parts(tabs: &Tabs, layout: &Layout) -> Vec<El> {
-    let pins = tabs.pins.iter().enumerate().map(|(index, pin)| pin_view(tabs, layout, index, pin));
-    [address(tabs, layout), panel(tabs, layout)]
-        .into_iter()
-        .chain(pins)
-        .chain(bead(tabs, layout))
-        .chain(shelf_bar::view(tabs, layout))
-        .chain(split::view(tabs, layout))
-        .chain(download_list::view(tabs, layout))
-        .chain(extensions::view(tabs, layout))
-        .collect()
-}
-
-impl Tabs {
-    pub fn pool_opacity(&self) -> f32 {
-        self.lightness.map_or(POOL, pool_opacity)
-    }
-}
-
-/// Black pooled under the glass, so that it sits on a dark backdrop and the page fades back in
-/// toward the window's edges.
-fn pool(tabs: &Tabs, layout: &Layout) -> El {
-    let top = layout.pins.last().map_or(layout.panel.y, |pin| pin.y);
-    let rect = Rect {
-        x: layout.panel.x - POOL_SPREAD,
-        y: top - POOL_SPREAD,
-        w: layout.panel.w + 2. * POOL_SPREAD,
-        h: layout.panel.bottom() - top + 2. * POOL_SPREAD,
-    };
-    place(el().key(POOL_KEY), rect)
-        .radius(POOL_RADIUS)
-        .shadow(0., POOL_BLUR, shade(tabs.pool_opacity()))
-        .frame_motion(LAYOUT)
-        .transition(Transition::opacity())
-}
-
-/// Of the page that's shown, which may be another than the active tab's.
 impl Tabs {
     /// Has the fonts that its titles need loaded, which the first time would hold up its opening.
     pub fn get_ready(&self) {
@@ -230,65 +187,36 @@ impl Tabs {
     }
 }
 
-/// The page's address, its host apart from the rest of it, or what to do where there's none.
-struct Address<'a> {
-    host: Cow<'a, str>,
-    path: &'a str,
-    is_hint: bool,
-}
-
-impl Address<'_> {
-    fn whole(&self) -> String {
-        [&*self.host, self.path].concat()
-    }
-}
-
-fn address_of(tabs: &Tabs) -> Address<'_> {
-    let hint = || Address { host: "Search or enter address".into(), path: "", is_hint: true };
-    if layout::card(tabs.size).is_none() {
-        return match tabs.address.as_str() {
-            "" => hint(),
-            address => Address { host: address.into(), path: "", is_hint: false },
-        };
-    }
-    // Beside a card it's the card's, as each is passed. A pin or a shelf's page that isn't open has
-    // the one it opens at.
-    let url = match (tabs.addressed_elsewhere(), &tabs.selected) {
-        (Some(_), Some(item)) => tabs.row_of(item).and_then(|row| row.url()),
+/// The address of what's selected, its host apart from the rest of it. None
+/// where there's no address to speak of. A pin or a shelf's page that isn't open has the one it opens
+/// at.
+fn address_of(tabs: &Tabs) -> Option<&(String, String)> {
+    let url = match (tabs.addressed_elsewhere(), tabs.addressed()) {
+        (Some(_), Some(item)) => tabs.row_of(&item).and_then(|row| row.url()),
         // The one that's in use: a split's right tab too, or the peek over it.
         _ => tabs.active.and_then(|active| {
             let own = || tabs.tabs.iter().find(|tab| tab.id == active);
             tabs.peek_over(active).or_else(own).map(|tab| &tab.url)
         }),
     };
-    match url.filter(|(origin, _)| !origin.starts_with("fiber://newtab")) {
-        Some((origin, path)) => {
-            Address { host: origin.into(), path: path.trim_end_matches('/'), is_hint: false }
-        }
-        None => hint(),
-    }
-}
-
-/// Unless it's cut short.
-pub fn address_width(tabs: &Tabs) -> f32 {
-    let icon = if tabs.incognito { INCOGNITO_ICON + ADDRESS_GAP } else { 0. };
-    let whole = address_of(tabs).whole();
-    2. * ADDRESS_INSET + icon + rune::text::measure(&whole, &[], TITLE, None).0
+    url.filter(|(origin, _)| !origin.starts_with("fiber://newtab"))
 }
 
 fn address(tabs: &Tabs, layout: &Layout) -> El {
-    let address = address_of(tabs);
-    let color = if address.is_hint { ink(0x66) } else { Color::WHITE };
+    let (host, path, color) = match address_of(tabs) {
+        Some((host, path)) => (host.as_str(), path.trim_end_matches('/'), Color::WHITE),
+        None => ("Search or enter address", "", ink(0x66)),
+    };
     let words = row()
         .grow(1.)
         .min_w(0.)
-        .child(text(&*address.host).font(TITLE).color(color).max_w_full().truncate_middle())
-        .child(text(address.path).font(TITLE).color(ink(0x73)).grow(1.).min_w(0.).truncate());
+        .child(text(host).font(TITLE).color(color).max_w_full().truncate_middle())
+        .child(text(path).font(TITLE).color(ink(0x73)).grow(1.).min_w(0.).truncate());
     let capsule = glass(row(), layout::CAPSULE / 2.)
         .key("address")
-        .label(address.whole())
+        .label([host, path].concat())
         .h(layout::CAPSULE)
-        .max_w_full()
+        .w_full()
         .px(ADDRESS_INSET)
         .items_center()
         .hover_fill(rgba(0x3c3c42a6))
@@ -296,12 +224,7 @@ fn address(tabs: &Tabs, layout: &Layout) -> El {
         .gap(ADDRESS_GAP)
         .children(tabs.incognito.then(|| rune::icon(&INCOGNITO, INCOGNITO_ICON).color(color)))
         .child(words);
-    // Beside a card it keeps its width, whatever's in it.
-    let capsule = if layout.card.is_some() { capsule.w_full() } else { capsule };
-    let away = if layout.beside { (-SIDE_TRAVEL, 0.) } else { (0., -TRAVEL) };
-    let slot = place(row().key("address-slot"), layout.address).frame_motion(LAYOUT);
-    let slot = if layout.beside { slot.justify_end() } else { slot };
-    wave(slot, layout, layout.delay(layout.address), away).child(capsule)
+    place(row().key("address-slot"), layout.address).frame_motion(LAYOUT).child(capsule)
 }
 
 fn panel(tabs: &Tabs, layout: &Layout) -> El {
@@ -362,32 +285,28 @@ fn panel(tabs: &Tabs, layout: &Layout) -> El {
                         .filter(is_built)
                         .chain(guest.iter().map(|(to, row)| (*to, row)))
                         .map(|(index, row)| {
-                            let url = match layout.card {
-                                Some(_) if !has_twin(&rows, row) => Beside::Nothing,
-                                Some(_) => Beside::Host,
-                                None => Beside::Url,
-                            };
-                            let build = || row_view(tabs, index, row, row_width, url);
+                            let is_twin = has_twin(&rows, row);
+                            let build = || row_view(tabs, index, row, row_width, is_twin);
                             // It goes by where it's held, frame by frame.
                             if tabs.dragged.is_some() || tabs.carried.is_some() {
                                 return build();
                             }
                             // Going from one to the next changes two of them.
-                            let looks = row_looks(tabs, index, row, row_width, url);
+                            let looks = row_looks(tabs, index, row, row_width, is_twin);
                             memo(key(&row.item), looks, build)
                         }),
                 ),
         )
         .children(empty);
     let below = layout.rows_below(rows.len(), tabs.scroll);
-    let panel_foot = (layout.footer > 0.).then(|| footer(tabs, below, layout.card.is_some()));
-    let panel = solid(place(glass(col(), layout::PANEL_RADIUS), layout.panel))
+    let more = (layout.footer > 0.).then(|| more_view(below));
+    solid(place(glass(col(), layout::PANEL_RADIUS), layout.panel))
         .key("tab-panel")
         .continuous_corners()
         .frame_motion(LAYOUT)
         .child(list)
-        .children(panel_foot);
-    wave(panel, layout, 0., (0., 0.))
+        .children(more)
+        .children(split::view(tabs, layout))
 }
 
 /// Each shelf's list is its own, with its own place that it's scrolled to.
@@ -395,15 +314,8 @@ pub fn list_key(tabs: &Tabs) -> String {
     format!("list-{}", tabs.listed.as_deref().unwrap_or_default())
 }
 
-/// How many rows go on past the panel, and the keys, if there's room.
-fn footer(tabs: &Tabs, below: usize, is_narrow: bool) -> El {
-    let close_tab = ("Close Tab", if cfg!(target_os = "macos") { "⌘W" } else { "Ctrl W" });
-    let close = ("Close", "esc");
-    let hints = match tabs.listed_shelf() {
-        None => vec![("Switch to Tab", "↩"), close_tab, close],
-        Some(shelf) if shelf.pages.is_empty() => vec![close],
-        Some(_) => vec![("Open", "↩"), close_tab, ("Remove", "⌫"), close],
-    };
+/// How many rows go on past the panel.
+fn more_view(below: usize) -> El {
     let more = (below > 0).then(|| {
         row()
             .key("more")
@@ -413,18 +325,10 @@ fn footer(tabs: &Tabs, below: usize, is_narrow: bool) -> El {
             .child(text(format!("{below} more")).font(HINT).color(ink(0x99)))
             .child(rune::icon(&CHEVRON, 10.).color(ink(0x59)))
     });
-    let hints = hints.into_iter().filter(|_| !is_narrow);
-    row().w_full().h(30.).px(24.).gap(18.).center_y().children(more).child(el().grow(1.)).children(
-        hints.map(|(action, key)| {
-            row()
-                .gap(6.)
-                .child(text(action).font(HINT).color(ink(0x99)))
-                .child(text(key).font(weigh(HINT, 500.)).color(ink(0x59)))
-        }),
-    )
+    row().w_full().h(30.).px(24.).center_y().children(more)
 }
 
-fn selected(tabs: &Tabs, item: &Item) -> Selected {
+pub(super) fn selected(tabs: &Tabs, item: &Item) -> Selected {
     match tabs.is_selected(item) {
         false => Selected::No,
         // Its keys are the name's.
@@ -434,7 +338,7 @@ fn selected(tabs: &Tabs, item: &Item) -> Selected {
 }
 
 /// `lift` is how far it has come out of the list.
-fn title_view(tabs: &Tabs, shown: &Row, lift: f32) -> El {
+pub(super) fn title_view(tabs: &Tabs, shown: &Row, lift: f32) -> El {
     let is_active = shown.tab.is_some_and(|tab| tabs.leads(tab.id));
     let recency = || shown.tab.and_then(|tab| recent_place(tabs, tab.id));
     let color = match () {
@@ -448,27 +352,19 @@ fn title_view(tabs: &Tabs, shown: &Row, lift: f32) -> El {
         .truncate()
 }
 
-/// What of its address a row has: beside a card, which there's room for it with, only what tells it
-/// from others of the same name.
-#[derive(Clone, Copy, Hash, PartialEq)]
-enum Beside {
-    Nothing,
-    Host,
-    Url,
-}
-
+/// Whether another has the same name, so that it takes their hosts to tell them apart.
 fn has_twin(rows: &[Row], shown: &Row) -> bool {
     rows.iter().any(|row| row.item != shown.item && row.title() == shown.title())
 }
 
 /// All that `row_view` goes by, for it to be built again once any of that changes.
-fn row_looks(tabs: &Tabs, index: usize, shown: &Row, width: f32, url: Beside) -> impl Hash {
+fn row_looks(tabs: &Tabs, index: usize, shown: &Row, width: f32, is_twin: bool) -> impl Hash {
     let (item, tab) = (&shown.item, shown.tab.map(|tab| tab.id));
     let icon = |pixels: Option<&Pixels>| pixels.map(Pixels::id);
     let peek = tab.and_then(|tab| tabs.peek_over(tab));
     let near_close = tabs.near_close.as_ref().filter(|(near, _)| near == item).map(|(_, on)| *on);
     (
-        (index, tabs.place(item, index), width.to_bits(), url, tab),
+        (index, tabs.place(item, index), width.to_bits(), is_twin, tab),
         (shown.title().to_owned(), shown.url().cloned(), icon(shown.favicon())),
         (shown.tab.is_some_and(|tab| tab.loading), tabs.numbered, near_close),
         (tab.is_some_and(|tab| tabs.leads(tab)), tab.and_then(|tab| recent_place(tabs, tab))),
@@ -488,25 +384,8 @@ fn host_view(shown: &Row) -> Option<El> {
     Some(text(origin.as_str()).font(URL).color(color).max_w_frac(0.5).truncate_middle())
 }
 
-fn url_view(shown: &Row) -> Option<El> {
-    let color = ink(if shown.tab.is_none() { 0x40 } else { 0x66 });
-    let part = |part: &str| text(part).font(URL).color(color);
-    shown.url().map(|(origin, path)| {
-        row()
-            .max_w_frac(0.6)
-            .min_w(0.)
-            .child(part(origin))
-            .child(part(path).min_w(0.).truncate_middle())
-    })
-}
-
-fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32, url: Beside) -> El {
+fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32, is_twin: bool) -> El {
     let item = &shown.item;
-    let url = match url {
-        Beside::Nothing => None,
-        Beside::Host => host_view(shown),
-        Beside::Url => url_view(shown),
-    };
     let dragged = tabs.dragged.as_ref().filter(|dragged| dragged.item == *item);
     let lifted = dragged.filter(|dragged| !dragged.is_off_list());
     let top = lifted.map_or(layout::row_top(tabs.place(item, index)), |lifted| lifted.at.1);
@@ -537,7 +416,8 @@ fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32, url: Beside) -> 
                 .child(number),
         );
     let title = title_view(tabs, shown, 0.);
-    let url = url.map(|url| url.opacity(fade(near_close.is_none())));
+    let host = is_twin.then(|| host_view(shown)).flatten();
+    let host = host.map(|host| host.opacity(fade(near_close.is_none())));
 
     let (hovered, clicked) = (item.clone(), item.clone());
     let mut view = row()
@@ -569,7 +449,7 @@ fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32, url: Beside) -> 
         .child(icon)
         .child(title)
         .child(el().grow(1.))
-        .children(url);
+        .children(host);
     let origin = shown.url().map_or("", |(origin, _)| origin);
     view = draggable(view, item.clone());
     view = option(view, joined(&[title_of(shown.title()), origin]), selected(tabs, item));
@@ -625,7 +505,7 @@ fn peek_badge(tabs: &Tabs, tab: Option<i32>) -> Option<El> {
 /// the rest folds into that.
 pub fn carried_look(tabs: &Tabs) -> Option<(Rect, f32)> {
     let carried = tabs.carried.as_ref()?;
-    let Shape { top, lift, fold, rise } = carried.shape(tabs.now);
+    let Shape { top, lift, fold } = carried.shape(tabs.now);
     let (layout, (x, y)) = (tabs.layout(), carried.pointer);
     let around = |w: f32, h: f32, grip: f32| Rect { x: x - grip, y: y - h / 2., w, h };
     let row = Rect {
@@ -636,7 +516,7 @@ pub fn carried_look(tabs: &Tabs) -> Option<(Rect, f32)> {
     };
     let capsule = around(CARRIED_WIDTH, layout::CAPSULE, CARRIED_INSET + ICON / 2.);
     let icon = around(layout::PIN, layout::PIN, layout::PIN / 2.);
-    let icon = Rect { y: icon.y - layout::PIN * rise, ..icon };
+    let icon = Rect { y: icon.y - layout::PIN * fold, ..icon };
     let rect = row.mix(capsule, lift).mix(icon, fold);
     Some((rect, ROW_RADIUS + (rect.h / 2. - ROW_RADIUS) * lift.max(fold).min(1.)))
 }
@@ -665,9 +545,6 @@ fn carried_view(tabs: &Tabs) -> Option<El> {
     )
     .opacity(if shown.tab.is_some() { 1. } else { mix(CLOSED, 1., 1.) });
     let title = title_view(tabs, &shown, lift).min_w(0.).opacity(fade(1.5 * fold));
-    let url = url_view(&shown)
-        .filter(|_| lift < 0.5 && tabs.layout().card.is_none())
-        .map(|url| url.opacity(fade(2. * lift)));
     let shadow = rgba(0x00000040).mix(rgba(0x0000004d), lift);
     // It's gone at once where the list draws it again, still held.
     let goes = match &tabs.dragged {
@@ -692,9 +569,7 @@ fn carried_view(tabs: &Tabs) -> Option<El> {
             .paint_order(2)
             .transition(Transition::asymmetric(Transition::none(), goes))
             .child(icon)
-            .child(title)
-            .child(el().grow(1.))
-            .children(url),
+            .child(title),
     )
 }
 
@@ -738,11 +613,7 @@ fn pin_view(tabs: &Tabs, layout: &Layout, index: usize, pin: &Pin) -> El {
         .paint_order(lifted.is_some().into());
     let called = joined(&[title_of(&pin.title), "Pinned"]);
     let circle = option(circle, called, selected(tabs, &item));
-    let circle = if tabs.settled {
-        circle.transition(pop())
-    } else {
-        wave(circle, layout, layout.delay(slot), (0., -TRAVEL))
-    };
+    let circle = circle.transition(pop());
     let (hovered, clicked, id) = (item.clone(), item.clone(), pin.id.clone());
     draggable(circle, item)
         .on_pointer_move_local(move |ui: &mut Ui, at, tx| {

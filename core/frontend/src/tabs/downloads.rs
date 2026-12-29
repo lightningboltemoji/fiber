@@ -196,7 +196,6 @@ impl Tabs {
         if self.open && all_done && downloads.iter().any(finished) {
             self.finished_until = Some(self.now + FINISHED_TIME);
         }
-        self.settled = self.open;
         self.downloads_open &= !downloads.is_empty();
         self.downloads = downloads;
     }

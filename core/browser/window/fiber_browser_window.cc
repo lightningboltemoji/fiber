@@ -36,9 +36,7 @@
 #include "chrome/browser/ui/unload_controller.h"
 #include "chrome/common/webui_url_constants.h"
 #include "components/input/native_web_keyboard_event.h"
-#include "components/omnibox/browser/location_bar_model.h"
 #include "components/tabs/public/tab_interface.h"
-#include "components/url_formatter/elide_url.h"
 #include "components/url_formatter/url_formatter.h"
 #include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "content/public/browser/eye_dropper.h"
@@ -1203,14 +1201,7 @@ void FiberBrowserWindow::UpdatePageState() {
   if (!active) {
     return;
   }
-  // Chrome's model decides what to show, e.g. nothing on the New Tab page.
-  LocationBarModel* model = LocationBarModel::From(browser_.get());
   PageState state;
-  if (model->ShouldDisplayURL()) {
-    state.display_url =
-        url_formatter::FormatUrlForDisplayOmitSchemePathAndTrivialSubdomains(
-            model->GetURL());
-  }
   content::NavigationController& navigation = active->GetController();
   state.title = active->GetTitle();
   state.can_go_back = navigation.CanGoBack();

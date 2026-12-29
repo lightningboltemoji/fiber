@@ -40,9 +40,6 @@ const BURST: f64 = 0.004;
 /// Black over the page.
 pub struct Shade {
     pub rect: [f32; 4],
-    pub radius: f32,
-    /// How wide its edge is, as a shadow's.
-    pub blur: f32,
     pub opacity: f32,
 }
 
@@ -493,7 +490,6 @@ impl Host {
             ("address".into(), CAPSULE / 2.),
             (tabs::BAR_KEY.into(), CAPSULE / 2.),
             (tabs::BUTTON_KEY.into(), CAPSULE / 2.),
-            (tabs::SPOT_KEY.into(), CAPSULE / 2.),
             (tabs::DOWNLOADS_KEY.into(), tabs::downloads_radius(tabs)),
             (EXTENSIONS_KEY.into(), CAPSULE / 2.),
             (EXTENSIONS_MENU_KEY.into(), MENU_RADIUS),
@@ -535,33 +531,22 @@ impl Host {
         if !style::has_native_glass() {
             return vec![];
         }
-        let shades = [
-            (panel::DIMMING_KEY, 0., 0., panel::DIMMING),
-            (tabs::POOL_KEY, tabs::POOL_RADIUS, tabs::POOL_BLUR, self.rt.state.tabs.pool_opacity()),
-            (profiles::VEIL_KEY, 0., 0., profiles::DIMMING),
-        ];
-        let shades = shades.into_iter().filter_map(|(key, radius, blur, shade)| {
+        let shades =
+            [(panel::DIMMING_KEY, panel::DIMMING), (profiles::VEIL_KEY, profiles::DIMMING)];
+        let shades = shades.into_iter().filter_map(|(key, shade)| {
             let (rect, opacity) = self.rt.presented(key)?;
-            Some(Shade { rect, radius, blur, opacity: shade * opacity })
+            Some(Shade { rect, opacity: shade * opacity })
         });
         shades.collect()
     }
 
-    /// Where the page is blurred around the tabs' glass, as it was last drawn: a shade, but of blur.
-    pub fn blur_pool(&self) -> Option<Shade> {
-        let ([x, y, w, h], opacity) = self.rt.presented(tabs::POOL_KEY)?;
-        let inset = tabs::BLUR_INSET;
-        Some(Shade {
-            rect: [x + inset, y + inset, w - 2. * inset, h - 2. * inset],
-            radius: tabs::POOL_RADIUS - inset,
-            blur: tabs::BLUR_EDGE,
-            opacity,
-        })
-    }
-
-    /// The peek's card, and the page behind it, as they were last drawn.
+    /// The peek's card, and the page behind it, as they were last drawn. That's as covered however
+    /// little shows of them both.
     pub fn peek_frame(&self) -> Option<Frame> {
-        self.rt.state.peek.frame(|key| self.rt.presented(key))
+        let there = self.rt.state.back.page_opacity();
+        let frame = self.rt.state.peek.frame(|key| self.rt.presented(key))?;
+        let cover = if there > 0. { (frame.cover / there).min(1.) } else { frame.cover };
+        Some(Frame { cover, ..frame })
     }
 
     /// Where the page of an extension's popup goes, as its glass was last drawn, and its opacity.

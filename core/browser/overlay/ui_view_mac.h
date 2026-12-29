@@ -75,10 +75,8 @@ typedef NS_ENUM(NSInteger, FiberUiEdit) {
 // And when it will show it.
 @property(nonatomic, readonly) CFTimeInterval frameShows;
 // What's under the picture, for the glass to be over the shades.
-// `blurPool` is null for none.
 - (void)setPanels:(std::span<const FiberUiPanel>)panels
-           shades:(std::span<const FiberUiShade>)shades
-         blurPool:(const FiberUiShade*)blurPool;
+           shades:(std::span<const FiberUiShade>)shades;
 
 // Has the input method follow the text field, if there's one, and its text kept
 // from other apps for a password.

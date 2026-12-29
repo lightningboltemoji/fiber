@@ -35,6 +35,8 @@ void GetPagePicture(content::WebContents* contents,
 
 // The tab's, tiny, blurred and dark, to go behind the cards. Empty without one.
 SkBitmap GetPageBackdrop(content::WebContents* contents);
+// What's there for a page with no picture.
+SkBitmap GetPlainBackdrop();
 
 }  // namespace fiber
 

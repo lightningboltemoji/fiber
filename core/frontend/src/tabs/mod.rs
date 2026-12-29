@@ -1,7 +1,6 @@
-//! The tab overlay: the window's tabs, pins and shelves over the dimmed page. This keeps what it
-//! shows and says what the user does with it; `view` draws it.
+//! The tab overlay: the window's tabs, pins and shelves, while it's back from its page. This keeps
+//! what it shows and says what the user does with it; `view` draws it.
 
-mod dimming;
 mod download_list;
 pub mod downloads;
 mod drag;
@@ -20,7 +19,6 @@ use rune::{Key, KeyEvent, Pixels, TextEdit};
 
 use crate::column::Way;
 
-pub use dimming::lightness;
 pub use download_list::{
     CLEAR_KEY, DOWNLOADS_KEY, SHOW_ALL_KEY, SUMMARY_KEY, download_button_key, download_key,
     downloads_radius, ring, waiting_row,
@@ -30,10 +28,9 @@ pub use drag::{Carried, Dragged, Target};
 use held::Held;
 use layout::{Contents, Hold, Layout};
 pub use shelf_bar::{BAR_KEY, BUTTON_KEY, FIELD_KEY, segment_key};
-pub use split::{SPOT_KEY, Split};
+pub use split::{SEPARATE_KEY, SPOT_KEY, Split};
 pub use view::{
-    BLUR_EDGE, BLUR_INSET, DRAGGED_KEY, POOL_BLUR, POOL_KEY, POOL_RADIUS, TITLE, bead_key,
-    built_in_icon, carried_look, favicon, key, title_of, view,
+    DRAGGED_KEY, TITLE, bead_key, built_in_icon, carried_look, favicon, key, title_of, view,
 };
 
 /// How long a typed number waits for another digit, when one could follow it.
@@ -162,16 +159,11 @@ pub enum Event {
 #[derive(Default)]
 pub struct Tabs {
     pub open: bool,
-    /// Whether it has shown since it opened, so what comes now comes on its own.
-    pub settled: bool,
     pub tabs: Vec<Tab>,
     pub pins: Vec<Pin>,
     pub active: Option<i32>,
     pub split: Option<Split>,
-    pub address: String,
     pub incognito: bool,
-    /// How light the page under them is, of 100, or none if it isn't known.
-    pub lightness: Option<f32>,
     pub selected: Option<Item>,
     /// The one that was picked, as the overlay is about to close for it.
     pub picked: Option<Item>,
@@ -257,12 +249,6 @@ enum Resting {
 }
 
 impl Tabs {
-    /// Whether they're a sidebar beside the page's card, which comes and goes with that, rather than
-    /// over the page.
-    pub fn is_sidebar(&self) -> bool {
-        layout::card(self.size).is_some()
-    }
-
     pub fn set_open(&mut self, open: bool) {
         if self.open == open {
             return;
@@ -273,19 +259,16 @@ impl Tabs {
         }
         self.open = open;
         self.held = None;
-        self.settled = false;
         self.resting = Some(Resting::Somewhere);
         self.openings += u32::from(open);
-        // A sidebar that goes is still seen, as it was.
-        if open || !self.is_sidebar() {
+        // As it goes it's still seen, as it was.
+        if open {
             self.hold.set(None);
             self.finished_until = None;
             self.listed = self.shelf_of_active();
             self.reveal_segment();
             self.selected = self.initial_selection();
             self.reveal_at_once();
-        }
-        if open {
             let used = self.pin_last_used();
             if used.is_some() && self.used_pin != used {
                 (self.last_pin, self.used_pin) = (used.clone(), used);
@@ -344,7 +327,6 @@ impl Tabs {
     fn change(&mut self, change: impl FnOnce(&mut Self)) {
         let before = self.rows().iter().position(|row| self.is_selected(&row.item));
         change(self);
-        self.settled = self.open;
         let there = match &self.selected {
             Some(Item::Pin(id)) => self.pins.iter().any(|pin| pin.id == *id),
             Some(Item::Spot) => self.split.is_some(),
@@ -446,8 +428,7 @@ impl Tabs {
                 .downloads_summary()
                 .map(|summary| download_list::capsule_width(&summary)),
             extensions: self.extensions_width(),
-            address: view::address_width(self),
-            has_spot: self.split.is_some(),
+            has_split: self.split.is_some(),
         };
         let layout = Layout::new(self.size, contents, self.hold.get().filter(|_| self.open));
         if self.open {
@@ -537,19 +518,36 @@ impl Tabs {
         self.events.push_back(event);
     }
 
-    /// The tab whose page is on the card, if it isn't the active one's, or none for a page that
-    /// isn't open.
+    /// What the card is of, or would be: what's selected, or as something's held over the split's
+    /// spot, the page that it goes beside. A split's right tab is on its left's, and a peek on that of
+    /// the tab it's over.
+    pub fn on_card(&self) -> Option<Item> {
+        let held = self.dragged.as_ref().filter(|dragged| dragged.to == Target::Split);
+        let of_active = || self.active.and_then(|active| self.item_of(active));
+        match (held, &self.selected) {
+            (Some(held), _) => self.left_of(held.tab()).and_then(|left| self.item_of(left)),
+            (None, Some(Item::Spot) | None) => of_active(),
+            (None, selected) => selected.clone(),
+        }
+    }
+
+    /// What the address and the extensions are for: the one that's on the card, or of a split's two,
+    /// the one that's selected.
+    pub(super) fn addressed(&self) -> Option<Item> {
+        let is_right = self.selected == Some(Item::Spot) && self.dragged.is_none();
+        if is_right { Some(Item::Spot) } else { self.on_card() }
+    }
+
+    /// The tab that is, if it isn't the active one, or none for a page that isn't open.
     pub fn shown_elsewhere(&self) -> Option<Option<&Tab>> {
         self.addressed_elsewhere().filter(|_| self.open)
     }
 
     /// The same, for as long as the sidebar is seen.
     fn addressed_elsewhere(&self) -> Option<Option<&Tab>> {
-        let item = self.selected.as_ref().filter(|item| **item != Item::Spot)?;
-        let is_elsewhere = self.is_sidebar() && self.dragged.is_none();
-        let tab = self.tab_of(item);
+        let tab = self.tab_of(&self.addressed()?);
         let is_active = tab.is_some_and(|tab| self.leads(tab));
-        (is_elsewhere && !is_active).then(|| self.tabs.iter().find(|it| Some(it.id) == tab))
+        (!is_active).then(|| self.tabs.iter().find(|it| Some(it.id) == tab))
     }
 
     /// Edits the address, going to the page it's of first.
@@ -612,11 +610,9 @@ impl Tabs {
         });
     }
 
-    /// Goes to the page that's on the card, as Return does. With none, the user still looks at the
-    /// one they were on.
+    /// Goes to what's selected, as Return does.
     pub fn finish(&mut self) {
-        let has_card = self.is_sidebar() && self.held.is_none();
-        match self.selected.clone().filter(|_| has_card) {
+        match self.selected.clone().filter(|_| self.held.is_none()) {
             Some(item) => self.pick(&item),
             None => self.events.push_back(Event::Dismiss),
         }
@@ -770,7 +766,7 @@ impl Tabs {
     }
 
     fn selects_in_list(&self) -> bool {
-        !matches!(self.selected, Some(Item::Pin(_) | Item::Spot))
+        !matches!(self.selected, Some(Item::Pin(_)))
     }
 
     /// Alt shows the rows' numbers. Letting go of it takes the one typed so far.
@@ -822,13 +818,11 @@ impl Tabs {
     pub fn due(&self) -> Option<f64> {
         let typed = self.typed.map(|(_, due)| due);
         let deleted = self.deleted.as_ref().map(|(_, due)| *due);
-        [typed, deleted, self.finished_until, self.held_due()]
-            .into_iter()
-            .flatten()
-            .min_by(f64::total_cmp)
+        [typed, deleted, self.finished_until].into_iter().flatten().min_by(f64::total_cmp)
     }
 
-    /// Through the pins as a grid whose rows rise from the list, then the list as a column.
+    /// Through the pins as a grid whose rows rise from the list, then the list as a column with the
+    /// split's spot under it.
     fn step(&mut self, (across, up): (isize, isize)) {
         let rows = self.rows();
         let columns = self.layout().columns as isize;
@@ -849,22 +843,20 @@ impl Tabs {
                 match (across, up) {
                     (0, 1) if index / columns == last / columns => None,
                     (0, 1) => pin((index + columns).min(last)),
-                    (0, _) if index < columns => row(0),
+                    (0, _) if index < columns => row(0).or(self.split.map(|_| Item::Spot)),
                     (0, _) => pin(index - columns),
                     _ => pin(index + across),
                 }
             }
-            Some(Item::Spot) => match (across, up) {
-                (0, 1) => pin(0),
-                (1, _) => None,
-                _ => row(0),
-            },
+            Some(Item::Spot) if up == 1 && !rows.is_empty() => row(rows.len() as isize - 1),
+            Some(Item::Spot) if up == 1 => pin(self.pin_over_list().unwrap_or(0) as isize),
+            Some(Item::Spot) => None,
             Some(item) => {
                 let index = rows.iter().position(|row| row.item == *item).unwrap_or(0) as isize;
                 match up {
                     0 => None,
                     1 if index == 0 => pin(self.pin_over_list().unwrap_or(0) as isize),
-                    _ => row(index - up),
+                    _ => row(index - up).or(self.split.map(|_| Item::Spot)),
                 }
             }
             None => self.initial_selection(),
@@ -872,12 +864,12 @@ impl Tabs {
         self.select(next);
     }
 
-    /// Through the pins, the split's spot, then the rows.
+    /// Through the pins, the rows, then the split's spot.
     fn step_through(&mut self, by: isize) {
         let pins = self.pins.iter().map(|pin| Item::Pin(pin.id.clone()));
         let spot = self.split.map(|_| Item::Spot);
         let items: Vec<Item> =
-            pins.chain(spot).chain(self.rows().into_iter().map(|row| row.item)).collect();
+            pins.chain(self.rows().into_iter().map(|row| row.item)).chain(spot).collect();
         let next = match items.iter().position(|item| self.is_selected(item)) {
             Some(index) => index.checked_add_signed(by).and_then(|next| items.get(next).cloned()),
             None => self.initial_selection(),

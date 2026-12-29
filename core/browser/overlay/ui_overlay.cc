@@ -29,7 +29,6 @@
 #include "fiber/browser/overlay/overlay_tabs.h"
 #include "fiber/browser/overlay/ui_library.h"
 #include "third_party/skia/include/core/SkBitmap.h"
-#include "third_party/skia/include/core/SkColorSpace.h"
 #include "ui/base/clipboard/clipboard.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "ui/base/l10n/l10n_util.h"
@@ -760,27 +759,9 @@ void UiOverlay::SetPins(const std::vector<PinState>& pins,
   UpdateList();
 }
 
-void UiOverlay::SetAddress(const std::u16string& address, bool incognito) {
-  tabs_->SetAddress(address, incognito);
+void UiOverlay::SetIncognito(bool incognito) {
+  tabs_->SetIncognito(incognito);
   UpdateList();
-}
-
-void UiOverlay::SetPageThumbnail(const SkBitmap& thumbnail) {
-  if (!ui_) {
-    return;
-  }
-  SkBitmap bgra;
-  if (thumbnail.drawsNothing() ||
-      !bgra.tryAllocPixels(
-          SkImageInfo::Make(thumbnail.dimensions(), kBGRA_8888_SkColorType,
-                            kOpaque_SkAlphaType, SkColorSpace::MakeSRGB())) ||
-      !thumbnail.readPixels(bgra.pixmap())) {
-    Lib()->fiber_ui_set_page_thumbnail(ui_, nullptr, 0, 0);
-    return;
-  }
-  Lib()->fiber_ui_set_page_thumbnail(
-      ui_, static_cast<const uint8_t*>(bgra.getPixels()), bgra.width(),
-      bgra.height());
 }
 
 void UiOverlay::SetPage(const gfx::Rect& bounds, int corner_radius) {

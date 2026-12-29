@@ -6,41 +6,10 @@
 #include <utility>
 #include <vector>
 
-// CAFilter's, which is private.
-@interface NSObject (FiberFilter)
-+ (id)filterWithType:(NSString*)type;
-@end
-
 namespace {
 
-// How much the page is blurred around the tabs.
-constexpr CGFloat kPageBlur = 24;
 // Out of any window's sight.
 constexpr CGFloat kAway = 100000;
-
-// A layer of what's behind it, blurred, which its mask gives a shape. No public
-// API blurs that without a material's tint, so it's what NSVisualEffectView is
-// built on, or nil if there's no longer such a thing.
-CALayer* MakeBackdropBlur() {
-  Class backdrop = NSClassFromString(@"CABackdropLayer");
-  Class filter = NSClassFromString(@"CAFilter");
-  if (![backdrop isSubclassOfClass:CALayer.class] ||
-      ![filter respondsToSelector:@selector(filterWithType:)]) {
-    return nil;
-  }
-  id blur = [filter filterWithType:@"gaussianBlur"];
-  if (!blur) {
-    return nil;
-  }
-  [blur setValue:@(kPageBlur) forKey:@"inputRadius"];
-  // Or it darkens toward the layer's edges.
-  [blur setValue:@YES forKey:@"inputNormalizeEdges"];
-  CALayer* layer = [[backdrop alloc] init];
-  layer.filters = @[ blur ];
-  layer.mask = [CALayer layer];
-  layer.hidden = YES;
-  return layer;
-}
 
 // The band of glass around a panel's own, like the one around Safari's address
 // field: from the corner radius down, how wide it is.
@@ -254,7 +223,6 @@ bool IsKeyBinding(NSEvent* event) {
   __weak id<FiberUiViewDelegate> _delegate;
   NSView* _shadesView;
   // Under the shades, or nil.
-  CALayer* _blurPool;
   NSMutableArray<CALayer*>* _shades;
   NSView* _glass;
   NSMutableArray<FiberGlassPanel*>* _panels;
@@ -290,9 +258,6 @@ bool IsKeyBinding(NSEvent* event) {
     _shadesView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     _shadesView.wantsLayer = YES;
     [self addSubview:_shadesView];
-    if ((_blurPool = MakeBackdropBlur())) {
-      [_shadesView.layer addSublayer:_blurPool];
-    }
     _glass = [[FiberUnderlay alloc] initWithFrame:NSZeroRect];
     _glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [self addSubview:_glass];
@@ -363,8 +328,7 @@ bool IsKeyBinding(NSEvent* event) {
 }
 
 - (void)setPanels:(std::span<const FiberUiPanel>)panels
-           shades:(std::span<const FiberUiShade>)shades
-         blurPool:(const FiberUiShade*)blurPool {
+           shades:(std::span<const FiberUiShade>)shades {
   while (_panels.count < panels.size()) {
     FiberGlassPanel* panel = [[FiberGlassPanel alloc] init];
     [_glass addSubview:panel];
@@ -406,47 +370,13 @@ bool IsKeyBinding(NSEvent* event) {
       [self placeShade:_shades[i] as:shades[i]];
     }
   }
-  _blurPool.hidden = !blurPool;
-  if (blurPool) {
-    [self placeBlurPoolAs:*blurPool];
-  }
-}
-
-// The mask fades it in and out: a layer that's see-through itself is drawn apart
-// from what's behind it, and would have nothing to blur.
-- (void)placeBlurPoolAs:(const FiberUiShade&)pool {
-  // Only as large as its edge reaches.
-  const CGFloat reach = pool.blur * 1.5;
-  const FiberUiRect& rect = pool.rect;
-  _blurPool.frame =
-      CGRectInset(CGRectMake(rect.x, rect.y, rect.width, rect.height), -reach,
-                  -reach);
-  FiberUiShade mask = pool;
-  mask.rect.x = mask.rect.y = reach;
-  [self placeShade:_blurPool.mask as:mask];
 }
 
 - (void)placeShade:(CALayer*)layer as:(const FiberUiShade&)shade {
   layer.frame = CGRectMake(shade.rect.x, shade.rect.y, shade.rect.width,
                            shade.rect.height);
-  if (shade.blur == 0) {
-    layer.backgroundColor = NSColor.blackColor.CGColor;
-    layer.opacity = shade.opacity;
-    layer.shadowOpacity = 0;
-    return;
-  }
-  layer.backgroundColor = nil;
-  layer.opacity = 1;
-  layer.shadowColor = NSColor.blackColor.CGColor;
-  layer.shadowOffset = CGSizeZero;
-  layer.shadowOpacity = shade.opacity;
-  layer.shadowRadius = shade.blur / 2;
-  const CGFloat radius =
-      std::min<CGFloat>(shade.radius, NSHeight(layer.bounds) / 2);
-  CGPathRef path = CGPathCreateWithRoundedRect(layer.bounds, radius, radius,
-                                               /*transform=*/nullptr);
-  layer.shadowPath = path;
-  CGPathRelease(path);
+  layer.backgroundColor = NSColor.blackColor.CGColor;
+  layer.opacity = shade.opacity;
 }
 
 // MARK: The keyboard

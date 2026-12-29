@@ -200,8 +200,6 @@ source_set("browser") {
     "window/fiber_sad_tab.cc",
     "window/key_passthrough.cc",
     "window/key_passthrough.h",
-    "window/page_thumbnail.cc",
-    "window/page_thumbnail.h",
     "window/pages_view.cc",
     "window/pages_view.h",
     "window/tab_state.cc",

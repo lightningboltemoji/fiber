@@ -145,8 +145,7 @@ def downloads_at(count):
     """Where the downloads are with one tab and two pins: their capsule, and with it open their
     list's buttons and those of its rows, by which it is from the right."""
     x, y = place(1, 2, what="downloads")
-    # It opens to the right beside a card, and otherwise to the left.
-    right, bottom = x + 286 if card() else x + 38, y + 28
+    right, bottom = x + 286, y + 28
     top = bottom - 40 - 20 - 54 * min(count, 6) + 2
 
     def at(row=None, button=None, all=False, clear=False):
@@ -1346,13 +1345,10 @@ def go_drag(pointer):
     time.sleep(1)
     open_tabs(1)
     at = downloads_at(1)
-    # In half the screen the split's spot is at its right, and the address is over the panel.
-    x, y = at()
-    pointer.click(x - 60, y + 21)
+    pointer.click(*at())
     time.sleep(0.6)
     shot("96-to-drag")
-    x, y = at(row=0)
-    pointer.drag((x, y + 21), drop)
+    pointer.drag(at(row=0), drop)
     title_there = lambda: next(w["title"] for w in windows() if w["address"] != home)
     file = "got dragged.pdf 4000000"
     check("a download is dragged into another window", until(title_there, file) == file, title_there())
@@ -1846,30 +1842,23 @@ def card():
     return left + x, top + y, across, down
 
 
-def place(rows, pins, row=None, pin=None, bar=None, what="row", held=0):
+def place(rows, pins, row=None, pin=None, bar=None, what="row"):
     """The middle of a row, by its index, or of a pin, or `bar` points along the shelf bar, or of
-    `what` else there is: a row's "close" button, the split's "spot" with `held` pinned extensions
-    beside it, the "address", the "puzzle" piece or the "downloads"."""
+    `what` else there is: a row's "close" button, the split's "spot", the "address", the "puzzle"
+    piece or the "downloads"."""
     (left, top), (width, height) = window()["at"], window()["size"]
-    list_height = 18 + 36 * rows
-    if card():
-        above = 48 + 44 * -(-pins // 7)
-        highest = 72 + above
-        panel = highest + max(round((height - highest - 96 - list_height) / 2), 0)
-        x, across, below = left + 32, 308, panel + list_height
-        header, right = top + panel - above + 20, x + across
-        puzzle = right - 21, header
-        spot = right - 42 - 30 * held - 28, header
-        address = x + 30, header
-        downloads = x + 60, top + below + 48 + 28
-    else:
-        above = 44 if pins else 0
-        panel = round((height - above - 84 - list_height) * 0.45) + above
-        x, across, below = left + round((width - 640) / 2), 640, panel + list_height + 36
-        puzzle = x - 33, top + panel + 68
-        spot = x + 672, top + panel + 20
-        address = x - 80, top + panel + 20
-        downloads = x + 616, top + below + 28
+    list_height, foot = 18 + 36 * rows, 52
+    across = 308 if card() else min(440, width - 64)
+    x = left + (32 if card() else round((width - across) / 2))
+    above = 48 + 44 * -(-pins // ((across + 8) // 44))
+    highest = 72 + above
+    panel = highest + max(round((height - highest - 96 - foot - list_height) / 2), 0)
+    below = panel + list_height + foot
+    header = top + panel - above + 20
+    puzzle = x + across - 21, header
+    spot = x + across / 2, top + below - 27
+    address = x + 30, header
+    downloads = x + 60, top + below + 48 + 28
     if pin is not None:
         return x + pin * 44 + 18, top + panel - 26
     if bar is not None:
@@ -1966,10 +1955,7 @@ def go_split(pointer):
     key("Return")
     until(pages, both)
     at = open_tabs(2)
-    # Onto the page itself, where there's one beside the list.
-    page = card()
-    onto = (page[0] + page[2] / 2, page[1] + page[3] / 2) if page else at(what="spot")
-    pointer.drag(at(row=0), onto)
+    pointer.drag(at(row=0), at(what="spot"))
     shot("23-split-tabs")
     key("Escape")
     (left, top), (width, height) = window()["at"], window()["size"]

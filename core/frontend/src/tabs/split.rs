@@ -1,25 +1,31 @@
-//! The split's spot: a circle beside the panel with the tab that shows on the right of the page.
-//! A row or pin dropped on it shows there, and dragging its tab off ends the split.
+//! The split's spot, at the foot of whichever list shows: a row for the tab that's on the right of
+//! the page, which says what it's for while there's none. A row or a pin dropped on it shows there,
+//! and dragging its tab off ends the split.
 
-use rune::{El, Spring, Transition, el, row};
+use rune::{Color, El, el, row, text};
 
 use super::{
-    Item, Tabs, Target,
+    Dragged, Event, Item, Row, Tabs, Target,
     drag::draggable,
-    layout::{Layout, SPOT},
-    view::{SIDE_TRAVEL, TRAVEL, favicon, title_of, wave},
+    layout::{LIST_INSET, Layout, SPOT_FOOT},
+    view::{
+        LAYOUT, ROW_GAP, ROW_INSET, ROW_RADIUS, TITLE, favicon, selected, title_of, title_view,
+    },
 };
 use crate::{
+    accessibility::{joined, option},
     icons::SPLIT,
-    style::{glass, ink, moved, place},
+    rect::Rect,
+    style::{ink, moved, place, selection_fill},
     ui::Ui,
 };
 
-const RIM: f32 = 5.;
-/// How far it grows for a row that it takes.
-const SWELL: f32 = 3.5;
+const BUTTON: f32 = 24.;
+/// How much of its tab there is while that's dragged off it.
+const LEFT_BEHIND: f32 = 0.3;
 
 pub const SPOT_KEY: &str = "split-spot";
+pub const SEPARATE_KEY: &str = "split-separate";
 
 /// The tabs on either side.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,8 +41,14 @@ impl Split {
 }
 
 impl Tabs {
+    /// What was just put on the right is what's selected, which has the card show the two.
     pub fn set_split(&mut self, split: Option<Split>) {
+        let right = |split: Option<Split>| split.map(|split| split.right);
+        let is_new = split.is_some() && right(split) != right(self.split);
         self.change(|this| this.split = split);
+        if is_new && self.open {
+            self.selected = Some(Item::Spot);
+        }
     }
 
     /// The tab that `tab`, or for none a new one, would go on the right of: the split's other one,
@@ -66,63 +78,98 @@ impl Tabs {
     }
 }
 
-pub fn view(tabs: &Tabs, layout: &Layout) -> Option<El> {
-    let split = tabs.split;
-    if split.is_none() && layout.card.is_some() {
-        return None;
-    }
-    let tab = split.and_then(|split| tabs.tabs.iter().find(|tab| tab.id == split.right));
-    let is_taking = tabs.dragged.as_ref().is_some_and(|dragged| dragged.to == Target::Split);
-    let is_dragged = tabs.dragged.as_ref().is_some_and(|dragged| dragged.from_spot);
-    let is_active = tab.is_some_and(|tab| tabs.active == Some(tab.id));
-    let is_shown = split.zip(tabs.active).is_some_and(|(split, active)| split.has(active));
-    let is_selected = tabs.selected == Some(Item::Spot) && tabs.dragged.is_none();
-
-    let swell = if is_taking { SWELL } else { 0. };
-    let rect = layout.spot.inset(-swell, -swell);
-    let size = rect.w - 2. * RIM;
-    let inner = |el: El| el.absolute(RIM, RIM).size(size, size).radius(size / 2.);
-    let icon = match tab {
-        Some(tab) => favicon(tab.favicon.as_ref(), &tab.url.0, tab.loading).opacity(match () {
-            _ if is_dragged => 0.3,
-            _ if is_shown => 1.,
-            _ => 0.5,
-        }),
-        None => rune::icon(&SPLIT, 16.).color(ink(if is_taking { 0xff } else { 0x59 })),
-    };
-    let away = if layout.spot_beside { (SIDE_TRAVEL, 0.) } else { (0., TRAVEL) };
-    let circle = glass(place(row(), rect), rect.w / 2.)
-        .key(SPOT_KEY)
-        .center()
-        .hit()
-        .child(inner(el()).fill(ink(if is_selected || is_taking { 0x38 } else { 0 })))
-        .child(inner(el()).border(1.5, ink(if is_active || is_taking { 0x80 } else { 0 })))
-        .child(icon.key("split-icon").transition(Transition::opacity()))
-        .frame_motion(Spring::new(0.3, if tabs.dragged.is_some() { 0.35 } else { 0. }));
-    let circle = wave(circle, layout, layout.delay(layout.spot), away);
-    let Some(tab) = tab else {
-        return Some(circle.label("Split").help("Drag a tab here to show it on the right"));
-    };
-    let title = title_of(&tab.title);
-    let circle = draggable(circle, Item::Spot)
-        .label(title)
-        .help(title)
-        .on_pointer_move_local(|ui: &mut Ui, at, tx| {
-            moved(ui.tabs.hover(&Item::Spot, (at.window_x, at.window_y)), tx);
-        })
-        .on_secondary_press(|ui: &mut Ui, at, _| {
-            ui.menu.show((at.x, at.y), ui.tabs.menu(&Item::Spot));
-        });
-    Some(circle)
+/// What it takes, for as long as that's held over it, and the tab it would be beside.
+fn taken(tabs: &Tabs) -> Option<(&Dragged, &str)> {
+    let dragged = tabs.dragged.as_ref().filter(|it| it.to == Target::Split && !it.from_spot)?;
+    let left = tabs.left_of(dragged.tab())?;
+    let left = tabs.tabs.iter().find(|tab| tab.id == left)?;
+    Some((dragged, title_of(&left.title)))
 }
 
-/// Whether a row let go of there drops on it, which is a little beyond its edge, or on the card,
-/// where there's one.
-pub fn takes_drop(layout: &Layout, (x, y): (f32, f32)) -> bool {
-    const SLOP: f32 = 16.;
-    if let Some(card) = layout.card {
-        return card.contains((x, y));
-    }
-    let (across, down) = (x - layout.spot.x - SPOT / 2., y - layout.spot.y - SPOT / 2.);
-    across.hypot(down) <= SPOT / 2. + SLOP
+/// In the panel.
+pub fn view(tabs: &Tabs, layout: &Layout) -> Vec<El> {
+    let Some(spot) = layout.spot else {
+        return vec![];
+    };
+    let panel = layout.panel;
+    let rect = Rect { x: spot.x - panel.x, y: spot.y - panel.y, ..spot };
+    let line = place(el(), Rect { y: panel.h - SPOT_FOOT, h: 1., ..rect })
+        .key("split-line")
+        .fill(ink(0x14))
+        .frame_motion(LAYOUT);
+    let view = place(row(), rect)
+        .key(SPOT_KEY)
+        .px(ROW_INSET)
+        .gap(ROW_GAP)
+        .items_center()
+        .radius(ROW_RADIUS)
+        .continuous_corners()
+        .frame_motion(LAYOUT);
+    let right = tabs.split.and_then(|split| tabs.tabs.iter().find(|tab| tab.id == split.right));
+    let view = match (taken(tabs), right) {
+        (Some((dragged, left)), _) => {
+            let words = match dragged.item {
+                Item::Tab(_) => format!("Beside “{left}”"),
+                _ => format!("Copy beside “{left}”"),
+            };
+            view.label(words.as_str())
+                .fill(selection_fill())
+                .child(rune::icon(&SPLIT, 16.).color(Color::WHITE))
+                .child(text(words).font(TITLE).color(Color::WHITE).truncate())
+        }
+        (None, Some(tab)) => {
+            let shown = Row { item: Item::Spot, tab: Some(tab), page: None };
+            let is_out = tabs.dragged.as_ref().is_some_and(|dragged| dragged.from_spot);
+            let is_selected = tabs.selected == Some(Item::Spot) && tabs.dragged.is_none();
+            let called = joined(&[title_of(&tab.title), "On the right"]);
+            let view = option(draggable(view, Item::Spot), called, selected(tabs, &Item::Spot));
+            view.fill(ink(if is_selected { 0x1a } else { 0 }))
+                .opacity(if is_out { LEFT_BEHIND } else { 1. })
+                .on_pointer_move_local(|ui: &mut Ui, at, tx| {
+                    let selects = ui.tabs.hover(&Item::Spot, (at.window_x, at.window_y));
+                    moved(ui.tabs.near_close(None) | selects, tx);
+                })
+                .on_secondary_press(|ui: &mut Ui, at, _| {
+                    ui.menu.show((at.x, at.y), ui.tabs.menu(&Item::Spot));
+                })
+                .child(favicon(tab.favicon.as_ref(), &tab.url.0, tab.loading))
+                .child(title_view(tabs, &shown, 0.))
+                .child(el().grow(1.))
+                .child(separate_button())
+        }
+        (None, None) => {
+            let words = "Drag a tab here to split";
+            // Whatever's dragged could go there.
+            let is_offered = tabs.dragged.is_some();
+            let color = ink(if is_offered { 0xcc } else { 0x73 });
+            view.label(words)
+                .fill(ink(if is_offered { 0x12 } else { 0 }))
+                .child(rune::icon(&SPLIT, 16.).color(color))
+                .child(text(words).font(TITLE).color(color).truncate())
+        }
+    };
+    vec![line, view]
+}
+
+fn separate_button() -> El {
+    let words = "Separate tabs";
+    row()
+        .key(SEPARATE_KEY)
+        .label(words)
+        .help(words)
+        .size(BUTTON, BUTTON)
+        // As near the row's end as a close button is.
+        .mr(LIST_INSET / 2. - ROW_INSET)
+        .center()
+        .radius(BUTTON / 2.)
+        .hover_fill(ink(0x1a))
+        .on_press(|ui: &mut Ui| ui.tabs.events.push_back(Event::EndSplit))
+        .child(rune::icon(&SPLIT, 14.).color(ink(0x99)))
+}
+
+/// Whether a row let go of there drops on it: anywhere on the panel's foot.
+pub fn takes_drop(layout: &Layout, at: (f32, f32)) -> bool {
+    let panel = layout.panel;
+    let foot = Rect { y: panel.bottom() - SPOT_FOOT, h: SPOT_FOOT, ..panel };
+    layout.spot.is_some() && foot.contains(at)
 }

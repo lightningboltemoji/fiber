@@ -193,7 +193,6 @@ pub fn tabs(ui: &mut Ui, count: usize) {
     ui.tabs.set_pins(["a", "b", "c", "d", "e"].into_iter().enumerate().map(pin).collect());
     ui.tabs.set_shelves(shelves);
     ui.tabs.set_tabs(tabs, Some(13));
-    ui.tabs.address = "mail.example.com".into();
 }
 
 /// One of each kind: "going" is a quarter done, and "sizeless" isn't known to be.

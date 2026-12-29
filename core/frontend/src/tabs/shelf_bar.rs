@@ -9,7 +9,7 @@ use rune::{
 use super::{
     Tabs, Target,
     layout::{BAR_FADE, CAPSULE, Layout},
-    view::{LAYOUT, TRAVEL, wave},
+    view::{LAYOUT, TRAVEL, arriving},
 };
 use crate::{
     accessibility::{Selected, option},
@@ -127,10 +127,7 @@ pub fn view(tabs: &Tabs, layout: &Layout) -> Vec<El> {
     } else {
         button.child(rune::icon(&PLUS, 13.).color(ink(0x99)))
     };
-    vec![
-        wave(bar_view, layout, layout.delay(bar.rect), away),
-        wave(button, layout, layout.delay(bar.button), away),
-    ]
+    vec![arriving(bar_view, away), arriving(button, away)]
 }
 
 fn name_field(tabs: &Tabs, width: f32) -> El {

@@ -403,7 +403,8 @@ fn new_tab_edges(ui: &Ui) -> Vec<El> {
         };
         let back = ui.back.share();
         let edge = edge::over_new_tab(tab, ui.over_page(), ui.is_on_new_tab_edge, back);
-        Some(on("on-new-tab", at, scale).opacity(1. - ui.back.page_dimming()).child(edge))
+        let opacity = ui.back.page_opacity() * (1. - ui.back.page_dimming());
+        Some(on("on-new-tab", at, scale).opacity(opacity).child(edge))
     });
     let leaving = ui.column.leaving_new_tab().and_then(|(from, rect)| {
         let page = Rect { x: 0., y: 0., ..rect };
@@ -425,7 +426,6 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
         Some((rect, scale)) => ((rect.x, rect.y), scale),
         None => (ui.column.offset(), 1.),
     };
-    let is_in_sight = !ui.back.is_shown() || ui.back.page_place().is_some();
     let on_page = el()
         .key("on-page")
         .absolute(on_page_at.0, on_page_at.1)
@@ -434,7 +434,7 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
         .origin(0., 0.)
         .scale(scale)
         .scale_motion(Anim::INSTANT)
-        .opacity(if is_in_sight { 1. } else { 0. })
+        .opacity(ui.back.page_opacity())
         .opacity_motion(Anim::INSTANT)
         .children(peek::view(&ui.peek))
         // What the UI draws isn't blurred under the profiles.
@@ -472,13 +472,8 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
                 .children(page::view(&ui.page))
                 .child(over_page),
         )
-        // One for all of them, so that going from one to another doesn't brighten the page.
-        .children(
-            (ui.omnibar.open
-                || ui.palette.open
-                || (ui.tabs.open && !ui.back.is_shown() && !ui.tabs.waits()))
-            .then(|| panel::dimming(ui.size)),
-        )
+        // One for both, so that going from one to the other doesn't brighten the page.
+        .children((ui.omnibar.open || ui.palette.open).then(|| panel::dimming(ui.size)))
         .children(over)
         .children(omnibar::view(&ui.omnibar, ui.size))
         .children(omnibar::numbers(&ui.omnibar))

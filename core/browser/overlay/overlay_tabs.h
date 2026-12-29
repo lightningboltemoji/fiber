@@ -33,7 +33,7 @@ class OverlayTabs {
   void SetPeeks(std::vector<std::pair<int32_t, int32_t>> peeks);
   void SetPins(const std::vector<PinState>& pins,
                const std::vector<ShelfState>& shelves);
-  void SetAddress(const std::u16string& address, bool incognito);
+  void SetIncognito(bool incognito);
   void SetDownloads(std::vector<DownloadState> downloads);
 
   int32_t active() const { return active_; }
@@ -56,7 +56,6 @@ class OverlayTabs {
   std::vector<PinState> pins_;
   // Null until it's known that the window has pins, and so shelves.
   std::optional<std::vector<ShelfState>> shelves_;
-  std::u16string address_;
   bool incognito_ = false;
   bool changed_ = false;
   std::vector<DownloadState> downloads_;

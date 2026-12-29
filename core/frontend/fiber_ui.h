@@ -20,7 +20,7 @@ typedef struct {
 
 typedef struct {
   FiberUiRect rect;
-  float radius, blur, opacity;
+  float opacity;
 } FiberUiShade;
 
 // What came of asking for a frame.
@@ -89,11 +89,8 @@ void fiber_ui_set_accent(FiberUi*, uint32_t rgb);
 // last drawn, and returns how many it wrote.
 size_t fiber_ui_panels(FiberUi*, FiberUiPanel* panels, size_t capacity);
 // Likewise the black that goes over the page, on the Mac, where it's under glass
-// that isn't the UI's to draw. `blur` is how wide its edge is, as a shadow's.
+// that isn't the UI's to draw.
 size_t fiber_ui_shades(FiberUi*, FiberUiShade* shades, size_t capacity);
-// Likewise where the page is blurred around the tabs, under all of that, with
-// blur in place of a shade's black. Returns false if it isn't.
-bool fiber_ui_blur_pool(FiberUi*, FiberUiShade* pool);
 
 // These return whether the UI used the event. If not, it's the page's.
 // `kind` is 0 for a move, 1 for a press and 2 for a release, or 3 and 4 for the
@@ -268,12 +265,7 @@ void fiber_ui_set_split(FiberUi*, int32_t left, int32_t right);
 void fiber_ui_set_pins(FiberUi*, const FiberUiPin* pins, size_t count);
 // Only for a window that has pins, which can have shelves too.
 void fiber_ui_set_shelves(FiberUi*, const FiberUiShelf* shelves, size_t count);
-void fiber_ui_set_address(FiberUi*, const char* address, bool incognito);
-// Of the page under the tabs, however small, or nothing if there's none.
-void fiber_ui_set_page_thumbnail(FiberUi*,
-                                 const uint8_t* bgra,
-                                 size_t width,
-                                 size_t height);
+void fiber_ui_set_incognito(FiberUi*, bool incognito);
 
 enum {
   // Or paused.
@@ -525,10 +517,10 @@ typedef struct {
 // Writes up to `capacity` of them, from the back to the front, and returns how
 // many. They move with the pages.
 size_t fiber_ui_cards(FiberUi*, FiberUiCard* cards, size_t capacity);
-// Then, the tab whose page is behind them all, or 0 for the one that was.
+// Then, the tab whose page is behind them all, or -1 for one that isn't open, or 0
+// for the one that was.
 int32_t fiber_ui_backdrop(FiberUi*);
-// How wide a page's card is, of the window's width. 0 for a window too small for
-// cards.
+// How wide a page's card is, of the window's width.
 float fiber_ui_card_share(FiberUi*);
 // Writes up to `capacity` of the tabs whose pictures are to be ready, the likeliest
 // to show first, and returns how many.

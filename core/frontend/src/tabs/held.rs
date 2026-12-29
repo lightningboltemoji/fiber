@@ -2,16 +2,12 @@
 
 use super::{Event, Item, Tabs};
 
-/// How long it's held before the tabs show, where there's no stepping back to see them by.
-const APPEARS: f64 = 0.18;
-
 pub struct Held {
     /// The one it began from, and then the others as they were last used.
     recent: Vec<Item>,
     at: usize,
     /// The tab to go back to.
     from: Option<i32>,
-    since: f64,
 }
 
 impl Tabs {
@@ -24,7 +20,7 @@ impl Tabs {
             }
         }
         let from = recent.first().copied();
-        self.held = Some(Held { recent: items, at: 0, from, since: self.now });
+        self.held = Some(Held { recent: items, at: 0, from });
         self.step_held(by);
     }
 
@@ -71,18 +67,5 @@ impl Tabs {
     pub fn held_tabs(&self) -> impl Iterator<Item = i32> {
         let recent = self.held.iter().flat_map(|held| &held.recent);
         recent.filter_map(|item| self.tab_of(item))
-    }
-
-    /// Whether it's too soon for the tabs to show over the page, as the key may only have been tapped.
-    pub fn waits(&self) -> bool {
-        let is_new = self.held.as_ref().is_some_and(|held| self.now - held.since < APPEARS);
-        is_new && !self.is_sidebar()
-    }
-
-    /// When they show, if nothing moves until then.
-    pub(super) fn held_due(&self) -> Option<f64> {
-        let held = self.held.as_ref()?;
-        let due = held.since + APPEARS;
-        (due > self.now).then_some(due)
     }
 }

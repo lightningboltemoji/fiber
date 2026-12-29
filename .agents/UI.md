@@ -90,10 +90,6 @@ browser's to blur, as it has the pages. The UI says where its panels are
   radius has AppKit lay it out again, so each view goes to the panel that it
   fits (`setPanels:`).
 - **On Linux it's Chromium's background blur**, with the UI's fill over it.
-- **Around the tabs, where they're over the page, that's blurred too**, in a
-  shape the UI gives (`fiber_ui_blur_pool()`) whose edge fades out. Nothing
-  public on the Mac blurs without a material's tint, so there it's Core
-  Animation's private `CABackdropLayer` and `CAFilter`.
 - **Glass over glass is Rune's to blur.** The browser's is under the whole
   picture, so a panel over another blurs what's under it itself
   (`OVERLAP_BLUR`), and prompts wait while the omnibar or the tabs are open.

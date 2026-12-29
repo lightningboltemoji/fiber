@@ -12,8 +12,10 @@ use rune::{Key, Mods, render::Offscreen};
 
 use super::*;
 
-/// Too low for the window to step back from its page, so that the tabs are over it.
+/// Too low for a card, though it's as wide as one takes.
 const LOW: (f32, f32) = (1280., 590.);
+/// Half of a laptop's screen.
+const HALF: (f32, f32) = (756., 800.);
 
 pub fn right_click(host: &mut Host, target: &Offscreen, key: &str) {
     let (x, y) = center(host, key);
@@ -300,7 +302,6 @@ pub fn check_tabs(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     );
     let glass = host.glass().len();
     checks.check("the panel, address, pins and shelves are glass", glass == 4 + 5, glass);
-    checks.check("with nothing dark around it", host.blur_pool().is_none(), ());
 
     let [left, top, _, height] = host.rect("tab-panel").unwrap();
     for (what, y, expected) in [
@@ -429,7 +430,6 @@ pub fn check_tabs(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let stopped = run(host, target, 3.);
     let left = (host.next_wake(false), start.elapsed(), host.glass().len());
     checks.check("closed, drawing stops", stopped && left.2 == 0, left);
-    checks.check("and the page isn't blurred", host.blur_pool().is_none(), ());
 }
 
 /// That the browser is only asked for frames, and to come back later, when there's a reason.
@@ -563,19 +563,12 @@ pub fn check_long_list(host: &mut Host, target: &Offscreen, checks: &mut Checks)
 }
 
 pub fn check_split(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
-    use fiber_ui::tabs::{Event, Item, Split, Target};
-    host.set_size(LOW, 2.);
+    use fiber_ui::tabs::{Event, Item, SEPARATE_KEY, SPOT_KEY, Split, Target};
     open_tabs(host, target, 9);
-    save(host, "20-over-the-page");
-    let around = host
-        .rect("tab-panel")
-        .zip(host.blur_pool())
-        .map(|([x, _, w, _], pool)| (x - pool.rect[0], pool.rect[2] - w, pool.opacity));
-    checks.check("the page is blurred around the tabs", around == Some((32., 64., 1.)), around);
-    let spot = center(host, "split-spot");
-    let panel = host.rect("tab-panel").unwrap();
-    checks.check("the split's spot is beside the panel", spot == (992., panel[1] + 20.), spot);
+    let selected = |host: &Host| host.rt.state.tabs.selected.clone();
     let to = |host: &Host| host.rt.state.tabs.dragged.clone().map(|dragged| dragged.to);
+    let says = |host: &Host, words: &str| host.accessibility().iter().any(|it| it.name == words);
+    let on_card = |host: &Host| host.rt.state.tabs.on_card();
     let keys = |host: &Host| -> Vec<String> {
         host.rt.state.tabs.rows().iter().map(|row| fiber_ui::tabs::key(&row.item)).collect()
     };
@@ -589,56 +582,117 @@ pub fn check_split(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     };
     let pair = Some(Split { left: 13, right: 15 });
 
-    for (key, expected) in [
-        ("tab-15", Event::Split(15, 13)),
-        ("tab-13", Event::Split(13, 18)),
-        ("pin-b", Event::SplitCopy("b".into(), 13)),
+    let (panel, spot) = (host.rect("tab-panel").unwrap(), host.rect(SPOT_KEY).unwrap());
+    let last = host.rect("tab-18").unwrap();
+    let is_at_foot = spot[0] == last[0]
+        && spot[2..] == last[2..]
+        && spot[1] > last[1] + last[3]
+        && spot[1] + spot[3] == panel[1] + panel[3] - 10.;
+    checks.check("the split's spot is a row at the panel's foot", is_at_foot, (panel, spot));
+    checks.check("which says what it's for", says(host, "Drag a tab here to split"), read(host));
+    host.key(Key::Right, Mods::NONE);
+    run(host, target, 0.6);
+    let is_there = host.rect(SPOT_KEY).is_some();
+    checks.check(
+        "under a shelf's pages too",
+        is_there && !keys(host).contains(&"tab-13".into()),
+        (),
+    );
+    host.key(Key::Left, Mods::NONE);
+    run(host, target, 0.6);
+    let spot = center(host, SPOT_KEY);
+    host.pointer_down(spot.0, spot.1);
+    host.pointer_up(spot.0, spot.1);
+    let got = tab_events(host);
+    checks.check("a click on it does nothing", got.is_empty(), got);
+
+    let held = center(host, "tab-15");
+    drag(host, held, (held.0, held.1 + 20.));
+    run(host, target, 0.3);
+    save(host, "20-split-offered");
+    host.pointer_up(held.0, held.1);
+    tab_events(host);
+    for (key, words, beside, expected) in [
+        ("tab-15", "Beside “Inbox (12)”", 13, Event::Split(15, 13)),
+        ("tab-13", "Beside “Hyprland Wiki”", 18, Event::Split(13, 18)),
+        ("pin-b", "Copy beside “Inbox (12)”", 13, Event::SplitCopy("b".into(), 13)),
     ] {
         let from = center(host, key);
         drag(host, from, spot);
         checks.check(&format!("it takes {key}"), to(host) == Some(Target::Split), to(host));
+        run(host, target, 0.6);
+        checks.check("and says what that goes beside", says(host, words), words);
+        checks.check("which is on the card", on_card(host) == Some(Item::Tab(beside)), ());
         if key == "tab-15" {
-            let shrinks = |host: &Host| {
-                host.rect("dragged").is_some_and(|rect| rect[2] > 40. && rect[2] < 610.)
-            };
-            checks.check("the row shrinks to its icon", until(host, target, shrinks), ());
-            run(host, target, 0.5);
-            let (held, size) = (center(host, "dragged"), host.rect("dragged").unwrap()[2]);
-            let is_there = (held.0 - spot.0).hypot(held.1 - spot.1) < 0.5 && size == 36.;
-            checks.check("which the pointer has", is_there, (held, size));
+            let ([x, y, w, h], row) = (host.rect("dragged").unwrap(), host.rect(SPOT_KEY).unwrap());
+            let is_clear = w == 36. && y + h <= row[1] + 2. && (x + w / 2. - spot.0).abs() < 0.5;
+            checks.check("the row folds into its icon, clear of that", is_clear, (x, y, w));
             save(host, "21-onto-spot");
         }
         host.pointer_up(spot.0, spot.1);
         let got = tab_events(host);
         checks.check("and shows it on the right", got == [expected], got);
+        if key != "pin-b" {
+            let there = (selected(host), host.rt.state.tabs.split.map(|split| split.right));
+            let is_there = there.0 == Some(Item::Spot) && there.1.is_some();
+            checks.check("where it is at once, and selected", is_there, there);
+        }
         run(host, target, 0.5);
+        split(host, None, 13);
     }
+    let from = center(host, "tab-15");
+    drag(host, from, (800., 400.));
+    run(host, target, 0.3);
+    checks.check("the card takes no tab", to(host) == Some(Target::Nowhere), to(host));
+    host.pointer_up(800., 400.);
+    let got = tab_events(host);
+    checks.check("which goes back to the list", got.is_empty(), got);
+    run(host, target, 0.5);
 
     split(host, pair, 13);
+    host.pointer_move(700., 700.);
+    run(host, target, 0.5);
     save(host, "22-split");
     checks.check("a split's right tab isn't listed", !keys(host).contains(&"tab-15".into()), ());
-    click(host, "split-spot");
+    let said = read(host);
+    let title = "A very long title that goes on for much longer than the panel has any room for, and then some more";
+    checks.check("it's in the spot", said == format!("{title}, On the right"), said);
+    checks.check("whose card is the two pages", on_card(host) == Some(Item::Tab(13)), ());
+    let its = host.accessibility().iter().any(|it| it.name.starts_with("blog.example.org/"));
+    checks.check("and the address its own", its, ());
+    host.update(|ui| ui.tabs.press_address());
     let got = tab_events(host);
-    checks.check("a click on the spot goes to it", got == [Event::Select(15)], got);
+    let expected = [Event::Select(15), Event::EditAddress];
+    checks.check("which is edited there", got == expected, got);
+    host.key(Key::Up, Mods::NONE);
+    checks.check("Up goes to the last tab", selected(host) == Some(Item::Tab(18)), selected(host));
+    host.key(Key::Down, Mods::NONE);
+    host.key(Key::Down, Mods::NONE);
+    checks.check("and Down back to it", selected(host) == Some(Item::Spot), selected(host));
+    click(host, SPOT_KEY);
+    let got = tab_events(host);
+    checks.check("a click on it goes to it", got == [Event::Select(15)], got);
     host.key(Key::Command('w'), CONTROL);
     let got = tab_events(host);
     checks.check("Ctrl+W there closes it", got == [Event::Close(15)], got);
-    right_click(host, target, "split-spot");
+    click(host, SEPARATE_KEY);
+    let got = tab_events(host);
+    checks.check("its button separates them", got == [Event::EndSplit], got);
+    right_click(host, target, SPOT_KEY);
     let menu = host.rt.state.menu.labels().join("|");
     checks.check("its menu", menu == "Swap sides|Separate tabs|-|Close tab", menu);
     host.key(Key::Escape, Mods::NONE);
     run(host, target, 0.3);
     split(host, Some(Split { left: 3, right: 15 }), 3);
-    right_click(host, target, "split-spot");
+    right_click(host, target, SPOT_KEY);
     let menu = host.rt.state.menu.labels().join("|");
     checks.check("a shelf's page stays on the left", menu == "Separate tabs|-|Close tab", menu);
     host.key(Key::Escape, Mods::NONE);
     run(host, target, 0.3);
 
     split(host, pair, 15);
-    let selected = host.rt.state.tabs.selected.clone();
-    checks.check("it stays selected", selected == Some(Item::Spot), selected);
-    click(host, "split-spot");
+    checks.check("it stays selected", selected(host) == Some(Item::Spot), selected(host));
+    click(host, SPOT_KEY);
     let got = tab_events(host);
     checks.check("a click closes the tabs while it's active", got == [Event::Dismiss], got);
     split(host, pair, 12);
@@ -646,7 +700,16 @@ pub fn check_split(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let got = tab_events(host);
     checks.check("the active tab outside it joins it", got == [Event::Select(12)], got);
 
-    let row = center(host, "tab-12");
+    split(host, pair, 13);
+    let (row, spot) = (center(host, "tab-12"), center(host, SPOT_KEY));
+    drag(host, spot, (spot.0 + 9., spot.1));
+    run(host, target, 0.5);
+    let width = host.rect("dragged").map(|rect| rect[2]);
+    checks.check("dragged, it's no icon over its own spot", width == Some(240.), width);
+    host.pointer_up(spot.0 + 9., spot.1);
+    run(host, target, 0.5);
+    let got = tab_events(host);
+    checks.check("where it stays", got.is_empty() && host.rt.state.tabs.split == pair, got);
     drag(host, spot, row);
     run(host, target, 0.5);
     save(host, "23-off-spot");
@@ -657,16 +720,13 @@ pub fn check_split(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let expected = [Event::EndSplit, Event::Move(15, Some(12))];
     checks.check("where it's dropped", got == expected && keys(host)[2] == "tab-15", got);
     run(host, target, 0.5);
-    for (what, at, expected) in [
-        ("back on the spot", (spot.0 + 9., spot.1), vec![]),
-        ("on the page", (1150., 700.), vec![Event::EndSplit]),
-        (
-            "on a shelf",
-            center(host, "segment-1"),
-            vec![Event::EndSplit, Event::KeepTab(15, "read".into())],
-        ),
-    ] {
+    let kept = vec![Event::EndSplit, Event::KeepTab(15, "read".into())];
+    for (what, shelf, expected) in
+        [("on the card", None, vec![Event::EndSplit]), ("on a shelf", Some("segment-1"), kept)]
+    {
         split(host, pair, 13);
+        let spot = center(host, SPOT_KEY);
+        let at = shelf.map_or((1150., 700.), |shelf| center(host, shelf));
         drag(host, spot, at);
         run(host, target, 0.1);
         host.pointer_up(at.0, at.1);
@@ -677,7 +737,8 @@ pub fn check_split(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
 
     split(host, None, 13);
     host.set_reduced_motion(true);
-    drag(host, center(host, "tab-15"), spot);
+    let (row, spot) = (center(host, "tab-15"), center(host, SPOT_KEY));
+    drag(host, row, spot);
     host.frame(target);
     let size = host.rect("dragged").map(|rect| rect[2]);
     checks.check("with less motion, it's an icon at once", size == Some(36.), size);
@@ -685,16 +746,119 @@ pub fn check_split(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     host.set_reduced_motion(false);
     tab_events(host);
 
-    split(host, pair, 13);
-    host.set_size((700., 800.), 2.);
-    let narrow = Offscreen::with_format(&host.gpu.device, 1400, 1600, FORMAT);
-    run(host, &narrow, 1.5);
-    let at = |key: &str| host.rect(key).map(|[x, y, w, _]| ((x + w).round(), y.round()));
-    let (panel, spot, bar) = (host.rect("tab-panel").unwrap(), at("split-spot"), at("shelf-bar"));
-    let right = Some(panel[0] + panel[2]);
-    let placed = spot.map(|spot| spot.0) == right && spot.map(|it| it.1) == bar.map(|it| it.1);
-    checks.check("in a narrow window it's under the panel", placed, (panel, spot, bar));
-    save(host, "24-narrow");
+    open_tabs(host, target, 60);
+    let (more, spot) = (host.rect("more").unwrap(), host.rect(SPOT_KEY).unwrap());
+    let is_under = more[1] + more[3] < spot[1];
+    checks.check("under a list that goes on, it's still there", is_under, (more, spot));
+    save(host, "24-split-long");
+}
+
+/// A window with no room for a card, which goes to what's behind that instead.
+pub fn check_no_card(host: &mut Host, _: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::tabs::{Event, Item, SPOT_KEY, Target};
+    let selected = |host: &Host| host.rt.state.tabs.selected.clone();
+    let places = |host: &Host| host.rt.state.back.places();
+    let page = |host: &Host| host.rt.state.back.page_opacity();
+    let backdrop = |host: &Host| host.rt.state.back.backdrop();
+    let list = |host: &Host| host.rt.presented("tab-panel").map_or(0., |(_, opacity)| opacity);
+    host.set_size(HALF, 2.);
+    let target = &Offscreen::with_format(&host.gpu.device, 1512, 1600, FORMAT);
+    let start = |host: &mut Host| {
+        host.update(|ui| {
+            ui.omnibar.open = false;
+            ui.show(Front::Nothing);
+            sample::tabs(ui, 9);
+            ui.tabs.tabs.iter_mut().for_each(|tab| tab.loading = false);
+        });
+        run(host, target, 1.);
+        host.update(|ui| ui.show(Front::Tabs));
+    };
+    start(host);
+    let is_between = |host: &Host| page(host) > 0.1 && page(host) < 0.9;
+    checks.check("the page goes as the tabs come", until(host, target, is_between), page(host));
+    let both = page(host) + list(host);
+    checks.check("by as much as there is of them", (both - 1.).abs() < 0.05, both);
+    save(host, "72-no-card-coming");
+    checks.check("then drawing stops", run(host, target, 3.), ());
+    let is_gone = places(host) == Some([None, None]) && list(host) == 1.;
+    checks.check("with nothing left of it", is_gone, places(host));
+    let sheets = back::sheets(&host.rt.state.back).len();
+    checks.check("or of other cards", sheets == 0, sheets);
+    checks.check("only what's behind it", backdrop(host) == Some(Some(13)), backdrop(host));
+    let [x, _, w, _] = host.rect("tab-panel").unwrap();
+    let is_in_middle = (x + w / 2. - HALF.0 / 2.).abs() <= 1. && w == 440.;
+    checks.check("the list is in the middle", is_in_middle, (x, w));
+    save(host, "73-no-card");
+
+    host.key(Key::Down, Mods::NONE);
+    host.key(Key::Down, Mods::NONE);
+    run(host, target, 1.);
+    checks.check("which goes by the row", backdrop(host) == Some(Some(15)), backdrop(host));
+    let its = host.accessibility().into_iter().any(|it| it.name.starts_with("blog.example.org/"));
+    checks.check("as the address does", its, ());
+    let asked = host.rt.state.back.events.len();
+    checks.check("no page is asked for, as none would be seen", asked == 0, asked);
+    let mut pins: Vec<_> = host.rt.state.tabs.pins.iter().filter(|pin| pin.tab.is_none()).collect();
+    let closed = Item::Pin(pins.remove(0).id.clone());
+    host.update(|ui| ui.tabs.show(&closed));
+    run(host, target, 1.);
+    checks.check("a pin that isn't open has none", backdrop(host) == Some(None), backdrop(host));
+    host.update(|ui| ui.tabs.show(&Item::Tab(15)));
+    host.scroll(20., 400., (0., -53.), None);
+    checks.check("a wheel beside the list does nothing", selected(host) == Some(Item::Tab(15)), ());
+    host.key(Key::Command('s'), CONTROL);
+    let got = tab_events(host);
+    checks.check("Ctrl+S again goes to it", got == [Event::Select(15)], got);
+    host.pointer_down(20., 400.);
+    host.pointer_up(20., 400.);
+    let got = tab_events(host);
+    checks.check("a click beside the list goes back", got == [Event::Dismiss], got);
+
+    let seen = |host: &Host| -> Vec<String> {
+        back::sheets(&host.rt.state.back).into_iter().map(|sheet| sheet.key).collect()
+    };
+    start(host);
+    run(host, target, 1.);
+    host.key(Key::Down, Mods::NONE);
+    host.key(Key::Down, Mods::NONE);
+    run(host, target, 1.);
+    host.update(|ui| ui.show(Front::Nothing));
+    let mut passed = vec![];
+    until(host, target, |host| page(host) > 0.);
+    while page(host) < 1. {
+        passed.extend(seen(host).into_iter().filter(|key| key != "tab-13"));
+        run(host, target, 0.01);
+    }
+    checks.check("without the one it was on being seen", passed.is_empty(), passed);
+    run(host, target, 1.);
+    host.update(|ui| ui.show(Front::Tabs));
+    run(host, target, 1.);
+
+    let (from, spot) = (center(host, "tab-16"), center(host, SPOT_KEY));
+    drag(host, from, spot);
+    run(host, target, 0.5);
+    let to = host.rt.state.tabs.dragged.clone().map(|dragged| dragged.to);
+    checks.check("a tab goes on the split's spot", to == Some(Target::Split), to);
+    save(host, "74-no-card-split");
+    host.pointer_up(spot.0, spot.1);
+    let got = tab_events(host);
+    checks.check("to show on the right", got == [Event::Split(16, 13)], got);
+    host.update(|ui| ui.show(Front::Nothing));
+    let ends = run(host, target, 3.);
+    checks.check("landing, the page is all there", ends && page(host) == 1., page(host));
+    checks.check("and the list isn't", host.rect("tab-panel").is_none(), ());
+
+    host.set_size((480., 320.), 2.);
+    let least = &Offscreen::with_format(&host.gpu.device, 960, 640, FORMAT);
+    host.update(|ui| ui.tabs.set_split(None));
+    host.update(|ui| ui.show(Front::Tabs));
+    run(host, least, 1.);
+    let panel = host.rect("tab-panel").unwrap();
+    let is_list = host.rect(SPOT_KEY).is_none() && panel[3] >= 34.;
+    checks.check("the smallest window has a list before a spot", is_list, panel);
+    save(host, "75-smallest");
+    host.update(|ui| ui.show(Front::Nothing));
+    run(host, least, 1.);
 }
 
 pub fn check_downloads(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
@@ -833,12 +997,13 @@ pub fn check_downloads(host: &mut Host, target: &Offscreen, checks: &mut Checks)
     set(host, all.clone());
     let narrow = Offscreen::with_format(&host.gpu.device, 1400, 1600, FORMAT);
     run(host, &narrow, 1.);
-    let (capsule, spot) = (host.rect(DOWNLOADS_KEY).unwrap(), host.rect("split-spot").unwrap());
-    let button = host.rect("shelf-button").unwrap();
-    let fits = capsule[0] + capsule[2] == spot[0] - 8. && button[0] + button[2] <= capsule[0];
-    checks.check("in a narrow window it's between the shelves and the spot", fits, capsule);
+    let (capsule, panel) = (host.rect(DOWNLOADS_KEY).unwrap(), host.rect("tab-panel").unwrap());
+    let below = capsule[0] == panel[0] && capsule[1] == panel[1] + panel[3] + 56.;
+    checks.check("in a narrow window it's there too", below, capsule);
     click(host, SUMMARY_KEY);
     run(host, &narrow, 1.);
+    let list = host.rect(DOWNLOADS_KEY).unwrap();
+    checks.check("and so is the list", list[0] > 0. && list[0] + list[2] < 700., list);
     save(host, "32-downloads-narrow");
     set(host, vec![]);
     run(host, &narrow, 1.);
@@ -943,7 +1108,7 @@ pub fn check_extensions(host: &mut Host, target: &Offscreen, checks: &mut Checks
     save(host, "58-extensions-narrow");
     let (panel, capsule) = (host.rect("tab-panel").unwrap(), host.rect(EXTENSIONS_KEY).unwrap());
     let placed = capsule[0] + capsule[2] == panel[0] + panel[2] && capsule[1] < panel[1];
-    checks.check("in a narrow window it's above the panel", placed, capsule);
+    checks.check("in a narrow window too", placed, capsule);
 }
 
 /// Stepping back from the page, and the cards that shows.
@@ -1056,17 +1221,6 @@ pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
 
     host.update(|ui| ui.show(Front::Tabs));
     run(host, target, 1.);
-    let from = center(host, "tab-16");
-    drag(host, from, (800., 400.));
-    run(host, target, 0.6);
-    save(host, "67-back-beside");
-    let beside = has(host, "beside");
-    checks.check("held over the card, a tab has a place beside its page", beside, ());
-    host.pointer_up(800., 400.);
-    let got = tab_events(host);
-    checks.check("and goes there", got == [Event::Split(16, 13)], got);
-    run(host, target, 1.);
-
     host.set_reduced_motion(true);
     host.key(Key::Down, Mods::NONE);
     checks.check("with less motion, it's there at once", !host.rt.state.back.is_moving(), ());
@@ -1092,9 +1246,6 @@ pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
         run(host, target, 1.);
     }
     host.update(|ui| ui.tabs.set_peeks(vec![]));
-    host.set_size(LOW, 2.);
-    host.update(|ui| ui.show(Front::Tabs));
-    checks.check("a low window stays with its page", places(host).is_none(), places(host));
 }
 
 /// The tabs beside the page's card, which come and go with it.
@@ -1326,8 +1477,13 @@ pub fn check_held(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     run(host, target, 1.);
     host.set_size(LOW, 2.);
     hold(host);
+    let start = Instant::now();
     run(host, target, 0.1);
-    checks.check("over the page, they wait too", host.rect("tab-panel").is_none(), ());
-    run(host, target, 0.5);
-    checks.check("and then show", host.rect("tab-panel").is_some(), ());
+    let is_tap = start.elapsed().as_secs_f64() < 0.13;
+    let there = host.rt.state.back.page_opacity();
+    checks.check("with no card, a tap doesn't dim the page", !is_tap || there == 1., there);
+    run(host, target, 1.);
+    let there = host.rt.state.back.page_opacity();
+    checks.check("which goes once it's held", there == 0., there);
+    checks.check("for the tabs", host.rect("tab-panel").is_some(), ());
 }

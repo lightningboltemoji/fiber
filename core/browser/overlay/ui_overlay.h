@@ -171,9 +171,7 @@ class UiOverlay {
   void SetPageDrawn(int32_t tab);
   void SetPins(const std::vector<PinState>& pins,
                const std::vector<ShelfState>& shelves);
-  void SetAddress(const std::u16string& address, bool incognito);
-  // Of the page, for how dark the tabs' backdrop is.
-  void SetPageThumbnail(const SkBitmap& thumbnail);
+  void SetIncognito(bool incognito);
   // Where the active tab's page is, and what goes over it.
   void SetPage(const gfx::Rect& bounds, int corner_radius);
   void SetLoading(bool loading, double progress);
