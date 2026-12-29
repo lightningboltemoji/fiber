@@ -438,8 +438,8 @@ everything up to the startup window shows only in Instruments.
   prerelease, and a `v<VERSION>` tag as that release and its Homebrew cask. A
   Linux machine of ours builds the app, when `scripts/fiber-ci.sh` is run on it
   ([LINUX.md](LINUX.md#releases)). It keeps its Chromium checkout and
-  `out/Release-mac` between runs, so a build is usually a relink. GitHub's Mac then
-  signs and publishes it.
+  `out/Release-mac` between runs, so a build is usually a relink. GitHub's Linux runner
+  then signs ([LINUX.md](LINUX.md#signing)) and publishes it.
 
 ## Upgrading
 

@@ -1,4 +1,4 @@
-# Builds Fiber.app on a Linux machine of ours, then signs and publishes it on a hosted Mac. A cold
+# Builds Fiber.app on a Linux machine of ours, then signs and publishes it on a hosted one. A cold
 # build of Chromium takes hours on a hosted runner, and ours keeps it warm. The build waits, for up
 # to a day, until scripts/fiber-ci.sh is run there.
 #
@@ -97,9 +97,10 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # Hosted, not ours: what a build leaves in our runner's volume could otherwise reach the secrets.
   publish:
     needs: build
-    runs-on: xcode-27
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: write
@@ -109,10 +110,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       HOMEBREW_NO_AUTO_UPDATE: '1'
       TAP_APP_CLIENT_ID: ${{ secrets.TAP_APP_CLIENT_ID }}
-      # The self-signed `fiber` certificate, as local builds use. Absent, the build signs ad hoc.
-      MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-      MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
 
     steps:
       # Full history for the tags.
@@ -128,38 +125,17 @@ jobs:
       - name: Unpack the app
         run: mkdir -p dist && tar -C dist -xf "$RUNNER_TEMP/Fiber.app.tar"
 
-      - name: Import the signing certificate
-        if: env.MACOS_CERTIFICATE != ''
-        run: |
-          set -euo pipefail
-          keychain="$RUNNER_TEMP/fiber-signing.keychain-db"
-          password="$(uuidgen)"
-          security delete-keychain "$keychain" 2>/dev/null || true
-          security create-keychain -p "$password" "$keychain"
-          security unlock-keychain -p "$password" "$keychain"
-          printf '%s' "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
-            -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          rm -f "$RUNNER_TEMP/certificate.p12"
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
-          echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
-
-      # `${VAR:--}` is "$VAR, or `-` if it is unset or empty" — i.e. fall back to ad-hoc.
+      # With the self-signed `fiber` certificate, as local builds are. Without the secrets, ad hoc.
       - name: Sign
-        run: |
-          make sign CODESIGN_IDENTITY="${MACOS_SIGNING_IDENTITY:--}" CODESIGN_KEYCHAIN="${SIGNING_KEYCHAIN:-}"
-
-      - name: Delete the signing keychain
-        if: always() && env.SIGNING_KEYCHAIN != ''
-        run: security delete-keychain "$SIGNING_KEYCHAIN"
-
-      - name: Verify the signature
-        run: codesign --verify --deep --strict --verbose=2 dist/Fiber.app
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: make sign OUT=Release-mac
 
       - name: Version and channel
         run: |
           set -euo pipefail
-          version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' dist/Fiber.app/Contents/Info.plist)"
+          version="$(make --silent print-bundle-version OUT=Release-mac)"
           echo "FIBER_VERSION=$version" >> "$GITHUB_ENV"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             echo "ZIP_NAME=Fiber-$version.zip" >> "$GITHUB_ENV"
@@ -169,7 +145,7 @@ jobs:
           echo "built $version"
 
       - name: Archive
-        run: make zip
+        run: make zip OUT=Release-mac
 
       # Force-move the tag and edit in place; recreating the release would notify every releases
       # watcher on every push to main.
@@ -217,6 +193,7 @@ jobs:
           TAP_APP_SLUG: ${{ steps.tap.outputs.app-slug }}
         run: |
           set -euo pipefail
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           brew tap lightningboltemoji/tap
           dir="$(brew --repository lightningboltemoji/tap)"
           git -C "$dir" fetch --quiet origin main
@@ -232,14 +209,16 @@ jobs:
 
           # The cask's version is the app's as CSV (0.1.0,155.8059.12): only Fiber's half is in
           # the tag, and the URL needs both.
-          sha="$(shasum -a 256 "dist/$ZIP_NAME" | cut -d' ' -f1)"
+          sha="$(sha256sum "dist/$ZIP_NAME" | cut -d' ' -f1)"
           brew bump-cask-pr --write-only --commit --no-audit --no-style \
             --version "${FIBER_VERSION/c/,}" --sha256 "$sha" lightningboltemoji/tap/fiber
 
           # Both, because they catch disjoint things: audit passes a cask whose `desc` style fails,
           # and `--online` is what fetches the published URL and verifies the checksum against it.
+          # What's left out reads the app with `plutil`, so the cask's `depends_on macos:` goes
+          # unchecked against its LSMinimumSystemVersion.
           brew style --cask lightningboltemoji/tap/fiber
-          brew audit --cask --online lightningboltemoji/tap/fiber
+          brew audit --cask --online --except=min_os,rosetta lightningboltemoji/tap/fiber
 
           # No credential helper, or git may store the token.
           git -C "$dir" -c credential.helper= push \
@@ -252,6 +231,6 @@ jobs:
             echo "### Fiber \`$FIBER_VERSION\`"
             echo
             echo '```'
-            shasum -a 256 "dist/$ZIP_NAME"
+            sha256sum "dist/$ZIP_NAME"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

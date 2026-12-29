@@ -8,6 +8,7 @@ SRC      := chromium/src
 
 .PHONY: sync patches build run size frontend frontend-check frontend-preview test-linux test-mac \
         icon icon-compiled app sign zip dist install uninstall clean print-version \
+        print-bundle-version import-certificate \
         demo demo-take demo-render demo-studio
 
 # --- Chromium and its builds ---------------------------------------------------------------------
@@ -106,15 +107,22 @@ FIBER_VERSION  := $(shell cat core/branding/VERSION)
 RELEASE_TAG    := $(shell git describe --tags --match 'v$(FIBER_VERSION)' --dirty 2>/dev/null)
 COMMIT         := $(shell git describe --always --dirty --exclude '*' 2>/dev/null)
 VERSION_SUFFIX := $(if $(filter v$(FIBER_VERSION),$(RELEASE_TAG)),,-$(COMMIT))
-BUNDLE_VERSION  = /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
-                  $(BUNDLE)/Contents/Info.plist
+BUNDLE_VERSION  = python3 -c 'import plistlib, sys; \
+                  print(plistlib.load(sys.stdin.buffer)["CFBundleShortVersionString"])' \
+                  < $(BUNDLE)/Contents/Info.plist
 
 print-version:
 	@echo $(FIBER_VERSION)
 
 DIST := dist
+HOST := $(shell uname)
 
-ifeq ($(shell uname),Linux)
+# Keeps the certificate Fiber.app is signed with on this Linux machine (scripts/sign_app.sh). On a
+# Mac, it goes in the login keychain.
+import-certificate:
+	scripts/sign_app.sh --import "$(P12)"
+
+ifeq ($(HOST)$(filter %-mac,$(OUT)),Linux)
 # --- Fiber for Linux -----------------------------------------------------------------------------
 # A folder laid out like /usr/local that runs from anywhere (scripts/package_linux.sh), and where
 # `install` copies it: `make install PREFIX=/usr/local`. OUT=Release-arm64 is for ARM. The installed
@@ -150,59 +158,52 @@ uninstall:
 		$(PREFIX)/share/icons/hicolor/*/apps/fiber.png
 else
 # --- Fiber.app -----------------------------------------------------------------------------------
-# The bundle comes from out/Release: one framework, so the app runs anywhere, with DCHECKs off
-# (scripts/build_chromium.sh).
-BUNDLE   := $(DIST)/$(APP_NAME).app
-RELEASE  := $(SRC)/out/Release
+# On a Mac, or on Linux with OUT=Release-mac. The bundle comes from the Release build: one framework,
+# so the app runs anywhere, with DCHECKs off (scripts/build_chromium.sh).
+BUNDLE    := $(DIST)/$(APP_NAME).app
+INSTALLED := /Applications/$(APP_NAME).app
 
-# Chromium's build assembles the bundle; `ditto` copies it with the framework's symlinks intact.
-# It is signed as a whole (`--deep`), because with only the linker's signatures (no bundle ID),
-# macOS's Local Network privacy blocks the app from the local network even after the user allows it.
+# CI's tip build sets this, for an archive whose URL doesn't change.
+ZIP_NAME ?= $(APP_NAME)-$$($(BUNDLE_VERSION))$(VERSION_SUFFIX).zip
+
+# Signed as a whole, because with only the linker's signatures (no bundle ID), macOS's Local Network
+# privacy blocks the app from the local network even after the user allows it.
 #
-# Signed with the self-signed `fiber` certificate when it's in the login keychain, so TCC grants
-# survive a rebuild (ad hoc, the fallback, loses them every time). CI signs releases with the same
-# certificate from the `production` environment's secrets, through a throwaway keychain named in
-# `CODESIGN_KEYCHAIN`. Its p12 is backed up outside the repo; a new certificate means every user grants
-# again. It doesn't stop the Keychain asking once per build for "Fiber Safe Storage": that needs a Team
-# ID, which only a Developer ID has. No hardened runtime: Chromium needs per-helper entitlements under
-# it, and without a Developer ID there's nothing to notarize.
+# The certificate is the self-signed `fiber`, so TCC grants survive a rebuild (ad hoc, the fallback,
+# loses them every time), and builds from a Mac, Linux and CI share them. A Mac has it in the login
+# keychain, Linux sealed to the machine (`import-certificate`), and CI in the `production`
+# environment's secrets. Its p12 is backed up outside the repo; a new certificate means every user
+# grants again. It doesn't stop the Keychain asking once per build for "Fiber Safe Storage": that
+# needs a Team ID, which only a Developer ID has. No hardened runtime: Chromium needs per-helper
+# entitlements under it, and without a Developer ID there's nothing to notarize.
 # TODO: sign for distribution (Developer ID, chrome/installer/mac/sign_chrome.py).
 #
+# Copies and archives keep the bundle's symlinks, and on a Mac its xattrs, which plain `cp -r` and
+# `zip -r` don't.
+ifeq ($(HOST),Linux)
+RELEASE := $(OUT)
+COPY    := cp -a
+SIGN    := scripts/sign_app.sh
+ARCHIVE  = (cd $(DIST) && zip -qry "$(CURDIR)/$$zip" $(notdir $(BUNDLE)))
+SHA256  := sha256sum
+
+install uninstall:
+	@echo "error: $(APP_NAME).app installs on a Mac" >&2; exit 1
+else
 # By hash, since codesign matches a name as a substring.
 ifeq ($(origin CODESIGN_IDENTITY),undefined)
   FIBER_CERT        := $(shell security find-identity -p codesigning 2>/dev/null | awk '/"fiber"/ { print $$2; exit }')
   CODESIGN_IDENTITY := $(or $(FIBER_CERT),-)
 endif
-CODESIGN_KEYCHAIN ?=
-
-app:
-	scripts/build_chromium.sh Release
-	rm -rf $(BUNDLE)
-	mkdir -p $(DIST)
-	ditto $(RELEASE)/$(APP_NAME).app $(BUNDLE)
-	$(MAKE) sign
-
-# On its own for CI, whose bundle comes from Linux.
-sign:
-	codesign --force --deep --timestamp=none --sign "$(CODESIGN_IDENTITY)" \
-		$(if $(CODESIGN_KEYCHAIN),--keychain "$(CODESIGN_KEYCHAIN)") $(BUNDLE)
-	@echo "signed $(BUNDLE), version $$($(BUNDLE_VERSION))"
-
-# `ditto`, not `zip`: a bundle carries symlinks and xattrs that plain zip mangles. CI's tip build
-# sets ZIP_NAME, for an archive whose URL doesn't change.
-ZIP_NAME ?= $(APP_NAME)-$$($(BUNDLE_VERSION))$(VERSION_SUFFIX).zip
-
-zip:
-	@zip="$(DIST)/$(ZIP_NAME)" && \
-	rm -f "$$zip" && \
-	ditto -c -k --keepParent $(BUNDLE) "$$zip" && \
-	shasum -a 256 "$$zip"
+RELEASE := Release
+COPY    := ditto
+SIGN     = codesign --force --deep --timestamp=none --sign "$(CODESIGN_IDENTITY)"
+ARCHIVE  = ditto -c -k --keepParent $(BUNDLE) "$$zip"
+SHA256  := shasum -a 256
 
 # Refuses while the installed copy is running, since it loads files from the bundle it's replacing.
 # The installed app keeps its profile in ~/Library/Application Support/$(APP_NAME), separate from
 # the dev profile.
-INSTALLED := /Applications/$(APP_NAME).app
-
 install: app
 	@if pgrep -qf "^$(INSTALLED)/Contents/MacOS/"; then \
 		echo "$(APP_NAME) is running from /Applications; quit it first" >&2; exit 1; fi
@@ -212,6 +213,28 @@ install: app
 
 uninstall:
 	rm -rf $(INSTALLED)
+endif
+
+app:
+	scripts/build_chromium.sh $(RELEASE)
+	rm -rf $(BUNDLE)
+	mkdir -p $(DIST)
+	$(COPY) $(SRC)/out/$(RELEASE)/$(APP_NAME).app $(BUNDLE)
+	$(MAKE) sign
+
+# On its own for CI, which builds the bundle in another job.
+sign:
+	$(SIGN) $(BUNDLE)
+	@echo "signed $(BUNDLE), version $$($(BUNDLE_VERSION))"
+
+print-bundle-version:
+	@$(BUNDLE_VERSION)
+
+zip:
+	@zip="$(DIST)/$(ZIP_NAME)" && \
+	rm -f "$$zip" && \
+	$(ARCHIVE) && \
+	$(SHA256) "$$zip"
 endif
 
 dist: app zip

@@ -50,8 +50,9 @@ On Linux, `make sync`, `make build` and `make run` work as they do on the Mac, w
 
 ## Building the Mac app
 
-`make build OUT=Release-mac` builds Fiber.app for Apple silicon, as CI does. A Mac
-then has to sign it (`make sign`). It needs, once:
+`make build OUT=Release-mac` builds Fiber.app for Apple silicon, as CI does, and
+`make app OUT=Release-mac` signs it too, into `dist/`, to copy to a Mac (`make dist` also
+zips it, with `zip`). It needs, once:
 
 - `target_os = ["mac"]` in `chromium/.gclient`, which `make sync` writes in a new
   checkout. Add it to an older one and sync again.
@@ -59,6 +60,7 @@ then has to sign it (`make sign`). It needs, once:
   `mac_sdk_official_version` in `chromium/src/build/config/mac/mac_sdk.gni`. They keep
   their paths within Xcode.app, from `Contents/` down, in
   `chromium/src/build/mac_files/xcode_binaries`.
+- The certificate, to sign with ([below](#signing)).
 
 The icon it uses is compiled already, in `core/branding/icon/compiled`: after changing
 the icon, run `make icon-compiled` on a Mac.
@@ -68,11 +70,38 @@ After a new SDK, delete `out/Release-mac/args.gn`, which names its version.
 ANGLE's own shaders are compiled as the browser runs, not ahead as on a Mac: Apple's
 Metal compiler doesn't run on Linux.
 
+### Signing
+
+macOS ties the permissions a user gives Fiber to its bundle ID and the self-signed `fiber`
+certificate, so a build signed with that one can replace another wherever either was made:
+on a Mac with `codesign`, or on Linux or in CI with
+[rcodesign](https://github.com/indygreg/apple-platform-rs) (`scripts/sign_app.sh`, which
+fetches it and won't sign with another certificate).
+
+| | Where the key is |
+|---|---|
+| A Mac | the login keychain |
+| Linux | `~/.config/credstore.encrypted/fiber-signing`, sealed by `systemd-creds` |
+| CI | the `production` environment's secrets, which only `main` and `v*` tags reach |
+
+To put it on a Linux machine, export `fiber` from Keychain Access (My Certificates) as a
+.p12, or use the backup, then run `make import-certificate P12=<path>` and delete the copy.
+It opens only on that machine (by its TPM, if it has one) and for that user, but without
+asking, over ssh too: anything running as you can read it, where a Mac's keychain asks
+first. Without it, builds are signed ad hoc, and macOS asks for every permission again.
+
+- rcodesign's requirement says `certificate root` where `codesign`'s says `certificate
+  leaf`. In a self-signed certificate's chain they're the same one, so each accepts the
+  other's builds.
+- Nothing on Linux gives Apple's verdict on a signature. After moving to another
+  rcodesign, run `codesign --verify --deep --strict` on a build of its on a Mac.
+
 ### Releases
 
 A push to `main` or a version tag queues a build, which `scripts/fiber-ci.sh` then runs
 on this machine, in a container (`scripts/ci/`). It needs podman, and `gh` logged
-in as someone who can add runners to the repository.
+in as someone who can add runners to the repository. GitHub's own Linux runner then signs
+and publishes it, so the key is never where a build could leave something to read it.
 
 - Each job gets a new container and a runner registered for it alone. The checkout and
   its build stay in the podman volume `fiber-ci`, so only the first build is a cold one.

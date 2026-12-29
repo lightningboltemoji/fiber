@@ -1,6 +1,7 @@
-# Chromium checkout (gclient root) and depot_tools are fetched, not tracked
+# Chromium checkout (gclient root), depot_tools and rcodesign are fetched, not tracked
 /chromium/
 /depot_tools/
+/rcodesign/
 
 # make app / make dist output
 /dist/
