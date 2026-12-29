@@ -21,14 +21,14 @@ class FrameLog {
   class Other {
    public:
     // `log` may be null.
-    Other(FrameLog* log, const char* what);
+    Other(FrameLog* log, std::string what);
     Other(const Other&) = delete;
     Other& operator=(const Other&) = delete;
     ~Other();
 
    private:
     const raw_ptr<FrameLog> log_;
-    const char* const what_;
+    const std::string what_;
     const base::TimeTicks start_;
   };
 

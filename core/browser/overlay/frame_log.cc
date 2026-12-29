@@ -39,8 +39,8 @@ std::unique_ptr<FrameLog> FrameLog::Create() {
   return path.empty() ? nullptr : std::make_unique<FrameLog>(path);
 }
 
-FrameLog::Other::Other(FrameLog* log, const char* what)
-    : log_(log), what_(what), start_(base::TimeTicks::Now()) {}
+FrameLog::Other::Other(FrameLog* log, std::string what)
+    : log_(log), what_(std::move(what)), start_(base::TimeTicks::Now()) {}
 
 FrameLog::Other::~Other() {
   if (!log_) {

@@ -38,6 +38,36 @@ const NEW_TAB: u32 = 0x1e1e1eff;
 /// The sheet of the page that closed.
 pub const CLOSED: &str = "closed";
 
+/// Which way the window goes to another page: along the column, or along a row of the pins that are
+/// on top of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl Way {
+    pub fn vertical(is_down: bool) -> Self {
+        if is_down { Self::Down } else { Self::Up }
+    }
+
+    pub fn is_sideways(self) -> bool {
+        matches!(self, Self::Left | Self::Right)
+    }
+
+    /// Where the page it goes to is, from the one it leaves.
+    fn toward(self) -> (f32, f32) {
+        match self {
+            Self::Up => (0., -1.),
+            Self::Down => (0., 1.),
+            Self::Left => (-1., 0.),
+            Self::Right => (1., 0.),
+        }
+    }
+}
+
 /// How the window came to show another page. In fiber_ui.h's order.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum How {
@@ -52,8 +82,7 @@ pub enum How {
 
 struct Moving {
     how: How,
-    /// Whether the page that's come is from further down.
-    is_down: bool,
+    way: Way,
     /// Where they both show.
     area: Rect,
     /// From when it's first drawn, however long the browser takes to get there.
@@ -114,10 +143,10 @@ pub struct Frame {
     pub left: Option<Placed>,
 }
 
-fn away(area: Rect, by: f32) -> Placed {
-    let by = snapped(by);
-    let radius = RADIUS.min(by.abs());
-    Placed { rect: Rect { y: area.y + by, ..area }, radius }
+fn away(area: Rect, (x, y): (f32, f32)) -> Placed {
+    let (x, y) = (snapped(x), snapped(y));
+    let radius = RADIUS.min(x.abs().max(y.abs()));
+    Placed { rect: Rect { x: area.x + x, y: area.y + y, ..area }, radius }
 }
 
 /// About its middle.
@@ -127,9 +156,9 @@ fn far(area: Rect, scale: f32) -> Placed {
     Placed { rect, radius: RADIUS }
 }
 
-/// How far off the next of two pages that tall starts.
-fn throw(height: f32) -> f32 {
-    (height * THROW).clamp(THROW_RANGE.0, THROW_RANGE.1)
+/// How far off the next of two pages that long, the way it goes, starts.
+fn throw(length: f32) -> f32 {
+    (length * THROW).clamp(THROW_RANGE.0, THROW_RANGE.1)
 }
 
 fn mix(from: f32, to: f32, share: f32) -> f32 {
@@ -141,38 +170,38 @@ impl Moving {
         self.since.map_or(0., |since| now - since)
     }
 
-    fn sign(&self) -> f32 {
-        if self.is_down { 1. } else { -1. }
-    }
-
     /// How much of the way is behind it, from 0 to 1.
     fn share(&self, now: f64, speed: f64) -> f32 {
         1. - (-speed * self.time(now)).exp() as f32
     }
 
     /// How far from its place the page that's come is.
-    fn offset(&self, now: f64) -> f32 {
-        self.sign() * self.from * (1. - self.share(now, SPEED))
+    fn offset(&self, now: f64) -> (f32, f32) {
+        let ((x, y), by) = (self.way.toward(), self.from * (1. - self.share(now, SPEED)));
+        (x * by, y * by)
     }
 
     fn frame(&self, now: f64) -> Frame {
-        let (area, offset) = (self.area, self.offset(now));
-        let step = self.sign() * (area.h + GAP);
+        let (area, (x, y)) = (self.area, self.offset(now));
+        let (across, down) = self.way.toward();
+        let step = (across * (area.w + GAP), down * (area.h + GAP));
+        let back = |share: f32| (-step.0 * share, -step.1 * share);
         match self.how {
-            How::Switched | How::Opened => {
-                Frame { front: away(area, offset), left: Some(away(area, offset - step)) }
-            }
-            How::Closed | How::Dropped => Frame { front: away(area, offset), left: None },
+            How::Switched | How::Opened => Frame {
+                front: away(area, (x, y)),
+                left: Some(away(area, (x - step.0, y - step.1))),
+            },
+            How::Closed | How::Dropped => Frame { front: away(area, (x, y)), left: None },
             How::Reopened => Frame {
                 front: far(area, mix(FAR, 1., self.share(now, DROP_SPEED))),
-                left: Some(away(area, -step * self.share(now, DROP_SPEED))),
+                left: Some(away(area, back(self.share(now, DROP_SPEED)))),
             },
         }
     }
 
     /// The new tab that nothing was opened in, under the page that's come.
     fn falling(&self, now: f64) -> Placed {
-        away(self.area, self.offset(now) + self.area.h + GAP)
+        away(self.area, (0., self.offset(now).1 + self.area.h + GAP))
     }
 
     /// The part of the area that the page in front, or the one that's leaving over it, isn't on.
@@ -193,18 +222,19 @@ impl Moving {
 
 impl Column {
     /// `left_from` is the tab that the page that's left was opened from, if it's a new tab.
-    pub fn go(&mut self, how: How, is_down: bool, area: Rect, left_from: Option<i32>) {
+    pub fn go(&mut self, how: How, way: Way, area: Rect, left_from: Option<i32>) {
         self.left_from = left_from;
         let is_shown = area.w > 0. && area.h > 0.;
-        let from_edge = std::mem::take(&mut self.comes_from_edge) && is_down;
+        let from_edge = std::mem::take(&mut self.comes_from_edge) && way == Way::Down;
         let from = match how {
             How::Switched if from_edge => area.h - edge::SHOWN,
+            How::Switched if way.is_sideways() => throw(area.w),
             How::Switched => throw(area.h),
             How::Closed => area.h * CLOSE_THROW,
             How::Reopened => 0.,
             How::Opened | How::Dropped => area.h * OPEN_THROW,
         };
-        let moving = Moving { how, is_down, area, since: None, from };
+        let moving = Moving { how, way, area, since: None, from };
         self.moving = (!self.still && is_shown).then_some(moving);
     }
 
@@ -252,9 +282,10 @@ impl Column {
         Some((from, left.or(falls)?))
     }
 
-    /// How far down what goes over the page is, to stay with it.
-    pub fn offset(&self) -> f32 {
-        snapped(self.moving.as_ref().map_or(0., |moving| moving.offset(self.now)))
+    /// How far off what goes over the page is, to stay with it.
+    pub fn offset(&self) -> (f32, f32) {
+        let (x, y) = self.moving.as_ref().map_or((0., 0.), |moving| moving.offset(self.now));
+        (snapped(x), snapped(y))
     }
 }
 
@@ -318,7 +349,7 @@ mod tests {
 
     fn column(how: How, is_down: bool) -> Column {
         let mut column = Column::default();
-        column.go(how, is_down, AREA, Some(7));
+        column.go(how, Way::vertical(is_down), AREA, Some(7));
         column.now = 5.;
         column.step();
         column
@@ -356,7 +387,7 @@ mod tests {
             assert!(last < 0.5, "{how:?}: {last}");
             column.now += 0.1;
             column.step();
-            assert!(!column.is_away() && column.frame().is_none() && column.offset() == 0.);
+            assert!(!column.is_away() && column.frame().is_none() && column.offset() == (0., 0.));
         }
     }
 
@@ -410,9 +441,23 @@ mod tests {
     }
 
     #[test]
+    fn pins_in_a_row_go_sideways() {
+        for (way, sign) in [(Way::Right, 1.), (Way::Left, -1.)] {
+            let mut column = Column::default();
+            column.go(How::Switched, way, AREA, None);
+            column.now = 5.;
+            column.step();
+            let Frame { front, left } = after(&mut column, 0.);
+            let left = left.expect("it's still there").rect;
+            assert_eq!((front.rect.x, front.rect.y), (sign * 160., 0.));
+            assert_eq!((left.x, left.y), (front.rect.x - sign * 1024., 0.));
+        }
+    }
+
+    #[test]
     fn cuts_for_those_who_would_rather() {
         let mut column = Column { still: true, ..Column::default() };
-        column.go(How::Switched, true, AREA, None);
+        column.go(How::Switched, Way::Down, AREA, None);
         assert!(!column.is_moving());
     }
 }

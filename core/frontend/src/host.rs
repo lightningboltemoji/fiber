@@ -253,6 +253,15 @@ impl Host {
         &mut self.rt.state
     }
 
+    /// As the last updates have it, for what doesn't go by how that's laid out. The browser asks
+    /// between one and the next, and it would be laid out for each.
+    pub fn known(&mut self) -> &mut Ui {
+        if self.stale {
+            self.rt.state.settle();
+        }
+        &mut self.rt.state
+    }
+
     /// Works out what the last updates come to, for what's read of the UI after them.
     pub fn catch_up(&mut self) {
         if self.stale {
@@ -347,11 +356,11 @@ impl Host {
 
     /// As it closes: the host sends no pointer while nothing's open.
     pub fn forget_pointer(&mut self) {
-        self.catch_up();
         self.dragging = false;
         self.rt.cancel_pointer();
         self.rt.pointer_leave();
-        self.step();
+        self.stale = true;
+        self.tell_change();
     }
 
     pub fn set_size(&mut self, size: (f32, f32), scale: f32) {

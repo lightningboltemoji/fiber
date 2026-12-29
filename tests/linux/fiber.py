@@ -651,6 +651,69 @@ def go_motion(pointer):
 
 
 @part
+def go_pins(pointer):
+    """With only the tab hix, and two pins that aren't open. As the display is shown it, where the gap
+    between two pages is as one takes the other's place."""
+    (left, top), (width, height) = window()["at"], window()["size"]
+    across = round(left), round(top + height * 0.5), round(width), 1
+    down = round(left + width * 0.5), round(top), 1, round(height)
+    listed = lambda: json.load(urllib.request.urlopen(f"http://127.0.0.1:{DEVTOOLS}/json/list"))
+    target = lambda name: next(it["id"] for it in listed() if it["url"].endswith(f"/{name}"))
+
+    def go(name, strip):
+        url = f"http://127.0.0.1:{DEVTOOLS}/json/activate/{target(name)}"
+        strip, frames = motion.watch(strip, 0.5, lambda: urllib.request.urlopen(url).read())
+        long = max(strip.size[:2])
+        edges = [strip.edges(pixels, lambda color: bytes(color) == bytes((0x20, 0x1C, 0x1C))) for _, pixels in frames]
+        first = next((edge[0] / long for edge in edges if len(edge) > 1), None)
+        time.sleep(0.4)
+        return first
+
+    for step in ("Up", "Right"):
+        key("s", "CTRL")
+        time.sleep(0.6)
+        key(step)
+        time.sleep(0.4)
+        key("Return")
+        time.sleep(1.2)
+    from_left, from_right = go("pin-one", across), go("pin-two", across)
+    check("the pin before comes from the left", from_left is not None and from_left > 0.5, from_left)
+    check("and the next from the right", from_right is not None and from_right < 0.5, from_right)
+    from_below, from_above = go("first", down), go("pin-one", down)
+    check("a tab comes from under them", from_below is not None and from_below < 0.5, from_below)
+    check("and they come from over it", from_above is not None and from_above > 0.5, from_above)
+    go("pin-two", across)
+    before = title()
+    go("first", down)
+    key("s", "CTRL")
+    time.sleep(0.6)
+    shot("114-under-the-pins")
+    key("Up")
+    time.sleep(0.4)
+    key("Return")
+    check("Up goes back to the one last used", until(title, before) == before, (title(), before))
+    time.sleep(0.5)
+    key("s", "CTRL")
+    time.sleep(0.6)
+    key("Down")
+    time.sleep(0.4)
+    key("s", "CTRL")
+    check("Ctrl+S again stays on the page that's there", until(title, "hix") == "hix", title())
+    time.sleep(0.5)
+    key("s", "CTRL")
+    time.sleep(0.6)
+    key("Up")
+    time.sleep(0.4)
+    key("Escape")
+    time.sleep(0.6)
+    check("and Escape goes back", title() == "hix", title())
+    for name in ("pin-one", "pin-two"):
+        close_page(name)
+    until(pages, ["first"])
+    until(title, "hix")
+
+
+@part
 def go_windows(pointer):
     """With only the tab hix."""
     (left, top), (width, height) = window()["at"], window()["size"]
@@ -862,6 +925,30 @@ def check_unloaded(ours):
     key("F11")
 
 
+def check_backdrop(ours):
+    """Of the window with Words page, a peek, after Dusk page, which hasn't loaded since it came back."""
+    words = next(w for w in ours() if w["title"] == "Words page")
+    to = f'hl.dsp.focus({{ window = "address:{words["address"]}" }})'
+    subprocess.run(["hyprctl", "dispatch", to], stdout=subprocess.DEVNULL)
+    until(lambda: window()["address"], words["address"])
+    # With the other beside it, it's too narrow for cards.
+    key("F11")
+    until(lambda: window()["fullscreen"] > 0, True)
+    time.sleep(0.6)
+    # In the corner under the list, where there's only what's behind the cards.
+    behind = lambda: pixel(20, window()["size"][1] - 20)
+    is_blue = lambda: behind()[2] > behind()[0] + 25
+    key("s", "CTRL")
+    time.sleep(0.8)
+    check("behind a white page it's gray", max(behind()) - min(behind()) < 12, behind())
+    key("Up")
+    check("behind one that loads on its card, it's as that ends up", until(is_blue, True, 6), behind())
+    shot("115-behind-loaded")
+    key("Escape")
+    time.sleep(0.5)
+    key("F11")
+
+
 @part
 def go_sessions(pointer):
     """With a profile of its own, which it quits, kills, and opens from other apps."""
@@ -897,6 +984,11 @@ def go_sessions(pointer):
         check_unloaded(ours)
         key("t", "CTRL")
         time.sleep(0.5)
+        type_text(f"127.0.0.1:{PORT}/dusk")
+        key("Return")
+        until(title, "Dusk page")
+        key("t", "CTRL")
+        time.sleep(0.5)
         type_text(f"127.0.0.1:{PORT}/out")
         key("Return")
         until(title, "Out page")
@@ -914,6 +1006,7 @@ def go_sessions(pointer):
         time.sleep(1)
         check("and stays", app.poll() is None, app.returncode)
         shot("111-peek-back")
+        check_backdrop(ours)
         app.send_signal(signal.SIGTERM)
         app.wait(15)
     finally:

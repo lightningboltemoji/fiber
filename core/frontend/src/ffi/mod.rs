@@ -98,7 +98,7 @@ impl FiberUi {
         self.target.set_size((pixels(width), pixels(height)));
     }
 
-    /// As the last updates have it.
+    /// As the last updates have it, laid out.
     fn state(&mut self) -> &mut Ui {
         self.host.catch_up();
         &mut self.host.rt.state
@@ -425,7 +425,7 @@ pub extern "C" fn fiber_ui_show(ui: &mut FiberUi, front: c_int) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_shows_anything(ui: &mut FiberUi) -> bool {
-    ui.state().shows_anything()
+    ui.host.known().shows_anything()
 }
 
 #[unsafe(no_mangle)]
@@ -445,7 +445,7 @@ pub extern "C" fn fiber_ui_set_active(ui: &mut FiberUi, active: bool) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_types_password(ui: &mut FiberUi) -> bool {
-    ui.state().prompts.is_typing_password()
+    ui.host.known().prompts.is_typing_password()
 }
 
 #[unsafe(no_mangle)]

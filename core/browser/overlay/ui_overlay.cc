@@ -15,6 +15,7 @@
 #include "content/public/browser/browser_task_traits.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/common/result_codes.h"
+#include "fiber/browser/column/column_move.h"
 #include "fiber/browser/context_menu/menu_items.h"
 #include "fiber/browser/overlay/frame_log.h"
 #include "fiber/browser/overlay/overlay_extension_window.h"
@@ -115,6 +116,19 @@ bool HasCommand(const ui::KeyEvent& event) {
 #else
   return event.IsControlDown();
 #endif
+}
+
+// Never what the user types.
+std::string NameForLog(const ui::KeyEvent& event) {
+  if (event.type() != ui::EventType::kKeyPressed) {
+    return "key let go";
+  }
+  const bool command = HasCommand(event) || event.IsControlDown();
+  const std::string name = KeyName(event, command);
+  if (command) {
+    return "key cmd+" + (name.empty() ? "another" : name);
+  }
+  return name.empty() || event.IsAltDown() ? "typing" : "key " + name;
 }
 
 // A bitmap as the UI takes them: BGRA, not premultiplied.
@@ -503,8 +517,9 @@ void UiOverlay::TabIndexChanged(bool is_text) {
 }
 
 void UiOverlay::ToggleTabs() {
-  if (shown_ == Shown::kTabs) {
-    CloseByUser();
+  if (shown_ == Shown::kTabs && ui_) {
+    Lib()->fiber_ui_finish_tabs(ui_);
+    HandleUiEvents();
   } else {
     Show(Shown::kTabs);
   }
@@ -706,15 +721,13 @@ void UiOverlay::BeginSwipe(bool back, const SkBitmap& bitmap) {
   }
 }
 
-void UiOverlay::MoveColumn(int how,
-                           bool down,
-                           const gfx::Rect& area,
-                           int32_t left_from) {
+void UiOverlay::MoveColumn(const ColumnMove& move, const gfx::Rect& area) {
   if (!ui_) {
     delegate_->PlaceColumn(nullptr, nullptr);
     return;
   }
-  Lib()->fiber_ui_move_column(ui_, how, down, ToUiRect(area), left_from);
+  Lib()->fiber_ui_move_column(ui_, move.how, move.is_down, ToUiRect(area),
+                              move.left_from, move.pin, move.left_pin);
   // So that they don't show where they belong first, until the UI's next frame.
   placed_column_ = true;
   PlaceColumn();
@@ -1369,7 +1382,8 @@ void UiOverlay::OnScrollEvent(ui::ScrollEvent& event, bool is_over_page) {
 }
 
 void UiOverlay::OnKeyEvent(ui::KeyEvent& event) {
-  FrameLog::Other other(frame_log_.get(), "keys");
+  FrameLog::Other other(frame_log_.get(),
+                        frame_log_ ? NameForLog(event) : std::string());
   LetGoOfSwipe();
   const bool pressed = event.type() == ui::EventType::kKeyPressed;
   if (ui_ && shows_passthrough_ && event.key_code() == ui::VKEY_ESCAPE &&

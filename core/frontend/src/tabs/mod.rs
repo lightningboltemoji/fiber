@@ -14,9 +14,11 @@ mod shelves;
 mod split;
 mod view;
 
-use std::{cell::Cell, collections::VecDeque};
+use std::{cell::Cell, cmp::Ordering, collections::VecDeque};
 
 use rune::{Key, KeyEvent, Pixels, TextEdit};
+
+use crate::column::Way;
 
 pub use dimming::lightness;
 pub use download_list::{
@@ -211,6 +213,9 @@ pub struct Tabs {
     /// Where the pointer has been since it opened, or since a key was last pressed. What has come
     /// under it since isn't pointed at until it moves, which the browser may say it did as pages do.
     resting: Option<Resting>,
+    /// The pin that the user was last on, here or in the window, and the one that they last used.
+    last_pin: Option<String>,
+    used_pin: Option<String>,
     /// How often it has opened, as each time it starts anew, though the last may still be going.
     openings: u32,
     pub pointer: (f32, f32),
@@ -280,6 +285,12 @@ impl Tabs {
             self.selected = self.initial_selection();
             self.reveal_at_once();
         }
+        if open {
+            let used = self.pin_last_used();
+            if used.is_some() && self.used_pin != used {
+                (self.last_pin, self.used_pin) = (used.clone(), used);
+            }
+        }
         self.reveal = open;
         (self.near_close, self.bead, self.dragged, self.typed) = (None, None, None, None);
         self.carried = None;
@@ -345,6 +356,50 @@ impl Tabs {
             let next = before.and_then(|index| rows.get(index.min(rows.len().saturating_sub(1))));
             self.selected = next.map(|row| row.item.clone()).or_else(|| self.initial_selection());
         }
+    }
+
+    /// From one pin to another: along their row, or to one that's over or under it, wherever in that.
+    pub fn way_between_pins(&self, from: usize, to: usize) -> Way {
+        let columns = self.layout().columns.max(1);
+        match (to / columns).cmp(&(from / columns)) {
+            Ordering::Greater => Way::Up,
+            Ordering::Less => Way::Down,
+            Ordering::Equal if to > from => Way::Right,
+            Ordering::Equal => Way::Left,
+        }
+    }
+
+    fn pin_last_used(&self) -> Option<String> {
+        let used = |id: i32| self.tabs.iter().find(|tab| tab.id == id).map(|tab| tab.last_used);
+        let open = self.pins.iter().filter_map(|pin| Some((used(pin.tab?)?, &pin.id)));
+        open.max_by(|(a, _), (b, _)| a.total_cmp(b)).map(|(_, id)| id.clone())
+    }
+
+    /// Once the user has gone from one pin to another, or in or out of them.
+    pub fn remember_pin(&mut self) {
+        if let Some(Item::Pin(id)) = &self.selected
+            && self.last_pin.as_ref() != Some(id)
+        {
+            self.last_pin = Some(id.clone());
+        }
+    }
+
+    /// The one that's right over the list, which up from there goes to: of the lowest row, over or
+    /// under where the user was.
+    pub fn pin_over_list(&self) -> Option<usize> {
+        let last = self.pins.iter().position(|pin| Some(&pin.id) == self.last_pin.as_ref());
+        (!self.pins.is_empty()).then(|| last.unwrap_or(0) % self.layout().columns.max(1))
+    }
+
+    pub fn pin_at(&self, item: &Item) -> Option<usize> {
+        self.pins.iter().position(|pin| Item::Pin(pin.id.clone()) == *item)
+    }
+
+    /// The pins over and under that one, and itself, from the top.
+    pub fn pins_in_column(&self, pin: usize) -> Vec<Item> {
+        let columns = self.layout().columns.max(1);
+        let all = (pin % columns..self.pins.len()).step_by(columns).rev();
+        all.map(|index| Item::Pin(self.pins[index].id.clone())).collect()
     }
 
     /// What the list has: a shelf's pages, or the tabs that aren't a pin's, a shelf's or in the
@@ -557,6 +612,16 @@ impl Tabs {
         });
     }
 
+    /// Goes to the page that's on the card, as Return does. With none, the user still looks at the
+    /// one they were on.
+    pub fn finish(&mut self) {
+        let has_card = self.is_sidebar() && self.held.is_none();
+        match self.selected.clone().filter(|_| has_card) {
+            Some(item) => self.pick(&item),
+            None => self.events.push_back(Event::Dismiss),
+        }
+    }
+
     fn close_selected(&mut self) {
         self.hold_panel();
         let tab = self.selected.as_ref().and_then(|item| self.tab_of(item));
@@ -693,7 +758,8 @@ impl Tabs {
             Key::Escape if self.cancel_held() => {}
             Key::Escape if self.downloads_open => self.show_downloads(false),
             Key::Escape if self.extensions_open => self.show_extensions(false),
-            Key::Escape | Key::Command('s') => self.events.push_back(Event::Dismiss),
+            Key::Escape => self.events.push_back(Event::Dismiss),
+            Key::Command('s') => self.finish(),
             Key::Command('w') if !event.mods.shift => self.close_selected(),
             Key::Command('z') if !event.mods.shift => self.undo_deletion(),
             Key::Backspace | Key::Delete => self.remove_selected(),
@@ -797,7 +863,7 @@ impl Tabs {
                 let index = rows.iter().position(|row| row.item == *item).unwrap_or(0) as isize;
                 match up {
                     0 => None,
-                    1 if index == 0 => pin(0),
+                    1 if index == 0 => pin(self.pin_over_list().unwrap_or(0) as isize),
                     _ => row(index - up),
                 }
             }

@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 
 use rune::{Color, El, Spring, Transition, el};
 
-use super::{GAP, Placed, RADIUS, Sheet, mix, throw};
+use super::{GAP, Placed, RADIUS, Sheet, Way, mix, throw};
 use crate::{
     rect::Rect,
     style::place,
@@ -29,6 +29,8 @@ const DIMMING: f32 = 0.5;
 /// How long the user rests on a row before its page itself shows.
 const REST: f64 = 0.35;
 const MOMENT: f64 = 0.03;
+/// How much of the way to the left of the middle a card is gone by.
+const GONE: f32 = 0.6;
 /// How much of the way to the next card is as good as there.
 const NEARLY: f32 = 0.15;
 /// How long a picture stays over a page that hasn't drawn, and how long it takes to go.
@@ -61,6 +63,24 @@ impl Card {
             title: title_of(row.title()).into(),
         }
     }
+
+    fn is_pin(&self) -> bool {
+        matches!(self.item, Item::Pin(_))
+    }
+}
+
+struct Aside {
+    pins: Vec<Card>,
+    at: usize,
+    across: f32,
+}
+
+/// A card that's in sight.
+struct Seen<'a> {
+    card: &'a Card,
+    /// Whether it's the one it's at.
+    is_shown: bool,
+    rect: Rect,
 }
 
 struct Dropped {
@@ -102,6 +122,10 @@ pub struct Back {
     /// The card it left, and how many places from the one it's at, where another would be. So what
     /// it left is what's seen going, however far it went.
     left: Option<(Card, i32)>,
+    /// How far across from the pin it's at it still is, and the ones that were over and under each
+    /// other with the pin it left, which are all as many places across.
+    slide: Track,
+    aside: Option<Aside>,
     /// The list they're of.
     listed: Option<String>,
     dropped: Option<Dropped>,
@@ -133,6 +157,8 @@ impl Default for Back {
             roll: Track::at(ROLL, 0.),
             rolls: None,
             left: None,
+            slide: Track::at(ROLL, 0.),
+            aside: None,
             listed: None,
             dropped: None,
             beside: None,
@@ -175,7 +201,8 @@ impl Back {
     }
 
     pub fn is_moving(&self) -> bool {
-        let moves = [self.step, self.roll, self.comes].into_iter().any(Track::is_moving);
+        let moves =
+            [self.step, self.roll, self.slide, self.comes].into_iter().any(Track::is_moving);
         moves || self.dropped.is_some() || self.cover.is_some()
     }
 
@@ -185,6 +212,7 @@ impl Back {
         if std::mem::take(&mut self.is_new) {
             self.step.restart(now);
             self.roll.restart(now);
+            self.slide.restart(now);
         }
         if self.still || self.step.is_near(now, 0.001) {
             self.step.finish();
@@ -192,6 +220,10 @@ impl Back {
         if self.still || self.roll.is_near(now, 0.5) {
             self.roll.finish();
             (self.rolls, self.left) = (None, None);
+        }
+        if self.still || self.slide.is_near(now, 0.5) {
+            self.slide.finish();
+            self.aside = None;
         }
         if self.still || self.comes.is_near(now, 0.002) {
             self.comes.finish();
@@ -217,6 +249,7 @@ impl Back {
     /// Keeps up with the tabs. Returns whether that changed anything.
     pub fn follow(&mut self, tabs: &mut Tabs) -> bool {
         self.size = tabs.size;
+        tabs.remember_pin();
         if !tabs.open || layout::card(tabs.size).is_none() {
             let was_back = std::mem::take(&mut self.is_back);
             if was_back {
@@ -291,10 +324,38 @@ impl Back {
         let is_down = match there {
             Some(there) => at > there,
             None if listed != self.listed => segment(&self.listed) > segment(&listed),
+            // The pins are all over the list.
+            None if left.is_pin() => true,
             None => at >= from,
         };
-        self.roll_to(left, there, is_down, is_gone);
+        match self.way_from(&left, tabs) {
+            Some(way) if way.is_sideways() => self.slide_to(before, from, way),
+            Some(way) => self.roll_to(left, there, way == Way::Down, is_gone),
+            None => self.roll_to(left, there, is_down, is_gone),
+        }
         true
+    }
+
+    /// If that's a pin, and so is the one it's at.
+    fn way_from(&self, left: &Card, tabs: &Tabs) -> Option<Way> {
+        let to = tabs.pin_at(&self.cards.get(self.at)?.item)?;
+        Some(tabs.way_between_pins(tabs.pin_at(&left.item)?, to))
+    }
+
+    /// Along the row of pins, from the one at `from` of `cards`.
+    fn slide_to(&mut self, cards: Vec<Card>, from: usize, way: Way) {
+        if self.still {
+            return;
+        }
+        let across = if way == Way::Right { -1. } else { 1. };
+        let pitch = self.pitch_across();
+        let by = mix(throw(self.size.0).min(pitch), pitch, smooth(0.1, 0.7, self.share()));
+        let slid = self.slide.sample(self.now).0;
+        let most = MOST_ROLLED * pitch;
+        let to = (slid - across * by).clamp(-most, most);
+        self.slide.push(self.now, 0., to - slid);
+        let pins = cards.into_iter().take_while(Card::is_pin).collect();
+        self.aside = Some(Aside { pins, at: from, across });
     }
 
     /// From the card `left`, which is now at `there`, if it's still among them.
@@ -308,11 +369,11 @@ impl Back {
         let by = mix(throw(self.size.1).min(pitch), pitch, smooth(0.1, 0.7, self.share()));
         // Those on one side of a card that closed take its place.
         self.rolls = is_gone.then_some(is_down);
-        self.left = None;
+        (self.left, self.aside) = (None, None);
         if is_gone {
             let from = self.slot(0.);
             self.dropped = Some(Dropped { card: left, from, since: self.now });
-        } else if there != self.at.checked_add_signed(back as isize) {
+        } else if there.is_none() || there != self.at.checked_add_signed(back as isize) {
             self.left = Some((left, back));
         }
         let rolled = self.roll.sample(self.now).0;
@@ -335,14 +396,18 @@ impl Back {
         } else if let Some(item) = tabs.active.and_then(|active| tabs.item_of(active)) {
             let left = shown.cloned();
             let there = self.cards.iter().position(|card| card.item == item);
-            let from = self.at;
+            let (before, from) = (self.cards.clone(), self.at);
             let is_down = there.map_or(matches!(item, Item::Tab(_)), |there| there > from);
             match there {
                 Some(there) => self.at = there,
                 None => (self.cards, self.at) = cards_of(tabs, Some(&item)),
             }
             if let Some(left) = left.filter(|left| left.item != item) {
-                self.roll_to(left, there.map(|_| from), is_down, false);
+                match self.way_from(&left, tabs) {
+                    Some(way) if way.is_sideways() => self.slide_to(before, from, way),
+                    Some(way) => self.roll_to(left, there.map(|_| from), way == Way::Down, false),
+                    None => self.roll_to(left, there.map(|_| from), is_down, false),
+                }
             }
         }
         self.step.steer(self.now, 0.);
@@ -377,6 +442,9 @@ impl Back {
         let shown = self.cards.get(self.at).and_then(|card| card.tab);
         let near = self.at.saturating_sub(READY)..(self.at + READY + 1).min(self.cards.len());
         let near = near.filter_map(|index| self.cards.get(index)?.tab);
+        let pin = self.cards.get(self.at).and_then(|card| tabs.pin_at(&card.item));
+        let either_side = pin.into_iter().flat_map(|pin| [pin.checked_add(1), pin.checked_sub(1)]);
+        let either_side = either_side.flatten().filter_map(|pin| tabs.pins.get(pin)?.tab);
         let beside = self.beside.as_ref().and_then(|card| card.tab);
         let left = self.left.as_ref().and_then(|(card, _)| card.tab);
         let dropped = self.dropped.as_ref().and_then(|dropped| dropped.card.tab);
@@ -386,7 +454,13 @@ impl Back {
             [self.at.checked_add(away), self.at.checked_sub(away)].into_iter().flatten()
         });
         let rest = rest.filter_map(|index| self.cards.get(index)?.tab);
-        let first = shown.into_iter().chain(near).chain(left).chain(dropped).chain(beside);
+        let first = shown
+            .into_iter()
+            .chain(near)
+            .chain(either_side)
+            .chain(left)
+            .chain(dropped)
+            .chain(beside);
         let mut all: Vec<i32> = vec![];
         for tab in first.chain(next).chain(rest) {
             if all.len() == most {
@@ -401,7 +475,9 @@ impl Back {
 
     /// The tab whose page is behind it all, blurred, or none while others pass, for the last one.
     pub fn backdrop(&self) -> Option<i32> {
-        let is_there = self.is_shown() && self.roll.is_near(self.now, self.pitch() * NEARLY);
+        let is_there = self.is_shown()
+            && self.roll.is_near(self.now, self.pitch() * NEARLY)
+            && self.slide.is_near(self.now, self.pitch_across() * NEARLY);
         let shown = is_there.then(|| self.cards.get(self.at)).flatten();
         shown.and_then(|card| card.tab)
     }
@@ -428,7 +504,7 @@ impl Back {
         };
         if self.rests.0 != Some(tab) {
             self.rests = (Some(tab), self.now);
-        } else if self.now >= self.rests.1 + REST && !self.roll.is_moving() {
+        } else if self.now >= self.rests.1 + REST && !self.rolls_or_slides() {
             // Putting a page in the window takes about a frame, which would be seen until then.
             (self.asked, self.is_drawn) = (Some(tab), false);
             self.events.push_back(tab);
@@ -445,11 +521,21 @@ impl Back {
         self.card_height() + mix(GAP, CARD_GAP, self.share())
     }
 
+    /// From a pin's card to that of the next in its row.
+    fn pitch_across(&self) -> f32 {
+        let share = self.share();
+        mix(self.size.0, self.card_rect().w, share) + mix(GAP, CARD_GAP, share)
+    }
+
+    fn rolls_or_slides(&self) -> bool {
+        self.roll.is_moving() || self.slide.is_moving()
+    }
+
     fn card_height(&self) -> f32 {
         mix(self.size.1, self.card_rect().h, self.share())
     }
 
-    /// Where the card that many after the one it's at is.
+    /// Where the card that many after the one it's at is, but for how far the pins are across.
     fn slot(&self, places: f32) -> Rect {
         let (share, card) = (self.share(), self.card_rect());
         // All of it by the one share, or it would sway as it shrinks.
@@ -466,21 +552,51 @@ impl Back {
         Rect { x, y, w, h }
     }
 
-    /// The cards in sight, how many places each is from the one it's at, and where that is.
-    fn seen(&self) -> Vec<(&Card, i32, Rect)> {
-        let place = |index: usize| index as i32 - self.at as i32;
+    /// The cards in sight. The pins go across together, over a list that stays.
+    fn seen(&self) -> Vec<Seen<'_>> {
+        let place = |index: usize, at: usize| index as i32 - at as i32;
         let left = self.left.as_ref().map(|(card, place)| (card, *place));
         let is_taken = |card: &Card, place: i32| {
             left.is_some_and(|(left, taken)| taken == place || left.item == card.item)
         };
-        let cards = self.cards.iter().enumerate().map(|(index, card)| (card, place(index)));
-        let is_seen = |(_, _, rect): &(_, _, Rect)| rect.bottom() > 0. && rect.y < self.size.1;
+        let cards = self.cards.iter().enumerate();
+        let cards = cards.map(|(index, card)| (card, place(index, self.at)));
+        let cards = cards.filter(|(card, place)| !is_taken(card, *place)).chain(left);
+        let aside = self.aside.iter().flat_map(|aside| {
+            let pins = aside.pins.iter().enumerate();
+            pins.map(|(index, card)| (card, place(index, aside.at), aside.across))
+        });
+        let (slid, pitch) = (self.slide.sample(self.now).0, self.pitch_across());
+        let seen = |(card, place, across): (_, i32, f32)| {
+            let slot = self.slot(place as f32);
+            let slid = if Card::is_pin(card) { slid } else { 0. };
+            let rect = Rect { x: slot.x + across * pitch + slid, ..slot };
+            Seen { card, is_shown: place == 0 && across == 0., rect }
+        };
+        let (w, h) = self.size;
+        let is_seen = |Seen { rect, .. }: &Seen| {
+            rect.bottom() > 0. && rect.y < h && rect.right() > 0. && rect.x < w
+        };
         cards
-            .filter(|(card, place)| !is_taken(card, *place))
-            .chain(left)
-            .map(|(card, place)| (card, place, self.slot(place as f32)))
+            .map(|(card, place)| (card, place, 0.))
+            .chain(aside)
+            .map(seen)
             .filter(is_seen)
             .collect()
+    }
+
+    /// How far a card is from the middle, in cards.
+    fn away(&self, rect: Rect) -> f32 {
+        let middle = self.slot(0.);
+        let down = (rect.y - (middle.y - self.roll.sample(self.now).0)) / self.pitch();
+        down.abs().max(((rect.x - middle.x) / self.pitch_across()).abs())
+    }
+
+    /// How much there is of a card there. Going across, it's gone by the time that it would be all
+    /// under the sidebar, which it would show through.
+    pub fn opacity(&self, rect: Rect) -> f32 {
+        let under = (self.slot(0.).x - rect.x) / self.pitch_across();
+        1. - smooth(0., GONE, under)
     }
 
     fn radius(&self) -> f32 {
@@ -494,12 +610,12 @@ impl Back {
             return None;
         }
         let seen = self.seen();
-        let placed = |(_, _, rect): &(_, _, Rect)| Placed { rect: *rect, radius: self.radius() };
-        let of = |tab: Option<i32>| seen.iter().find(|(card, ..)| card.tab == tab).map(placed);
+        let placed = |seen: &Seen| Placed { rect: seen.rect, radius: self.radius() };
+        let of = |tab: Option<i32>| seen.iter().find(|seen| seen.card.tab == tab).map(placed);
         // Landing, it's what was picked, which may only be open now.
         let active = match self.is_back {
             true => self.active.and_then(|active| of(Some(active))),
-            false => seen.iter().find(|(_, place, _)| *place == 0).map(placed),
+            false => seen.iter().find(|seen| seen.is_shown).map(placed),
         };
         // Which may be what it left, and be seen going.
         let landed = self.cards.get(self.at).filter(|_| !self.is_back).and_then(|card| card.tab);
@@ -517,9 +633,7 @@ impl Back {
 
     /// How dark that is, away from the middle.
     pub fn page_dimming(&self) -> f32 {
-        let middle = self.slot(0.).y - self.roll.sample(self.now).0;
-        let away = |(rect, _): (Rect, f32)| ((rect.y - middle) / self.pitch()).abs();
-        self.page_place().map_or(0., |place| self.dimming(away(place)))
+        self.page_place().map_or(0., |(rect, _)| self.dimming(self.away(rect)))
     }
 
     fn dimming(&self, away: f32) -> f32 {
@@ -527,8 +641,8 @@ impl Back {
     }
 
     /// Whether the browser has the card's page, and it can be seen.
-    fn is_live(&self, card: &Card, place: i32) -> bool {
-        if !self.is_back && place == 0 {
+    fn is_live(&self, card: &Card, is_shown: bool) -> bool {
+        if !self.is_back && is_shown {
             return self.cover.is_none();
         }
         let is_active = self.is_back && card.tab == self.active;
@@ -536,18 +650,23 @@ impl Back {
     }
 }
 
-/// The list's, and before them a pin that's shown, as pins come before all the tabs. And which of
-/// them `shown` is.
+/// The list's, and before them the pins, as those come before all the tabs: one that's shown, or else
+/// the one that's over the list, with those over and under it. And which of them `shown` is.
 fn cards_of(tabs: &Tabs, shown: Option<&Item>) -> (Vec<Card>, usize) {
     let rows = tabs.rows();
     let mut cards: Vec<Card> = rows.iter().map(Card::of).collect();
-    if let Some(at) = cards.iter().position(|card| Some(&card.item) == shown) {
-        return (cards, at);
-    }
-    if let Some(card) = shown.and_then(|item| tabs.row_of(item)).map(|row| Card::of(&row)) {
-        cards.insert(0, card);
-    }
-    (cards, 0)
+    let is_listed = cards.iter().any(|card| Some(&card.item) == shown);
+    let pin = shown.and_then(|item| tabs.pin_at(item));
+    let over = match pin.or_else(|| tabs.pin_over_list().filter(|_| is_listed)) {
+        Some(pin) => tabs.pins_in_column(pin),
+        None if is_listed => vec![],
+        None => shown.cloned().into_iter().collect(),
+    };
+    let over: Vec<Card> =
+        over.iter().filter_map(|item| tabs.row_of(item)).map(|row| Card::of(&row)).collect();
+    cards.splice(0..0, over);
+    let at = cards.iter().position(|card| Some(&card.item) == shown).unwrap_or(0);
+    (cards, at)
 }
 
 /// The cards, for the browser: pictures of those whose pages it doesn't show, and what's over those
@@ -571,18 +690,17 @@ pub fn sheets(back: &Back) -> Vec<Sheet> {
             ..Sheet::new(format!("dropped-{}", key(&card.item)), Placed { rect, radius: RADIUS })
         }
     });
-    let middle = back.slot(0.).y - back.roll.sample(back.now).0;
-    let cards = back.seen().into_iter().map(|(card, places, rect)| {
-        let away = ((rect.y - middle) / back.pitch()).abs();
+    let cards = back.seen().into_iter().map(|Seen { card, is_shown, rect }| {
         let uncovered = match back.cover.and_then(|cover| cover.drawn) {
-            Some(drawn) if places == 0 => ((back.now - drawn) / UNCOVER).clamp(0., 1.) as f32,
+            Some(drawn) if is_shown => ((back.now - drawn) / UNCOVER).clamp(0., 1.) as f32,
             _ => 0.,
         };
         Sheet {
             tab: card.tab,
-            picture: if back.is_live(card, places) { 0. } else { 1. - uncovered },
-            dimming: back.dimming(away),
+            picture: if back.is_live(card, is_shown) { 0. } else { 1. - uncovered },
+            dimming: back.dimming(back.away(rect)),
             edge: EDGE * share,
+            opacity: back.opacity(rect),
             ..Sheet::new(key(&card.item), Placed { rect, radius: back.radius() })
         }
     });

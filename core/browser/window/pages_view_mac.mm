@@ -18,18 +18,19 @@ constexpr CGFloat kVeilBlur = 24;
 constexpr CFTimeInterval kBackdropFade = 0.25;
 // How long after a page last moved it's there to stay.
 constexpr base::TimeDelta kSettleDelay = base::Milliseconds(100);
+constexpr int kNewFrames = 2;
 
 }  // namespace
 
-// What a page is in: where it goes, and what a peek does to it. As big as all of
-// the pages, for that to be anywhere in it.
+// What a page is in: where it goes, and what a peek does to it. As big as all
+// of the pages, for that to be anywhere in it.
 @interface FiberPagePane : NSView
 - (instancetype)initWithPage:(NSView*)page;
 // Its page is `size`, wherever its place is, shrunk to fit it.
 - (void)place:(NSRect)place ofSize:(NSSize)size;
-// The same, for as long as it's on the move: only its layer does, as AppKit works
-// out where the window can be dragged by each time that a view does. Returns
-// whether it has to settle() there afterwards.
+// The same, for as long as it's on the move: only its layer does, as AppKit
+// works out where the window can be dragged by each time that a view does.
+// Returns whether it has to settle() there afterwards.
 - (BOOL)move:(NSRect)place ofSize:(NSSize)size;
 - (void)settle;
 - (void)round:(CGFloat)radius;
@@ -47,7 +48,9 @@ constexpr base::TimeDelta kSettleDelay = base::Milliseconds(100);
   FiberViewBlur* _blur;
   // Where it shows, though its view may be where it was.
   NSRect _place;
-  CGFloat _radius;
+  // For how many more frames its view moves too, as AppKit has yet to put its
+  // layer where that was placed, and would do so after it had moved.
+  int _newFrames;
 }
 
 - (instancetype)initWithPage:(NSView*)page {
@@ -77,7 +80,11 @@ constexpr base::TimeDelta kSettleDelay = base::Milliseconds(100);
 }
 
 - (void)place:(NSRect)place ofSize:(NSSize)size {
-  _place = place;
+  _newFrames = kNewFrames;
+  [self put:place ofSize:size];
+}
+
+- (void)put:(NSRect)place ofSize:(NSSize)size {
   if (!NSEqualRects(_clip.frame, place)) {
     _clip.frame = place;
   }
@@ -85,55 +92,53 @@ constexpr base::TimeDelta kSettleDelay = base::Milliseconds(100);
   if (!NSEqualRects(_page.frame, page)) {
     _page.frame = page;
   }
+  [self showAt:place];
+}
+
+- (BOOL)move:(NSRect)place ofSize:(NSSize)size {
+  // From out of sight, or to there, it's only once.
+  if (!NSIntersectsRect(place, self.bounds) ||
+      !NSIntersectsRect(_clip.frame, self.bounds) ||
+      !NSEqualSizes(_page.frame.size, size)) {
+    [self place:place ofSize:size];
+    return NO;
+  }
+  if (_newFrames > 0) {
+    --_newFrames;
+    [self put:place ofSize:size];
+    return NO;
+  }
+  [self showAt:place];
+  return !NSEqualRects(place, _clip.frame);
+}
+
+- (void)settle {
+  if (!NSEqualRects(_place, _clip.frame)) {
+    [self put:_place ofSize:_page.frame.size];
+  }
+}
+
+// As AppKit has a view's layer there. Scaled by one over it instead, the window
+// server at times leaves out what's behind its corners.
+- (void)showAt:(NSRect)place {
+  _place = place;
+  const NSSize size = _page.frame.size;
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
-  self.layer.sublayerTransform = CATransform3DIdentity;
+  _clip.layer.frame = place;
   _clip.layer.sublayerTransform =
       size.width > 0 && size.height > 0
           ? CATransform3DMakeScale(NSWidth(place) / size.width,
                                    NSHeight(place) / size.height, 1)
           : CATransform3DIdentity;
-  _clip.layer.cornerRadius = _radius;
   _dimming.frame = CGRect{CGPointZero, size};
   [CATransaction commit];
 }
 
-- (BOOL)move:(NSRect)place ofSize:(NSSize)size {
-  const NSRect from = _clip.frame;
-  // From out of sight, or to there, it's only once.
-  if (!NSIntersectsRect(place, self.bounds) ||
-      !NSIntersectsRect(from, self.bounds) ||
-      !NSEqualSizes(_page.frame.size, size)) {
-    [self place:place ofSize:size];
-    return NO;
-  }
-  _place = place;
-  const CGFloat across = NSWidth(place) / NSWidth(from);
-  const CGFloat down = NSHeight(place) / NSHeight(from);
-  [CATransaction begin];
-  [CATransaction setDisableActions:YES];
-  self.layer.sublayerTransform = CATransform3DScale(
-      CATransform3DMakeTranslation(NSMinX(place) - NSMinX(from) * across,
-                                   NSMinY(place) - NSMinY(from) * down, 0),
-      across, down, 1);
-  _clip.layer.cornerRadius = _radius / across;
-  [CATransaction commit];
-  return !NSEqualRects(place, from);
-}
-
-- (void)settle {
-  if (!NSEqualRects(_place, _clip.frame)) {
-    [self place:_place ofSize:_page.frame.size];
-  }
-}
-
 - (void)round:(CGFloat)radius {
-  _radius = radius;
-  const CGFloat across =
-      NSIsEmptyRect(_clip.frame) ? 1 : NSWidth(_place) / NSWidth(_clip.frame);
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
-  _clip.layer.cornerRadius = radius / across;
+  _clip.layer.cornerRadius = radius;
   [CATransaction commit];
 }
 
@@ -243,10 +248,10 @@ PagesViewMac::PagesViewMac(Delegate* delegate, NSView* parent)
     : PagesView(delegate),
       container_([[FiberPagesContainer alloc] initWithFrame:parent.bounds]),
       blur_([[FiberViewBlur alloc] initWithView:container_]),
-      settles_(FROM_HERE,
-               kSettleDelay,
-               base::BindRepeating(&PagesViewMac::Settle,
-                                   base::Unretained(this))) {
+      settles_(
+          FROM_HERE,
+          kSettleDelay,
+          base::BindRepeating(&PagesViewMac::Settle, base::Unretained(this))) {
   container_.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   container_.wantsLayer = YES;
   container_.layer.masksToBounds = YES;

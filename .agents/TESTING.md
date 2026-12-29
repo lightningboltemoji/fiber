@@ -143,7 +143,7 @@ Typed keys that don't show right away mean the main thread is busy.
   that something moves: when, how many frames, how many the display went without,
   how many were done so late that it may have, the most that one took and how much
   of that was the platform's (on the Mac), and what else the browser did
-  meanwhile. Take pictures of the screen some other time, as they hold it up. On
+  meanwhile, by the key, though never what was typed. Take pictures of the screen some other time, as they hold it up. On
   the Mac, `open -a Fiber --args --fiber-frame-log=/tmp/frames`.
 - **What holds them up, on the Mac:** `sample <pid> 8 1` while it happens says
   where the main thread was, AppKit's own work too, which nothing of ours can

@@ -36,6 +36,7 @@ class ScrollEvent;
 
 namespace fiber {
 
+struct ColumnMove;
 class FrameLog;
 class OverlayExtensions;
 class OverlayExtensionWindow;
@@ -150,7 +151,7 @@ class UiOverlay {
   void EndSwipe();
   // `area` shows other pages than before, which are on their way there. `how`
   // is one of FIBER_UI_SWITCHED on. See fiber_ui_move_column().
-  void MoveColumn(int how, bool down, const gfx::Rect& area, int32_t left_from);
+  void MoveColumn(const ColumnMove& move, const gfx::Rect& area);
   void StopColumn();
   // See fiber_ui_set_new_tab_from().
   void SetNewTabFrom(int32_t tab);

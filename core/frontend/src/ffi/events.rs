@@ -10,6 +10,7 @@ use crate::{
     prompt::Ended,
     stand_in,
     tabs::{self, downloads::Action},
+    ui::Ui,
 };
 
 #[repr(C)]
@@ -268,9 +269,7 @@ fn tell_prompt(Ended(id, button): Ended) -> Told {
     Told { kind: Kind::EndPrompt, tab: id, index: button.unwrap_or(-1), ..Told::default() }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn fiber_ui_take_event(ui: &mut FiberUi, out: &mut FiberUiEvent) -> bool {
-    let state = ui.host.events();
+fn next(state: &mut Ui) -> Option<Told> {
     let omnibar = state.omnibar.events.pop_front().map(tell_omnibar);
     let tabs = || state.tabs.events.pop_front().map(tell_tabs);
     let prompt = || state.prompts.events.pop_front().map(tell_prompt);
@@ -309,7 +308,7 @@ pub extern "C" fn fiber_ui_take_event(ui: &mut FiberUi, out: &mut FiberUiEvent) 
         let tab = state.back.events.pop_front()?;
         Some(Told { kind: Kind::ShowPage, tab, ..Told::default() })
     };
-    let told = omnibar
+    omnibar
         .or_else(tabs)
         .or_else(prompt)
         .or_else(find)
@@ -322,7 +321,16 @@ pub extern "C" fn fiber_ui_take_event(ui: &mut FiberUi, out: &mut FiberUiEvent) 
         .or_else(bubbles)
         .or_else(swipe)
         .or_else(edit)
-        .or_else(shown);
+        .or_else(shown)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_take_event(ui: &mut FiberUi, out: &mut FiberUiEvent) -> bool {
+    // Laying it out can lead to more, but only once the browser has done what those before say.
+    let mut told = next(ui.host.known());
+    if told.is_none() {
+        told = next(ui.host.events());
+    }
     let Some(told) = told else {
         return false;
     };

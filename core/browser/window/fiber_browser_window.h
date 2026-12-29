@@ -329,6 +329,8 @@ class FiberBrowserWindow : public BrowserWindow,
   void StepTabs(int offset);
   // Notes where the user went from and to (see column/came_from.h), once the
   // tab strip has settled, and has the pages move accordingly.
+  // Which of the pins the tab is one's, or -1. `tab` may be null.
+  int PinIndexOf(tabs::TabInterface* tab) const;
   // The tab that the user opened it from, if it's an empty new tab.
   tabs::TabInterface* NewTabFrom(tabs::TabInterface* tab) const;
   void UpdateUserTab();

@@ -10,7 +10,11 @@ tabs is in [Tabs and spaces](IMPLEMENTATION.md#tabs-and-spaces).
 
 - **Up and down is tabs**, as the tab overlay lists them. Pins and shelves'
   pages are above them all, as they come first in the tab strip.
-- **Sideways is a tab's history**: a swipe back or forward.
+- **Sideways is the pins in a row**, as they're a grid on top of the column: up
+  is into it and down is out, wherever in it the pin is, and so is from one row
+  to another. It's never both at once. Sideways is a tab's history too, in a
+  swipe back or forward, but that's under the fingers, with one page over the
+  other.
 - **Toward the user is a peek**, over the page it came from. A page that closes
   goes the other way, into the distance.
 
@@ -55,8 +59,10 @@ below, and the list at its left. It's the tab overlay in a window of 960x600 or
 more. In a smaller one the list is over the page, as it always was.
 
 - **The card is of the selected row,** so going down the list, by the keys, the
-  pointer or scrolling over the cards, rolls the column up. Return or a click
-  lands on it, and Escape on the page the window left.
+  pointer or scrolling over the cards, rolls the column up. Return, a click or ⌘S
+  again lands on it, as it's what the user is looking at, and only Escape on the
+  page the window left. In a smaller window that's still what they look at, so ⌘S
+  does as Escape does.
 - **It's the page itself,** not a picture: the active tab's, and that of a row
   the user rests on for a moment, which isn't made active for that. The others
   are pictures. A tab that hasn't been looked at has its icon on a plain card.
@@ -79,6 +85,14 @@ more. In a smaller one the list is over the page, as it always was.
   of the way there, so that every point of the page goes in a straight line. With
   a curve of its own for its place, the page's right side went in, out and in
   again.
+- **Up from the list is back to the pin the user was last on,** in the overlay or in
+  the window, or the first. Its card is over the first tab's, as what's over and
+  under a card is where the keys go from there. From a higher row, that's the
+  lowest row's pin under it.
+- **Along the pins, only they move,** all rows of them together, over the first
+  tab's card, which stays: that's what says that they're a row on top of it. The
+  one that goes left is gone before it's all under the sidebar, as it would show
+  between the glass, and one from there comes out of nothing likewise.
 - **What it left stays beside what it goes to,** however far down the list that
   is, so what's seen going is always the page that was there.
 - **The address and the extensions are over the list,** always as wide and always
@@ -160,7 +174,10 @@ go lands. It's the same view as ⌘S, passing through.
   So a frame where only the pages move draws nothing (`FIBER_UI_MOVED`), and
   what the UI does draw by where they are is in `Ui::along()`.
 - **What's behind a live page** is the browser's too: the backdrop is a tiny,
-  blurred, dark picture of the page, stretched (`PagesView::SetBackdrop()`).
+  blurred, dark picture of the page, stretched (`PagesView::SetBackdrop()`). It's
+  of the page's last picture, which is taken as the window steps back, as a page is
+  left, and 300 ms after one on a card last changed (`WindowUI::LookAnew()`), as
+  it's drawn or done loading.
 - **A tab that closes takes its page with it,** so its picture is taken first,
   as a peek's is, and is all that can be shown of it. The tab closes once it's
   there or 250 ms have gone by. Any other page that's left is live until it has
@@ -185,8 +202,11 @@ go lands. It's the same view as ⌘S, passing through.
   out where the window can be dragged by, which was a fifth of the main thread's
   work, and it doesn't in a window that isn't on screen, so a test of one didn't
   tell. Their layers move, and 100 ms after they stop the views go there too
-  (`PagesViewMac::Settle()`): a page's corners are only sure to be right where its
-  view is.
+  (`PagesViewMac::Settle()`), for what asks where those are. It's the layer that
+  rounds a page which takes its place and size, as if its view had: with one over it
+  that scaled it, what's behind the page was at times missing at its corners. A page
+  that's only just been placed does move by its view, for two frames, or AppKit puts
+  its layer back.
 - **A page is never clear.** Chromium doesn't have a visible window with no
   opacity, so one that's out of sight is put below the window.
 - **As a page is hidden, it mustn't have views' focus,** or views gives it to

@@ -130,6 +130,7 @@ struct UiLibrary {
   F(fiber_ui_hold_tabs)             \
   F(fiber_ui_step_held_tabs)        \
   F(fiber_ui_let_go_of_tabs)        \
+  F(fiber_ui_finish_tabs)           \
   F(fiber_ui_cursor)                \
   F(fiber_ui_take_event)
 #define DECLARE(name) decltype(&::name) name = nullptr;

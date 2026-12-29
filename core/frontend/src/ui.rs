@@ -102,8 +102,8 @@ pub struct Ui {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Along {
-    on_page: Option<(Option<(f32, f32, f32)>, bool, f32)>,
-    falls: Option<f32>,
+    on_page: Option<(Option<(f32, f32, f32)>, bool, (f32, f32))>,
+    falls: Option<(f32, f32)>,
     near: f32,
     is_back: bool,
     /// Where the page's edge is, which the sidebar goes by.
@@ -399,7 +399,7 @@ fn new_tab_edges(ui: &Ui) -> Vec<El> {
         let (at, scale) = match ui.back.page_place() {
             Some((rect, scale)) => ((rect.x, rect.y), scale),
             None if ui.back.is_shown() => return None,
-            None => ((0., ui.column.offset()), 1.),
+            None => (ui.column.offset(), 1.),
         };
         let back = ui.back.share();
         let edge = edge::over_new_tab(tab, ui.over_page(), ui.is_on_new_tab_edge, back);
@@ -423,7 +423,7 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
     // What's in the page's place, or right on it, moves with it.
     let (on_page_at, scale) = match ui.back.page_place() {
         Some((rect, scale)) => ((rect.x, rect.y), scale),
-        None => ((0., ui.column.offset()), 1.),
+        None => (ui.column.offset(), 1.),
     };
     let is_in_sight = !ui.back.is_shown() || ui.back.page_place().is_some();
     let on_page = el()

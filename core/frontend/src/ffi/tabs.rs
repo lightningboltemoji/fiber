@@ -262,13 +262,18 @@ pub extern "C" fn fiber_ui_let_go_of_tabs(ui: &mut FiberUi) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_finish_tabs(ui: &mut FiberUi) {
+    ui.host.update(|ui| ui.tabs.finish());
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_show_downloads(ui: &mut FiberUi) {
     ui.host.update(|ui| ui.tabs.show_downloads(true));
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_lists_tabs(ui: &mut FiberUi) -> bool {
-    let state = ui.state();
+    let state = ui.host.known();
     state.tabs.open || state.palette.open || state.shows_edges()
 }
 

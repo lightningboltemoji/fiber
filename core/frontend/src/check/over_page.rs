@@ -513,9 +513,11 @@ pub fn check_edge(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let got = tab_events(host);
     checks.check("a click goes to it", got == [Event::Select(15)], got);
     let area = fiber_ui::rect::Rect { x: 0., y: 0., w: 1280., h: 800. };
-    host.update(|ui| ui.column.go(fiber_ui::column::How::Switched, true, area, None));
+    host.update(|ui| {
+        ui.column.go(fiber_ui::column::How::Switched, fiber_ui::column::Way::Down, area, None)
+    });
     let from = host.rt.state.column.offset();
-    checks.check("from where its edge is", from == 746., from);
+    checks.check("from where its edge is", from == (0., 746.), from);
     run(host, target, 1.);
     host.pointer_move(400., 400.);
     let ends = run(host, target, 4.);
@@ -761,10 +763,10 @@ pub fn check_bubbles(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
 
 /// Going from one page to another, whose pages the browser moves to where this says.
 pub fn check_column(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
-    use fiber_ui::column::{CLOSED, How};
+    use fiber_ui::column::{CLOSED, How, Way};
     let area = fiber_ui::rect::Rect { x: 0., y: 0., w: 1280., h: 800. };
     let go = |host: &mut Host, how: How, down: bool| {
-        host.update(|ui| ui.column.go(how, down, area, None));
+        host.update(|ui| ui.column.go(how, Way::vertical(down), area, None));
         run(host, target, 0.05);
         host.rt.state.column.frame()
     };
@@ -797,7 +799,7 @@ pub fn check_column(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     host.update(|ui| {
         ui.stand_in = fiber_ui::stand_in::StandIn::None;
         ui.column.still = true;
-        ui.column.go(How::Switched, true, area, None);
+        ui.column.go(How::Switched, Way::Down, area, None);
     });
     checks.check("with less motion, it's there at once", at_rest(host), ());
     host.update(|ui| ui.column.still = false);
@@ -811,7 +813,7 @@ fn check_new_tab_edge(
     area: fiber_ui::rect::Rect,
 ) {
     use fiber_ui::{
-        column::{How, edge},
+        column::{How, Way, edge},
         stand_in::{Event, StandIn},
     };
     let shown = |host: &Host| host.rect(&edge::edge_key(12));
@@ -824,7 +826,7 @@ fn check_new_tab_edge(
             let ui = &host.rt.state;
             let (top, scale) = match ui.back.page_place() {
                 Some((rect, scale)) => (rect.y, scale),
-                None => (ui.column.offset(), 1.),
+                None => (ui.column.offset().1, 1.),
             };
             if drew && let Some([_, y, _, h]) = shown(host) {
                 off.push(((y - top) / scale + 54.).abs().max((h / scale - 108.).abs()));
@@ -837,7 +839,7 @@ fn check_new_tab_edge(
         ui.page.set_place(area, 0.);
         ui.stand_in = StandIn::NewTab;
         ui.new_tab_from = Some(12);
-        ui.column.go(How::Opened, true, area, None);
+        ui.column.go(How::Opened, Way::Down, area, None);
         ui.show(Front::Omnibar);
     });
     let (is_on_it, off) = steps(host, 0.7);
@@ -878,7 +880,7 @@ fn check_new_tab_edge(
 
     host.update(|ui| {
         ui.stand_in = StandIn::None;
-        ui.column.go(How::Switched, false, area, Some(12));
+        ui.column.go(How::Switched, Way::Up, area, Some(12));
     });
     run(host, target, 0.05);
     let left = host.rt.state.column.leaving_new_tab().map(|(_, rect)| rect.y - 54.);

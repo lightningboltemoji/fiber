@@ -12,6 +12,7 @@ source_set("browser") {
     "column/card_picture.h",
     "column/card_pictures.cc",
     "column/card_pictures.h",
+    "column/column_move.h",
     "column/page_drawn.cc",
     "column/page_drawn.h",
     "column/page_pictures.cc",

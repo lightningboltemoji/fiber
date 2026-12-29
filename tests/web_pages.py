@@ -127,6 +127,13 @@ widths, heights = {}, {}
 let_go = threading.Event()
 
 
+# Orange as it comes, and then blue.
+DUSK = """<!doctype html><title>Day page</title>
+<style>html { height: 100%; background: #fc6 } .dusk { background: #36c }</style>
+<script>setTimeout(() => { document.documentElement.className = "dusk"; document.title = "Dusk page" }, 900)</script>
+"""
+
+
 class Pages(http.server.BaseHTTPRequestHandler):
     def send_file(self, name):
         half = b"x" * 2_000_000
@@ -171,7 +178,7 @@ class Pages(http.server.BaseHTTPRequestHandler):
             time.sleep(1.5)
         self.send_header("Content-Type", "text/html")
         self.end_headers()
-        if page := {"ask": ASK, "words": WORDS, "out": OUT_LINK, "keys": KEYS, "drag": DRAG, "wheel": WHEEL, "sound": SOUND, "looks": LOOKS, "full": FULL, "frames": FRAMES}.get(name):
+        if page := {"ask": ASK, "words": WORDS, "out": OUT_LINK, "keys": KEYS, "drag": DRAG, "wheel": WHEEL, "sound": SOUND, "looks": LOOKS, "full": FULL, "frames": FRAMES, "dusk": DUSK}.get(name):
             self.wfile.write(page.encode())
             return
         self.wfile.write(PAGE.format(name.capitalize(), LINK if name == "slow" else "").encode())

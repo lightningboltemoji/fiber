@@ -321,6 +321,9 @@ void fiber_ui_get_tabs_ready(FiberUi*);
 void fiber_ui_hold_tabs(FiberUi*, const int32_t* recent, size_t count, int by);
 void fiber_ui_step_held_tabs(FiberUi*, int by);
 void fiber_ui_let_go_of_tabs(FiberUi*);
+// The user is done with the tabs, as the shortcut that opened them says: goes to
+// the one whose page is on the card, if there's one.
+void fiber_ui_finish_tabs(FiberUi*);
 
 enum {
   FIBER_UI_GENERAL,
@@ -480,12 +483,15 @@ enum {
 
 // The pages in `area` took the place of others, which are up the column if these
 // came from further `down` it. `left_from` is what fiber_ui_set_new_tab_from() had
-// for those.
+// for those. `pin` and `left_pin` are which of the pins they're of, or -1: from
+// one to another they go the way that it is.
 void fiber_ui_move_column(FiberUi*,
                           int how,
                           bool down,
                           FiberUiRect area,
-                          int32_t left_from);
+                          int32_t left_from,
+                          int pin,
+                          int left_pin);
 // The tab that the active one goes back to, if that's an empty new tab, which has
 // the edge of its page at the top. 0 for none.
 void fiber_ui_set_new_tab_from(FiberUi*, int32_t tab);

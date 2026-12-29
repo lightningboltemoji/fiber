@@ -11,6 +11,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/timer/timer.h"
 #include "chrome/browser/devtools/devtools_contents_resizing_strategy.h"
 #include "fiber/browser/dialogs/prompt_ui.h"
 #include "fiber/browser/extensions/extension_window_ui.h"
@@ -46,6 +47,7 @@ class Accelerator;
 
 namespace fiber {
 
+struct ColumnMove;
 class CardPicture;
 class CardPictures;
 class FiberBrowserWindow;
@@ -144,11 +146,11 @@ class WindowUI : public ui::BaseWindow,
   void DidOpenTab(tabs::TabInterface* tab, tabs::TabInterface* opener);
   // The active tab's page is about to change.
   void WillNavigate(content::WebContents* contents);
-  // The user has gone to the active tab's page from another tab's, whether
-  // that's further `down` the column (see .agents/COLUMN.md) or not. `how` is
-  // one of FIBER_UI_SWITCHED on. Of an empty new tab, `from` is the tab that it
-  // goes back to, or 0, and so is `left_from` of the other tab.
-  void DidGoToPage(int how, bool down, int32_t from, int32_t left_from);
+  // The user has gone to the active tab's page from another tab's. If it's an
+  // empty new tab, `from` is the tab that it goes back to, or else 0.
+  void DidGoToPage(const ColumnMove& move, int32_t from);
+  // The tab with that page is loading, say, or has loaded.
+  void DidChangeTab(content::WebContents* contents);
   // What the active tab's page looks like, as it's about to close.
   void WillClosePage(content::WebContents* contents,
                      scoped_refptr<CardPicture> picture);
@@ -280,6 +282,9 @@ class WindowUI : public ui::BaseWindow,
   void PutOutOfSight(content::WebContents* contents);
   // No longer shows the page of a tab that isn't active.
   void LeaveCardPage();
+  // Has the picture of the page on the card, and what's behind that, be as it
+  // looks once it's done changing.
+  void LookAnew(content::WebContents* contents);
   // As the window goes to `next`, keeps the pages it shows for them to go, once
   // DidGoToPage() says how.
   void KeepLeftPages(content::WebContents* next);
@@ -333,6 +338,7 @@ class WindowUI : public ui::BaseWindow,
   base::WeakPtr<content::WebContents> card_page_;
   // Those that TakePicture() has yet to be done with.
   std::vector<base::WeakPtr<content::WebContents>> drawing_pages_;
+  base::OneShotTimer looks_anew_;
   base::WeakPtrFactory<WindowUI> weak_factory_{this};
 };
 

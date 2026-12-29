@@ -7,7 +7,7 @@ use rune::Pixels;
 use super::{FiberUi, FiberUiPanel, FiberUiRect, favicon, items, string};
 use crate::{
     bubbles::{PAGE_RADIUS, Window},
-    column::{self, Placed, back},
+    column::{self, Placed, Way, back},
     menu::{Choice, Entry},
     notice::Again,
     peek::{CARD_RADIUS, How},
@@ -175,7 +175,7 @@ pub extern "C" fn fiber_ui_close_prompt(ui: &mut FiberUi, id: i32) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_shown_prompt(ui: &mut FiberUi) -> i32 {
-    ui.state().prompts.shown().unwrap_or(0)
+    ui.host.known().prompts.shown().unwrap_or(0)
 }
 
 #[unsafe(no_mangle)]
@@ -187,7 +187,7 @@ pub extern "C" fn fiber_ui_prompt_field(ui: &mut FiberUi, id: i32, field: usize)
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_prompt_checked(ui: &mut FiberUi, id: i32) -> bool {
-    ui.state().prompts.is_checked(id)
+    ui.host.known().prompts.is_checked(id)
 }
 
 #[unsafe(no_mangle)]
@@ -217,7 +217,7 @@ pub extern "C" fn fiber_ui_focus_find(ui: &mut FiberUi, select_all: bool) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_finds(ui: &mut FiberUi) -> bool {
-    ui.state().finds()
+    ui.host.known().finds()
 }
 
 /// # Safety
@@ -314,7 +314,7 @@ pub extern "C" fn fiber_ui_say_again(ui: &mut FiberUi, action: c_int) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_says_again(ui: &mut FiberUi, action: c_int) -> bool {
-    ui.state().notices.says_again(again(action))
+    ui.host.known().notices.says_again(again(action))
 }
 
 #[unsafe(no_mangle)]
@@ -329,7 +329,7 @@ pub extern "C" fn fiber_ui_show_opened_tab(ui: &mut FiberUi, tab: i32, from: i32
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_has_panel(ui: &mut FiberUi) -> bool {
-    ui.state().has_panel()
+    ui.host.known().has_panel()
 }
 
 #[repr(C)]
@@ -474,7 +474,7 @@ pub extern "C" fn fiber_ui_end_swipe(ui: &mut FiberUi) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_swipe(ui: &mut FiberUi, offset: &mut f32) -> bool {
-    let Ui { swipe, page, .. } = ui.state();
+    let Ui { swipe, page, .. } = ui.host.known();
     *offset = crate::swipe::snapped(swipe.offset() * page.place().0.w);
     swipe.is_shown()
 }
@@ -502,6 +502,8 @@ pub extern "C" fn fiber_ui_move_column(
     down: bool,
     area: FiberUiRect,
     left_from: i32,
+    pin: c_int,
+    left_pin: c_int,
 ) {
     let how = match how {
         0 => column::How::Switched,
@@ -511,7 +513,11 @@ pub extern "C" fn fiber_ui_move_column(
         _ => column::How::Dropped,
     };
     let left_from = (left_from != 0).then_some(left_from);
-    ui.host.update(|ui| ui.column.go(how, down, area.into(), left_from));
+    let pins = usize::try_from(left_pin).ok().zip(usize::try_from(pin).ok());
+    ui.host.update(|ui| {
+        let way = pins.map(|(from, to)| ui.tabs.way_between_pins(from, to));
+        ui.column.go(how, way.unwrap_or(Way::vertical(down)), area.into(), left_from);
+    });
 }
 
 #[unsafe(no_mangle)]
@@ -535,7 +541,7 @@ pub extern "C" fn fiber_ui_column(
 ) -> bool {
     let panel =
         |Placed { rect: Rect { x, y, w, h }, radius }| FiberUiPanel::new([x, y, w, h], radius, 1.);
-    let frame = ui.state().column.frame();
+    let frame = ui.host.known().column.frame();
     if let Some(frame) = &frame {
         *front = panel(frame.front);
         *left = frame.left.map_or(FiberUiPanel::new([0.; 4], 0., 0.), panel);
@@ -549,10 +555,12 @@ pub extern "C" fn fiber_ui_back(
     active: &mut FiberUiPanel,
     shown: &mut FiberUiPanel,
 ) -> bool {
-    let places = ui.state().back.places();
+    let back = &ui.host.known().back;
+    let places = back.places();
     let panel = |placed: Option<Placed>| match placed {
-        Some(Placed { rect: Rect { x, y, w, h }, radius }) => {
-            FiberUiPanel::new([x, y, w, h], radius, 1.)
+        Some(Placed { rect, radius }) => {
+            let Rect { x, y, w, h } = rect;
+            FiberUiPanel::new([x, y, w, h], radius, back.opacity(rect))
         }
         None => FiberUiPanel::new([0.; 4], 0., 0.),
     };
@@ -582,7 +590,7 @@ pub unsafe extern "C" fn fiber_ui_cards(
     cards: *mut FiberUiCard,
     capacity: usize,
 ) -> usize {
-    let state = ui.state();
+    let state = ui.host.known();
     let sheets = [column::sheets(&state.column), back::sheets(&state.back)].concat();
     ui.card_keys =
         sheets.iter().map(|sheet| CString::new(sheet.key.as_str()).unwrap_or_default()).collect();
@@ -607,7 +615,7 @@ pub unsafe extern "C" fn fiber_ui_cards(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_backdrop(ui: &mut FiberUi) -> i32 {
-    ui.state().back.backdrop().unwrap_or_default()
+    ui.host.known().back.backdrop().unwrap_or_default()
 }
 
 /// # Safety
@@ -618,7 +626,7 @@ pub unsafe extern "C" fn fiber_ui_near_tabs(
     tabs: *mut i32,
     capacity: usize,
 ) -> usize {
-    let state = ui.state();
+    let state = ui.host.known();
     let near = state.back.near(&state.tabs, capacity);
     unsafe { std::ptr::copy_nonoverlapping(near.as_ptr(), tabs, near.len()) };
     near.len()

@@ -130,7 +130,9 @@ has it when it next starts. It needs a rebuild only when `fiber_ui.h` changes.
   what its layout is. Drawing into that hung a Radeon.
 - **Updates that come together are worked out once** (`Host::update()`), when the next
   frame or anything read of the UI needs them. Chrome's come in bursts, such as the six
-  that a tab's change is.
+  that a tab's change is. What's asked between them and doesn't go by the layout is read
+  as it's known (`Host::known()`), or a key that changes tabs has all of it laid out ten
+  times, which is most of what the key takes.
 - **What follows the pointer says whether it changed anything** (`style::moved()`).
   Otherwise each move would build the view again and draw all of the window.
 - **The UI needs something that takes focus** (a view on the Mac, a window on

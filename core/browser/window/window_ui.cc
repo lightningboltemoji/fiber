@@ -21,6 +21,7 @@
 #include "fiber/browser/column/came_from.h"
 #include "fiber/browser/column/card_picture.h"
 #include "fiber/browser/column/card_pictures.h"
+#include "fiber/browser/column/column_move.h"
 #include "fiber/browser/column/page_drawn.h"
 #include "fiber/browser/column/page_pictures.h"
 #include "fiber/browser/downloads/fiber_downloads.h"
@@ -50,6 +51,8 @@ namespace {
 
 // That are out of sight, only for their picture.
 constexpr size_t kMostDrawingPages = 6;
+// After a page on a card last changed, as it loads.
+constexpr base::TimeDelta kLookDelay = base::Milliseconds(300);
 
 // The palette's, but for the one that isn't Chrome's.
 constexpr auto kPaletteCommands = base::MakeFixedFlatMap<int, int>({
@@ -465,6 +468,29 @@ void WindowUI::ShowPageOf(int32_t tab_id) {
   card_page_ = contents->GetWeakPtr();
   PlacePages();
   TellWhenDrawn(contents);
+  LookAnew(contents);
+}
+
+void WindowUI::DidChangeTab(content::WebContents* contents) {
+  if (overlay_->StepsBack() &&
+      (contents == contents_ || contents == card_page_.get())) {
+    LookAnew(contents);
+  }
+}
+
+void WindowUI::LookAnew(content::WebContents* contents) {
+  looks_anew_.Start(FROM_HERE, kLookDelay,
+                    base::BindOnce(
+                        [](base::WeakPtr<WindowUI> ui,
+                           base::WeakPtr<content::WebContents> contents) {
+                          // One that was left had its picture taken then.
+                          if (ui && contents && ui->overlay_->StepsBack() &&
+                              (contents.get() == ui->contents_ ||
+                               contents.get() == ui->card_page_.get())) {
+                            ui->TakePicture(contents.get());
+                          }
+                        },
+                        weak_factory_.GetWeakPtr(), contents->GetWeakPtr()));
 }
 
 void WindowUI::LeaveCardPage() {
@@ -549,13 +575,10 @@ void WindowUI::WillClosePage(content::WebContents* contents,
   closed_picture_ = contents == contents_ ? std::move(picture) : nullptr;
 }
 
-void WindowUI::DidGoToPage(int how,
-                           bool down,
-                           int32_t from,
-                           int32_t left_from) {
+void WindowUI::DidGoToPage(const ColumnMove& move, int32_t from) {
   overlay_->SetNewTabFrom(from);
   const bool was_closed =
-      how == FIBER_UI_CLOSED_PAGE || how == FIBER_UI_DROPPED_NEW_TAB;
+      move.how == FIBER_UI_CLOSED_PAGE || move.how == FIBER_UI_DROPPED_NEW_TAB;
   if (!was_closed) {
     // The user chose to stay on the page it's of.
     closed_picture_ = nullptr;
@@ -589,7 +612,7 @@ void WindowUI::DidGoToPage(int how,
     return std::ranges::contains(shown, left.contents.get(),
                                  &PagesView::Page::contents);
   });
-  overlay_->MoveColumn(how, down, came_to_, left_from);
+  overlay_->MoveColumn(move, came_to_);
 }
 
 void WindowUI::PlaceColumn(const FiberUiPanel* front,

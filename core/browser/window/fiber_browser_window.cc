@@ -55,6 +55,7 @@
 #include "content/public/common/url_constants.h"
 #include "fiber/browser/column/came_from.h"
 #include "fiber/browser/column/card_picture.h"
+#include "fiber/browser/column/column_move.h"
 #include "fiber/browser/downloads/downloads_wait.h"
 #include "fiber/browser/extensions/extension_windows.h"
 #include "fiber/browser/new_tab/new_tab_page.h"
@@ -788,17 +789,21 @@ void FiberBrowserWindow::UpdateUserTab() {
     tabs::TabInterface* from = tab ? NewTabFrom(tab) : nullptr;
     return from ? from->GetHandle().raw_value() : 0;
   };
-  ui_->DidGoToPage(
-      dropping_    ? FIBER_UI_DROPPED_NEW_TAB
-      : closed     ? FIBER_UI_CLOSED_PAGE
-      : reopening_ ? FIBER_UI_REOPENED
-      : !stepping_ && IsEmptyNewTabPage(tab->GetContents())
-          ? FIBER_UI_OPENED_NEW_TAB
-          : FIBER_UI_SWITCHED,
-      /*down=*/closed ? index >= closed_index_ : index > index_before,
-      new_tab_from(tab),
+  const ColumnMove move = {
+      .how = dropping_    ? FIBER_UI_DROPPED_NEW_TAB
+             : closed     ? FIBER_UI_CLOSED_PAGE
+             : reopening_ ? FIBER_UI_REOPENED
+             : !stepping_ && IsEmptyNewTabPage(tab->GetContents())
+                 ? FIBER_UI_OPENED_NEW_TAB
+                 : FIBER_UI_SWITCHED,
+      .is_down = closed ? index >= closed_index_ : index > index_before,
       // One that's dropped goes back to where it's from.
-      dropping_ ? tab->GetHandle().raw_value() : new_tab_from(before));
+      .left_from =
+          dropping_ ? tab->GetHandle().raw_value() : new_tab_from(before),
+      .pin = PinIndexOf(tab),
+      .left_pin = PinIndexOf(before),
+  };
+  ui_->DidGoToPage(move, new_tab_from(tab));
 }
 
 bool FiberBrowserWindow::WillCloseTabs(
@@ -837,6 +842,15 @@ bool FiberBrowserWindow::WillCloseTabs(
       chrome::AddAndReturnTabAt(browser_, GURL(), -1, /*foreground=*/false);
   last_tab_replacement_ = replacement ? replacement->GetWeakPtr() : nullptr;
   return true;
+}
+
+int FiberBrowserWindow::PinIndexOf(tabs::TabInterface* tab) const {
+  if (!tab || !pinned_tabs_) {
+    return -1;
+  }
+  const std::vector<PinState> pins = pinned_tabs_->GetPinStates();
+  auto pin = std::ranges::find(pins, tab->GetHandle(), &PinState::tab);
+  return pin != pins.end() ? static_cast<int>(pin - pins.begin()) : -1;
 }
 
 tabs::TabInterface* FiberBrowserWindow::NewTabFrom(
@@ -1720,6 +1734,7 @@ void FiberBrowserWindow::OnTabStripModelChanged(
 void FiberBrowserWindow::OnTabChangedAt(tabs::TabInterface* tab,
                                         TabChangeType change_type) {
   UpdateTabs();
+  ui_->DidChangeTab(tab->GetContents());
 }
 
 void FiberBrowserWindow::OnSplitTabChanged(const SplitTabChange& change) {

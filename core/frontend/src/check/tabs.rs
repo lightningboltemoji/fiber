@@ -320,12 +320,12 @@ pub fn check_tabs(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     for _ in 0..9 {
         host.key(Key::Up, Mods::NONE);
     }
-    let pin = Some(Item::Pin("a".into()));
-    checks.check("Up goes on to the pins", selected(host) == pin, selected(host));
+    let pin = Some(Item::Pin("c".into()));
+    checks.check("Up goes on to the pin last used", selected(host) == pin, selected(host));
     host.key(Key::Right, Mods::NONE);
     host.key(Key::Enter, Mods::NONE);
     let got = events(host);
-    checks.check("and across them", got == [Event::OpenPin("b".into())], got);
+    checks.check("and across them", got == [Event::OpenPin("d".into())], got);
     host.key(Key::Command('w'), CONTROL);
     let got = events(host);
     checks.check("Ctrl+W on a pin with no tab does nothing", got.is_empty(), got);
@@ -456,6 +456,14 @@ pub fn check_quiet(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     host.update(|ui| ui.tabs.selected = None);
     host.update(|ui| ui.tabs.selected = None);
     checks.check("and it says so once", changes.take() == 0, ());
+    let painted = host.rt.paint_count();
+    for open in [false, true, false, true] {
+        host.update(|ui| ui.tabs.show_downloads(open));
+        let _ = host.known().shows_anything();
+    }
+    let is_once = host.rt.paint_count() == painted;
+    checks.check("nor is it laid out for each thing that's asked of it", is_once, ());
+    host.update(|ui| ui.tabs.show_downloads(false));
     run(host, target, 3.);
 
     // As the browser does, by nothing but those.
@@ -989,6 +997,9 @@ pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     host.update(|ui| ui.back.set_drawn(14));
     save(host, "65-back-other");
 
+    host.key(Key::Command('s'), CONTROL);
+    let got = tab_events(host);
+    checks.check("Ctrl+S again goes to it", got == [Event::Select(14)], got);
     host.key(Key::Escape, Mods::NONE);
     checks.check("Escape asks to go", tab_events(host) == [Event::Dismiss], ());
     host.update(|ui| ui.show(Front::Nothing));
@@ -1138,6 +1149,115 @@ pub fn check_sidebar(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let (is_one, how) = go(host, Front::Tabs, 0.12);
     checks.check("it comes with the card, as one", is_one, how);
     save(host, "69-sidebar-coming");
+    host.update(|ui| ui.show(Front::Nothing));
+    run(host, target, 1.);
+}
+
+/// Which way the pins' cards go, from one to another and in and out of them.
+pub fn check_pins(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::tabs::{Item, Pin};
+    open_tabs(host, target, 9);
+    let pin = |index: usize| Pin {
+        id: format!("p{index}"),
+        title: format!("Pin {index}"),
+        ..Pin::default()
+    };
+    host.update(|ui| {
+        ui.tabs.tabs.iter_mut().for_each(|tab| tab.loading = false);
+        // Two rows, and the second isn't full.
+        ui.tabs.set_pins((0..10).map(pin).collect());
+        ui.tabs.selected = Some(Item::Pin("p2".into()));
+    });
+    run(host, target, 1.);
+    let sheets = |host: &Host| back::sheets(&host.rt.state.back);
+    let place = |host: &Host, key: &str| {
+        let sheet = sheets(host).into_iter().find(|sheet| sheet.key == key)?;
+        Some((sheet.placed.rect.x.round(), sheet.placed.rect.y.round()))
+    };
+    let (shown, list) = (place(host, "pin-p2"), place(host, "tab-1"));
+    let there = shown.unwrap_or_default();
+    checks.check("a pin's card is over the list's", list.is_some_and(|it| it.1 > there.1), list);
+    let over = place(host, "pin-p9");
+    checks.check("and under the pin that's over it", over.is_some_and(|it| it.1 < there.1), over);
+    save(host, "70-pins");
+
+    // Where the one it comes from and the one it goes to are midway, from where they rest.
+    let go = |host: &mut Host, key: Key, from: &str, to: &str| {
+        host.key(key, Mods::NONE);
+        run(host, target, 0.09);
+        let off = |key| place(host, key).map(|it| (it.0 - there.0, it.1 - there.1));
+        let (from, to) = (off(from), off(to));
+        let list = place(host, "tab-1");
+        (from.unwrap_or_default(), to.unwrap_or_default(), list)
+    };
+    let (from, to, under) = go(host, Key::Right, "pin-p2", "pin-p3");
+    save(host, "71-pins-right");
+    let goes = from.0 < 0. && to.0 > 0. && from.1 == 0. && to.1 == 0.;
+    checks.check("the next comes from the right", goes, (from, to));
+    checks.check("over a list that stays", under == list, (under, list));
+    let beside = (to.0 - from.0 - 860. - 24.).abs() <= 1.;
+    checks.check("right beside it", beside, to.0 - from.0);
+    let left = sheets(host).into_iter().find(|sheet| sheet.key == "pin-p2");
+    let opacity = left.map(|sheet| sheet.opacity);
+    checks.check(
+        "and gone before it's all under the list",
+        opacity.is_some_and(|it| it < 0.6),
+        opacity,
+    );
+    run(host, target, 1.);
+    checks.check("and gets there", place(host, "pin-p3") == shown, place(host, "pin-p3"));
+    checks.check("with only it left", place(host, "pin-p2").is_none(), place(host, "pin-p2"));
+    let (from, to, _) = go(host, Key::Left, "pin-p3", "pin-p2");
+    checks.check("back, it's from the left", from.0 > 0. && to.0 < 0. && to.1 == 0., (from, to));
+    let (back_from, back_to, _) = go(host, Key::Right, "pin-p2", "pin-p3");
+    checks.check(
+        "which turns around midway",
+        back_from.0 < 0. && back_to.0 > 0.,
+        (back_from, back_to),
+    );
+    run(host, target, 1.);
+
+    let (from, to, _) = go(host, Key::Up, "pin-p3", "pin-p9");
+    let goes = from.1 > 0. && to.1 < 0. && from.0 == 0. && to.0 == 0.;
+    checks.check("the row over it is up, wherever in it", goes, (from, to));
+    run(host, target, 1.);
+    let (from, to, _) = go(host, Key::Down, "pin-p9", "pin-p2");
+    checks.check("and back is down", from.1 < 0. && to.1 > 0. && to.0 == 0., (from, to));
+    run(host, target, 1.);
+    let (from, to, _) = go(host, Key::Down, "pin-p2", "tab-1");
+    checks.check("out of them is down too", from.1 < 0. && to.1 > 0. && to.0 == 0., (from, to));
+    run(host, target, 1.);
+    let over = place(host, "pin-p2");
+    checks.check("which it's still over then", over.is_some_and(|it| it.1 < there.1), over);
+    let (from, to, _) = go(host, Key::Up, "tab-1", "pin-p2");
+    checks.check(
+        "and in is up, to where it was",
+        from.1 > 0. && to.1 < 0. && to.0 == 0.,
+        (from, to),
+    );
+    run(host, target, 1.);
+    host.update(|ui| ui.tabs.selected = Some(Item::Pin("p9".into())));
+    run(host, target, 0.05);
+    host.update(|ui| ui.tabs.selected = Some(Item::Tab(1)));
+    run(host, target, 1.);
+    let over = place(host, "pin-p2").filter(|_| place(host, "pin-p9").is_none());
+    checks.check("from a higher row, to the lowest", over.is_some_and(|it| it.1 < there.1), over);
+    host.update(|ui| ui.show(Front::Nothing));
+    run(host, target, 1.);
+    host.update(|ui| ui.show(Front::Tabs));
+    run(host, target, 1.);
+    host.update(|ui| ui.tabs.selected = Some(Item::Tab(1)));
+    run(host, target, 1.);
+    let over = place(host, "pin-p2");
+    checks.check("and the next time too", over.is_some_and(|it| it.1 < there.1), over);
+    host.update(|ui| ui.tabs.selected = Some(Item::Pin("p0".into())));
+    run(host, target, 1.);
+    host.update(|ui| ui.tabs.selected = Some(Item::Pin("p6".into())));
+    run(host, target, 0.09);
+    let seen: Vec<_> = sheets(host).into_iter().map(|sheet| sheet.key).collect();
+    let is_so = seen.contains(&"pin-p6".into()) && !seen.contains(&"pin-p3".into());
+    checks.check("far along, nothing between them is seen", is_so, seen);
+    run(host, target, 1.);
     host.update(|ui| ui.show(Front::Nothing));
     run(host, target, 1.);
 }
