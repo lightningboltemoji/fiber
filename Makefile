@@ -8,7 +8,7 @@ SRC      := chromium/src
 
 .PHONY: sync patches build run size frontend frontend-check frontend-preview test-linux test-mac \
         icon icon-compiled app sign zip dist install uninstall clean print-version \
-        print-bundle-version import-certificate \
+        print-bundle-version import-certificate release \
         demo demo-take demo-render demo-studio
 
 # --- Chromium and its builds ---------------------------------------------------------------------
@@ -100,9 +100,10 @@ demo-studio:
 	cd demo/studio && npm ci --silent && npx remotion studio src/index.ts
 
 # --- Version -------------------------------------------------------------------------------------
-# Fiber's version is core/branding/VERSION; tag its release v<VERSION>. The app shows it with the
-# Chromium release it's built on, 0.1.0c155.8059.12 (core/branding/version.gni), and archives are
-# named for that, read from the bundle. A build that isn't the release's tag adds its commit.
+# Fiber's version is core/branding/VERSION, and its release's tag v<VERSION>: `make release V=0.2.0`
+# sets one, tags it and pushes both (scripts/release.sh). The app shows it with the Chromium release
+# it's built on, 0.1.0c155.8059.12 (core/branding/version.gni), and archives are named for that, read
+# from the bundle. A build that isn't the release's tag adds its commit.
 FIBER_VERSION  := $(shell cat core/branding/VERSION)
 RELEASE_TAG    := $(shell git describe --tags --match 'v$(FIBER_VERSION)' --dirty 2>/dev/null)
 COMMIT         := $(shell git describe --always --dirty --exclude '*' 2>/dev/null)
@@ -113,6 +114,9 @@ BUNDLE_VERSION  = python3 -c 'import plistlib, sys; \
 
 print-version:
 	@echo $(FIBER_VERSION)
+
+release:
+	scripts/release.sh "$(V)"
 
 DIST := dist
 HOST := $(shell uname)

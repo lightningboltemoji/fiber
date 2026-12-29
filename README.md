@@ -39,6 +39,7 @@ make dist       # self-contained dist/Fiber.app from out/Release, plus a zip
 make install    # the same app, into /Applications
                 # on Linux, dist/fiber-*.tar.zst and ~/.local, or Fiber.app
                 # with OUT=Release-mac (.agents/LINUX.md)
+make release    # release main as V=0.2.0: set the version, tag it, push both
 ```
 
 After editing a file under `chromium/src`, run `make patches` to regenerate `patches/chromium/`. Every build applies what changed in `patches/chromium/` first (after a pull, say), without touching edits that aren't in a patch yet. Put new code in `core/` rather than adding files to the Chromium tree.
