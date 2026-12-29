@@ -330,6 +330,7 @@ pub extern "C" fn fiber_ui_mouse(
     shift: bool,
 ) -> bool {
     ui.host.rt.state.peek.pointer = (x, y);
+    ui.host.rt.state.edge.pointer = (x, y);
     match kind {
         0 => ui.host.pointer_move(x, y),
         1 => ui.host.press(x, y, shift),

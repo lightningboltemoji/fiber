@@ -71,7 +71,7 @@ impl Tabs {
         self.shelves().nth(segment.checked_sub(1)?).map(|shelf| shelf.id.clone())
     }
 
-    pub(super) fn segment_of(&self, shelf: Option<&str>) -> usize {
+    pub(crate) fn segment_of(&self, shelf: Option<&str>) -> usize {
         let index = |id| self.shelves().position(|shelf| shelf.id == id);
         shelf.and_then(index).map_or(0, |index| index + 1)
     }

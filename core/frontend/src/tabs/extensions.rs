@@ -302,7 +302,8 @@ fn menu(tabs: &Tabs, extensions: &[Extension], capsule: Rect) -> [El; 2] {
     [behind, panel]
 }
 
-pub(super) fn view(tabs: &Tabs, layout: &Layout) -> Vec<El> {
+/// `shown` is how much of the capsule shows, from 0 to 1.
+pub(super) fn view(tabs: &Tabs, layout: &Layout, shown: f32) -> Vec<El> {
     let (Some(extensions), Some(capsule)) = (&tabs.extensions, layout.extensions) else {
         return vec![];
     };
@@ -330,7 +331,7 @@ pub(super) fn view(tabs: &Tabs, layout: &Layout) -> Vec<El> {
         .frame_motion(super::view::LAYOUT)
         .children(buttons)
         .child(puzzle);
-    let bar = wave(bar, layout, layout.delay(capsule), away);
+    let bar = wave(bar, layout, layout.delay(capsule), away).opacity(shown);
     let menu = tabs.extensions_open.then(|| menu(tabs, extensions, capsule));
     std::iter::once(bar).chain(menu.into_iter().flatten()).collect()
 }

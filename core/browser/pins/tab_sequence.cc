@@ -9,6 +9,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_user_gesture_details.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents.h"
+#include "fiber/browser/column/came_from.h"
 #include "fiber/browser/hooks/tab_strip_selection.h"
 #include "fiber/browser/peek/tab_peek.h"
 #include "fiber/browser/split/tab_split.h"
@@ -77,7 +78,7 @@ std::optional<int> TabToActivateAfterClosing(const TabStripModel& model,
     std::optional<int> last_used;
     base::Time last_used_time;
     for (int i = first; i < model.count(); ++i) {
-      const base::Time time = model.GetWebContentsAt(i)->GetLastActiveTime();
+      const base::Time time = LastUsed(model.GetWebContentsAt(i));
       if ((i < start || i >= end) && (!last_used || time > last_used_time)) {
         last_used = i;
         last_used_time = time;

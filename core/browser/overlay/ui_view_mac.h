@@ -27,6 +27,7 @@ typedef NS_ENUM(NSInteger, FiberUiEdit) {
 // A key the input method has no use for. Returns whether the UI does.
 - (BOOL)uiViewKeyDown:(NSEvent*)event;
 - (void)uiViewOptionDidChange:(BOOL)held;
+- (void)uiViewControlDidRelease;
 // Text from the input method: what it's composing, with the selection in it,
 // and then what it settles on.
 - (void)uiViewCompose:(NSString*)text selection:(NSRange)selection;

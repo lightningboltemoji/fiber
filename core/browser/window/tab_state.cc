@@ -5,6 +5,7 @@
 #include "components/tabs/public/tab_interface.h"
 #include "components/url_formatter/url_formatter.h"
 #include "content/public/browser/web_contents.h"
+#include "fiber/browser/column/came_from.h"
 #include "url/third_party/mozilla/url_parse.h"
 
 namespace fiber {
@@ -33,7 +34,7 @@ TabState TabStateFor(tabs::TabInterface* tab) {
       .url = FormatURL(contents->GetVisibleURL(), &parsed),
       .favicon_page = contents->GetLastCommittedURL(),
       .loading = contents->ShouldShowLoadingUI(),
-      .last_active_time = contents->GetLastActiveTime(),
+      .last_active_time = LastUsed(contents),
   };
   if (parsed.host.is_nonempty()) {
     state.origin_end = static_cast<size_t>(

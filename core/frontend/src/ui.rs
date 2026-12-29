@@ -2,10 +2,15 @@
 
 use std::collections::VecDeque;
 
-use rune::{Cx, El, KeyEvent, TextEdit, Tx, el};
+use rune::{Anim, Cx, El, KeyEvent, TextEdit, Tx, el};
 
 use crate::{
     bubbles::{self, Bubbles},
+    column::{
+        self, Column,
+        back::{self, Back},
+        edge::{self, Edge},
+    },
     find::{self, Find},
     menu::{self, Menu},
     notice::{self, Notices},
@@ -59,6 +64,9 @@ pub struct Ui {
     pub page: Page,
     pub peek: Peek,
     pub swipe: Swipe,
+    pub column: Column,
+    pub back: Back,
+    pub edge: Edge,
     pub stand_in: StandIn,
     /// Where a split's other page is, and what's in place of it.
     pub beside: (Rect, StandIn),
@@ -84,6 +92,7 @@ pub struct Ui {
     keyboard: Keyboard,
     /// Whether the UI has the keyboard.
     focused: bool,
+    active_tab: Option<i32>,
     /// The prompt that last took it.
     prompt: Option<i32>,
 }
@@ -124,7 +133,10 @@ impl Ui {
             || self.find.open
             || self.peek.shows_anything()
             || self.swipe.is_shown()
+            || self.column.is_away()
+            || self.back.is_shown()
             || self.notices.shows_anything()
+            || self.edge.is_shown()
             || self.passthrough.is_shown()
             || self.bubbles.shows_anything()
             || self.page.shows_anything()
@@ -162,6 +174,7 @@ impl Ui {
     pub fn settle(&mut self) -> bool {
         // Glass over glass isn't blurred by Chromium, so prompts wait while these are up.
         self.prompts.set_covered(self.is_covered());
+        let steps = self.back.follow(&mut self.tabs);
         let prompt = self.prompts.shown();
         if std::mem::replace(&mut self.prompt, prompt) != prompt || !self.find.open {
             self.keyboard =
@@ -183,7 +196,7 @@ impl Ui {
         let obstacles = find.into_iter().chain(passthrough).collect();
         let changed = changed | self.bubbles.set_room((w, h), obstacles, self.is_covered());
         self.profiles.name.focused = self.profiles.is_naming();
-        changed
+        changed | steps
     }
 
     /// The text field that has the keyboard, unless it's a password.
@@ -230,6 +243,8 @@ impl Ui {
     pub fn set_active_tab(&mut self, tab: Option<i32>) {
         self.prompts.set_active_tab(tab);
         self.notices.set_active_tab(tab);
+        self.edge.set_active_tab(tab);
+        self.active_tab = tab;
         self.settle();
     }
 
@@ -241,7 +256,7 @@ impl Ui {
             || self.peek.shows_anything()
             || self.menu.is_open()
             || self.popup.is_some()
-            || self.notices.shows_opened()
+            || self.edge.is_shown()
             || self.passthrough.is_shown()
             || self.bubbles.shows_anything()
             || self.stand_in != StandIn::None
@@ -257,8 +272,20 @@ impl Ui {
         self.bubbles.is_hidden = alone;
         if alone {
             self.notices.dismiss();
+            self.edge.dismiss();
         }
         self.settle();
+    }
+
+    /// Whether the window is on the tab.
+    pub fn is_on(&self, tab: i32) -> bool {
+        self.active_tab == Some(tab)
+    }
+
+    /// To the tab whose page's edge is at the bottom of the window, from there.
+    pub fn go_to_edge(&mut self, tab: i32) {
+        self.column.comes_from_edge = true;
+        self.tabs.events.push_back(tabs::Event::Select(tab));
     }
 
     /// In place of what else covers the window.
@@ -266,6 +293,7 @@ impl Ui {
         self.menu.close();
         self.page.hide_status();
         self.notices.dismiss();
+        self.edge.dismiss();
         self.omnibar.open = front == Front::Omnibar;
         self.tabs.set_open(front == Front::Tabs);
         self.profiles.set_open(front == Front::Profiles);
@@ -283,7 +311,7 @@ impl Ui {
     }
 
     pub fn set_tabs(&mut self, tabs: Vec<Tab>, active: Option<i32>) {
-        self.notices.set_tabs(&tabs);
+        self.edge.set_tabs(&tabs);
         self.palette.set_window_tabs(tabs.iter().map(|tab| tab.id), active);
         self.tabs.set_tabs(tabs, active);
     }
@@ -292,17 +320,22 @@ impl Ui {
 pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
     let page = ui.over_page();
     let size = (page.w, page.h);
-    // Rune knows what has no key by its place among the others, and what's here comes and goes.
-    let over_page = place(el(), page)
-        .key("over-page")
-        .children(find::view(&ui.find, size))
-        .children(notice::view(&ui.notices, &ui.tabs.tabs, size.0, ui.find.open))
-        .children(passthrough::view(&ui.passthrough, size.0))
-        .children(bubbles::view(&ui.bubbles))
-        .children(prompt::view(&ui.prompts, size));
-    el().w_full()
-        .h_full()
-        .children(swipe::view(&ui.swipe, ui.page.place()))
+    // What's in the page's place, or right on it, moves with it.
+    let (on_page_at, scale) = match ui.back.page_place() {
+        Some((rect, scale)) => ((rect.x, rect.y), scale),
+        None => ((0., ui.column.offset()), 1.),
+    };
+    let is_in_sight = !ui.back.is_shown() || ui.back.page_place().is_some();
+    let on_page = el()
+        .key("on-page")
+        .absolute(on_page_at.0, on_page_at.1)
+        .size(ui.size.0, ui.size.1)
+        .frame_motion(Anim::INSTANT)
+        .origin(0., 0.)
+        .scale(scale)
+        .scale_motion(Anim::INSTANT)
+        .opacity(if is_in_sight { 1. } else { 0. })
+        .opacity_motion(Anim::INSTANT)
         .children(peek::view(&ui.peek))
         // What the UI draws isn't blurred under the profiles.
         .children(
@@ -313,18 +346,45 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
         )
         .children(
             (!ui.profiles.open).then(|| stand_in::beside(&ui.beside.1, ui.beside.0)).flatten(),
-        )
+        );
+    // What's over the page goes as it's stepped back from.
+    let near = (1. - 4. * ui.back.share()).clamp(0., 1.);
+    // Rune knows what has no key by its place among the others, and what's here comes and goes.
+    let over_page = place(el(), page)
+        .key("over-page")
+        .children(find::view(&ui.find, size))
+        .children(notice::view(&ui.notices, size.0, ui.find.open))
+        .children(passthrough::view(&ui.passthrough, size.0))
+        .children(bubbles::view(&ui.bubbles))
+        .children(prompt::view(&ui.prompts, size));
+    el().w_full()
+        .h_full()
+        .children(swipe::view(&ui.swipe, ui.page.place()))
+        .children(column::view(&ui.column))
+        .child(on_page)
+        .children(back::view(&ui.back))
         .children((!ui.is_covered()).then(|| page::grip(&ui.page)).flatten())
-        .children(page::view(&ui.page))
-        .child(over_page)
+        .child(
+            el().key("near")
+                .absolute(0., 0.)
+                .size(ui.size.0, ui.size.1)
+                .opacity(near)
+                .opacity_motion(Anim::INSTANT)
+                .children(edge::view(&ui.edge, &ui.tabs.tabs, ui.size))
+                .children(page::view(&ui.page))
+                .child(over_page),
+        )
         // One for all of them, so that going from one to another doesn't brighten the page.
         .children(
-            (ui.omnibar.open || ui.palette.open || ui.tabs.open).then(|| panel::dimming(ui.size)),
+            (ui.omnibar.open
+                || ui.palette.open
+                || (ui.tabs.open && !ui.back.is_shown() && !ui.tabs.waits(0.)))
+            .then(|| panel::dimming(ui.size)),
         )
         .children(omnibar::view(&ui.omnibar, ui.size))
         .children(omnibar::numbers(&ui.omnibar))
         .children(palette::view(&ui.palette, ui.size))
-        .child(tabs::view(&ui.tabs))
+        .child(tabs::view(&ui.tabs, &ui.back))
         .children(ui.popup.as_ref().map(|popup| popup::view(popup, &ui.tabs, ui.size)))
         .children(profiles::view(&ui.profiles, ui.size))
         .children(menu::view(&ui.menu))

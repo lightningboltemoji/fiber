@@ -5,7 +5,7 @@ use fiber_ui::{
     host::{FORMAT, Host},
     sample,
 };
-use rune::{GesturePhase, Key, Mods, render::Offscreen};
+use rune::{Key, Mods, render::Offscreen};
 
 use super::{
     tabs::{open_tabs, tab_events},
@@ -440,11 +440,7 @@ pub fn check_page_menu(host: &mut Host, target: &Offscreen, checks: &mut Checks)
 }
 
 pub fn check_notices(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
-    use fiber_ui::{
-        notice::{AGAIN_KEY, Again, OPENED_KEY, close_key, row_key},
-        tabs::Event,
-    };
-    let shows = |host: &Host| host.rt.state.notices.shows_opened();
+    use fiber_ui::notice::{AGAIN_KEY, Again};
     host.update(|ui| {
         ui.show(Front::Nothing);
         sample::tabs(ui, 9);
@@ -465,62 +461,77 @@ pub fn check_notices(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let ends = run(host, target, 3.);
     let gone = ends && !host.rt.state.shows_anything() && host.glass().is_empty();
     checks.check("then it goes", gone, ends);
+}
 
-    host.update(|ui| ui.notices.show_opened(14, 13));
-    run(host, target, 0.35);
-    let height = host.rect(OPENED_KEY).map(|rect| rect[3]);
-    checks.check("the tab it opened from first", height == Some(54.), height);
-    run(host, target, 0.7);
-    let height = host.rect(OPENED_KEY).map(|rect| rect[3].round());
-    checks.check("then the new one", height == Some(90.), height);
-    save(host, "50-opened-tab");
-    let on = center(host, &row_key(14));
+/// Tabs opened behind the page, whose edges show under it.
+pub fn check_edge(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::{
+        column::edge::{close_key, edge_key},
+        tabs::Event,
+    };
+    let shows = |host: &Host| host.rt.state.edge.is_shown();
+    let open = |host: &mut Host, tab: i32| {
+        host.update(|ui| {
+            ui.edge.pointer = (300., 300.);
+            ui.edge.show(tab, 13);
+        });
+    };
+    host.update(|ui| {
+        ui.show(Front::Nothing);
+        sample::tabs(ui, 9);
+        ui.tabs.tabs.iter_mut().for_each(|tab| tab.loading = false);
+        ui.set_active_tab(Some(13));
+    });
+    run(host, target, 1.);
+    open(host, 14);
+    run(host, target, 0.1);
+    save(host, "50-opened-falling");
+    let y = host.rect("falling-14").map_or(0., |rect| rect[1]);
+    checks.check("it falls from the pointer", y > 270. && y < 860., y);
+    run(host, target, 1.);
+    let top = host.rect(&edge_key(14)).map(|rect| rect[1].round());
+    checks.check("and its edge shows at the bottom", top == Some(746.), top);
+    checks.check("which clicks elsewhere go through", !host.pointer_down(640., 400.), ());
+    host.pointer_up(640., 400.);
+    save(host, "51-opened-behind");
+    open(host, 15);
+    run(host, target, 1.);
+    let tops = [14, 15].map(|tab| host.rect(&edge_key(tab)).map(|rect| rect[1].round()));
+    checks.check("another goes in front of it", tops == [Some(735.), Some(746.)], tops);
+    save(host, "52-opened-two");
+    let on = (640., 775.);
     host.pointer_move(on.0, on.1);
-    run(host, target, 3.);
+    run(host, target, 4.);
     checks.check("it stays for the pointer", shows(host), ());
-    save(host, "51-opened-tab-hovered");
-    click(host, &close_key(14));
+    click(host, &close_key(15));
     let got = tab_events(host);
-    checks.check("its close button", got == [Event::Close(14)], got);
-    click(host, &row_key(14));
+    checks.check("its close button", got == [Event::Close(15)], got);
+    host.pointer_move(on.0, on.1);
+    host.pointer_down(on.0, on.1);
+    host.pointer_up(on.0, on.1);
     let got = tab_events(host);
-    checks.check("a click goes to it", got == [Event::Select(14)], got);
-    host.update(|ui| ui.notices.show_opened(15, 13));
-    run(host, target, 0.5);
-    let height = host.rect(OPENED_KEY).map(|rect| rect[3].round());
-    checks.check("another joins", height == Some(126.), height);
+    checks.check("a click goes to it", got == [Event::Select(15)], got);
+    let area = fiber_ui::rect::Rect { x: 0., y: 0., w: 1280., h: 800. };
+    host.update(|ui| ui.column.go(fiber_ui::column::How::Switched, true, area, None));
+    let from = host.rt.state.column.offset();
+    checks.check("from where its edge is", from == 746., from);
+    run(host, target, 1.);
     host.pointer_move(400., 400.);
     let ends = run(host, target, 4.);
     checks.check("it goes once the pointer does", ends && !shows(host), ends);
-    host.update(|ui| ui.notices.show_opened(14, 13));
-    run(host, target, 0.8);
-    let on = center(host, &row_key(14));
-    drag(host, on, (on.0 + 30., on.1));
-    host.pointer_up(on.0 + 30., on.1);
-    checks.check("a little swipe springs back", shows(host) && tab_events(host).is_empty(), ());
-    drag(host, on, (on.0 + 90., on.1));
-    run(host, target, 0.1);
-    save(host, "52-opened-tab-swiped");
-    host.pointer_up(on.0 + 90., on.1);
-    run(host, target, 0.5);
-    checks.check("a longer one takes it off", !shows(host) && tab_events(host).is_empty(), ());
-    let fingers = |host: &mut Host, by: f32| {
-        let phases = [GesturePhase::Began, GesturePhase::Moved, GesturePhase::Ended];
-        for (dx, phase) in [by / 2., by / 2., 0.].into_iter().zip(phases) {
-            host.scroll(on.0, on.1, (dx, 0.), Some(phase));
-        }
-    };
-    host.update(|ui| ui.notices.show_opened(14, 13));
-    run(host, target, 0.8);
-    fingers(host, 200.);
-    checks.check("fingers spring back too", shows(host), ());
-    fingers(host, 400.);
-    run(host, target, 0.5);
-    checks.check("or take it off", !shows(host), ());
+
+    open(host, 14);
+    run(host, target, 1.);
+    drag(host, on, (on.0, on.1 + 12.));
+    host.pointer_up(on.0, on.1 + 12.);
+    checks.check("a little pull springs back", shows(host) && tab_events(host).is_empty(), ());
+    drag(host, on, (on.0, on.1 + 24.));
+    host.pointer_up(on.0, on.1 + 24.);
+    checks.check("a longer one sinks it", !shows(host) && tab_events(host).is_empty(), ());
     host.pointer_move(400., 400.);
-    host.update(|ui| ui.notices.show_opened(14, 13));
+    open(host, 14);
     host.update(|ui| ui.set_active_tab(Some(14)));
-    checks.check("or as the window goes to another tab", !shows(host), ());
+    checks.check("and so does going to another tab", !shows(host), ());
 }
 
 pub fn check_stand_ins(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
@@ -745,4 +756,59 @@ pub fn check_bubbles(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
         ui.bubbles.remove(2);
     });
     checks.check("removed, they go", run(host, target, 2.) && host.rect(&key(1)).is_none(), ());
+}
+
+/// Going from one page to another, whose pages the browser moves to where this says.
+pub fn check_column(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::column::How;
+    let area = fiber_ui::rect::Rect { x: 0., y: 0., w: 1280., h: 800. };
+    let go = |host: &mut Host, how: How, down: bool| {
+        host.update(|ui| {
+            let picture = matches!(how, How::Closed).then(|| {
+                let pixels = (0..64 * 40).flat_map(|i| [90, (i % 64) as u8 * 3, 160, 255]);
+                rune::Pixels::from_rgba(64, 40, pixels.collect())
+            });
+            ui.column.go(how, down, area, picture);
+        });
+        run(host, target, 0.05);
+        host.rt.state.column.frame()
+    };
+    let at_rest = |host: &mut Host| !host.rt.state.column.is_away() && host.glass().is_empty();
+    host.update(|ui| {
+        ui.show(Front::Nothing);
+        sample::tabs(ui, 9);
+        ui.set_active_tab(Some(13));
+    });
+    run(host, target, 1.);
+
+    let front = go(host, How::Switched, true).map_or(0., |frame| frame.front.rect.y);
+    checks.check("a page further down comes from below", front > 0. && front < 200., front);
+    let ends = run(host, target, 2.);
+    checks.check("and gets there", ends && at_rest(host), ends);
+    let front = go(host, How::Switched, false).map_or(0., |frame| frame.front.rect.y);
+    checks.check("one further up from above", front < 0. && front > -200., front);
+    let front = go(host, How::Closed, true).map(|frame| (frame.front.rect.y, frame.left.is_none()));
+    checks.check("one that closed is a picture", front.is_some_and(|it| it.0 > 0. && it.1), front);
+    save(host, "53-closing");
+    let ends = run(host, target, 2.);
+    checks.check("which goes", ends && at_rest(host), ends);
+
+    go(host, How::Opened, true);
+    let ends = run(host, target, 2.);
+    let short = host.rt.state.column.offset();
+    checks.check("a new tab stops short, and nothing's drawn", ends && short == 78., (ends, short));
+    host.set_size((1280., 900.), 2.);
+    run(host, target, 0.5);
+    checks.check("another size of window has it whole", at_rest(host), ());
+    host.set_size((1280., 800.), 2.);
+    go(host, How::Opened, true);
+    host.update(|ui| ui.column.finish());
+    let ends = run(host, target, 2.);
+    checks.check("and so does something opened in it", ends && at_rest(host), ends);
+    host.update(|ui| {
+        ui.column.still = true;
+        ui.column.go(How::Switched, true, area, None);
+    });
+    checks.check("with less motion, it's there at once", at_rest(host), ());
+    host.update(|ui| ui.column.still = false);
 }

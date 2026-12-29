@@ -1,7 +1,7 @@
 //! Draws the tab overlay. Each piece comes and goes on its own delay, as a wave from the panel's
 //! top left corner, which closing plays back quicker.
 
-use std::time::Duration;
+use std::{borrow::Cow, time::Duration};
 
 use rune::{
     Anim, Color, El, Icon, Pixels, ScrollSpec, Spring, SpringPair, SurfaceFit, Transition, Tx, col,
@@ -20,6 +20,7 @@ use super::{
 };
 use crate::{
     accessibility::{Selected, joined, option},
+    column::back::{self, Back},
     icons::{
         BACK, BOOK, CHEVRON, CLOCK, CLOSE, DOWN, FLASK, GEAR, GLOBE, INCOGNITO, INFO, KEY, PUZZLE,
         SPINNER, TRASH, WRENCH,
@@ -33,7 +34,7 @@ use crate::{
     ui::Ui,
 };
 
-pub(super) const TITLE: TextStyle = TextStyle { size: 13., line_height: 18., ..BODY };
+pub const TITLE: TextStyle = TextStyle { size: 13., line_height: 18., ..BODY };
 const URL: TextStyle = TextStyle { size: 12., line_height: 16., ..BODY };
 const HINT: TextStyle = TextStyle { size: 11., line_height: 14., ..BODY };
 
@@ -76,6 +77,9 @@ const ROW_GAP: f32 = 10.;
 const CLOSED: f32 = 0.4;
 const ICON: f32 = 16.;
 const LIFTED: u32 = 0x4a4a50ff;
+/// How bright the tabs used last are, most recent first, and all the others.
+const RECENT: [u32; 3] = [0xf2, 0xcc, 0xad];
+const EARLIER: u32 = 0x8c;
 /// Of a row held off the list.
 const CARRIED_WIDTH: f32 = 240.;
 const CARRIED_INSET: f32 = 14.;
@@ -141,12 +145,14 @@ pub fn favicon(pixels: Option<&Pixels>, origin: &str, loading: bool) -> El {
     }
 }
 
-pub fn view(tabs: &Tabs) -> El {
+/// `back` is the window as it steps back, with its cards.
+pub fn view(tabs: &Tabs, back: &Back) -> El {
     let root = el().key("tabs").absolute(0., 0.).size(tabs.size.0, tabs.size.1);
-    if !tabs.open {
+    if !tabs.open || tabs.waits(back.share()) {
         return root;
     }
     let layout = tabs.layout();
+    let header = if layout.card.is_some() { back.header() } else { 1. };
     let outside = el()
         .key("outside")
         .absolute(0., 0.)
@@ -156,18 +162,19 @@ pub fn view(tabs: &Tabs) -> El {
         })
         .on_press(|ui: &mut Ui| ui.tabs.events.push_back(Event::Dismiss));
     root.child(outside)
-        .child(pool(tabs, &layout))
-        .child(address(tabs, &layout))
+        .children(back::targets(back))
+        .children(layout.card.is_none().then(|| pool(tabs, &layout)))
+        .child(address(tabs, &layout).opacity(header))
         .child(panel(tabs, &layout))
         .children(
             tabs.pins.iter().enumerate().map(|(index, pin)| pin_view(tabs, &layout, index, pin)),
         )
         .children(bead(tabs, &layout))
         .children(shelf_bar::view(tabs, &layout))
-        .child(split::view(tabs, &layout))
+        .children(split::view(tabs, &layout).map(|spot| spot.opacity(header)))
         .children(carried_view(tabs))
         .children(download_list::view(tabs, &layout))
-        .children(extensions::view(tabs, &layout))
+        .children(extensions::view(tabs, &layout, header))
 }
 
 impl Tabs {
@@ -193,33 +200,38 @@ fn pool(tabs: &Tabs, layout: &Layout) -> El {
         .transition(Transition::opacity())
 }
 
-fn address_label(tabs: &Tabs) -> (&str, Color) {
+/// Of the page that's shown, which may be another than the active tab's.
+fn address_label(tabs: &Tabs) -> (Cow<'_, str>, Color) {
+    if let Some(tab) = tabs.shown_elsewhere() {
+        let url = tab.map_or(String::new(), Tab::full_url);
+        return (url.trim_end_matches('/').to_owned().into(), Color::WHITE);
+    }
     match tabs.address.as_str() {
-        "" => ("Search or enter address", ink(0x66)),
-        address => (address, Color::WHITE),
+        "" => ("Search or enter address".into(), ink(0x66)),
+        address => (address.into(), Color::WHITE),
     }
 }
 
 /// Unless it's cut short.
 pub fn address_width(tabs: &Tabs) -> f32 {
     let icon = if tabs.incognito { INCOGNITO_ICON + ADDRESS_GAP } else { 0. };
-    2. * ADDRESS_INSET + icon + rune::text::measure(address_label(tabs).0, &[], TITLE, None).0
+    2. * ADDRESS_INSET + icon + rune::text::measure(&address_label(tabs).0, &[], TITLE, None).0
 }
 
 fn address(tabs: &Tabs, layout: &Layout) -> El {
     let (label, color) = address_label(tabs);
     let capsule = glass(row(), layout::CAPSULE / 2.)
         .key("address")
-        .label(label)
+        .label(&*label)
         .h(layout::CAPSULE)
         .max_w_full()
         .px(ADDRESS_INSET)
         .items_center()
         .hover_fill(rgba(0x3c3c42a6))
-        .on_press(|ui: &mut Ui| ui.tabs.events.push_back(Event::EditAddress))
+        .on_press(|ui: &mut Ui| ui.tabs.press_address())
         .gap(ADDRESS_GAP)
         .children(tabs.incognito.then(|| rune::icon(&INCOGNITO, INCOGNITO_ICON).color(color)))
-        .child(text(label).font(TITLE).color(color).truncate_middle());
+        .child(text(&*label).font(TITLE).color(color).truncate_middle());
     let away = if layout.beside { (-SIDE_TRAVEL, 0.) } else { (0., -TRAVEL) };
     let slot = place(row().key("address-slot"), layout.address).frame_motion(LAYOUT);
     let slot = if layout.beside { slot.justify_end() } else { slot };
@@ -283,17 +295,24 @@ fn panel(tabs: &Tabs, layout: &Layout) -> El {
                         .enumerate()
                         .filter(is_built)
                         .chain(guest.iter().map(|(to, row)| (*to, row)))
-                        .map(|(index, row)| row_view(tabs, index, row, row_width)),
+                        .map(|(index, row)| {
+                            let url = match layout.card {
+                                Some(_) => host_view(&rows, row),
+                                None => url_view(row),
+                            };
+                            row_view(tabs, index, row, row_width, url)
+                        }),
                 ),
         )
         .children(empty);
-    let panel_foot = footer(tabs, layout.rows_below(rows.len(), tabs.scroll));
+    let below = layout.rows_below(rows.len(), tabs.scroll);
+    let panel_foot = (layout.footer > 0.).then(|| footer(tabs, below, layout.card.is_some()));
     let panel = solid(place(glass(col(), layout::PANEL_RADIUS), layout.panel))
         .key("tab-panel")
         .continuous_corners()
         .frame_motion(LAYOUT)
         .child(list)
-        .child(panel_foot);
+        .children(panel_foot);
     wave(panel, layout, 0., (0., 0.))
 }
 
@@ -302,8 +321,8 @@ pub fn list_key(tabs: &Tabs) -> String {
     format!("list-{}", tabs.listed.as_deref().unwrap_or_default())
 }
 
-/// How many rows go on past the panel, and the keys.
-fn footer(tabs: &Tabs, below: usize) -> El {
+/// How many rows go on past the panel, and the keys, if there's room.
+fn footer(tabs: &Tabs, below: usize, is_narrow: bool) -> El {
     let close_tab = ("Close Tab", if cfg!(target_os = "macos") { "⌘W" } else { "Ctrl W" });
     let close = ("Close", "esc");
     let hints = match tabs.listed_shelf() {
@@ -320,8 +339,9 @@ fn footer(tabs: &Tabs, below: usize) -> El {
             .child(text(format!("{below} more")).font(HINT).color(ink(0x99)))
             .child(rune::icon(&CHEVRON, 10.).color(ink(0x59)))
     });
+    let hints = hints.into_iter().filter(|_| !is_narrow);
     row().w_full().h(30.).px(24.).gap(18.).center_y().children(more).child(el().grow(1.)).children(
-        hints.into_iter().map(|(action, key)| {
+        hints.map(|(action, key)| {
             row()
                 .gap(6.)
                 .child(text(action).font(HINT).color(ink(0x99)))
@@ -342,15 +362,24 @@ fn selected(tabs: &Tabs, item: &Item) -> Selected {
 /// `lift` is how far it has come out of the list.
 fn title_view(tabs: &Tabs, shown: &Row, lift: f32) -> El {
     let is_active = shown.tab.is_some_and(|tab| tabs.leads(tab.id));
+    let recency = || shown.tab.and_then(|tab| tabs.recency(tab.id));
     let color = match () {
         _ if is_active => Color::WHITE,
         _ if shown.tab.is_none() => ink(0x66),
-        _ => ink(0xa6),
+        _ => ink(recency().and_then(|place| RECENT.get(place).copied()).unwrap_or(EARLIER)),
     };
     text(title_of(shown.title()))
         .font(weigh(TITLE, if is_active { 600. } else { 400. }))
         .color(color.mix(Color::WHITE, lift))
         .truncate()
+}
+
+/// Beside a card, which has room for its address, only what tells it from others of the same name.
+fn host_view(rows: &[Row], shown: &Row) -> Option<El> {
+    let is_twin = |row: &Row| row.item != shown.item && row.title() == shown.title();
+    let (origin, _) = shown.url().filter(|_| rows.iter().any(is_twin))?;
+    let color = ink(if shown.tab.is_none() { 0x40 } else { 0x66 });
+    Some(text(origin.as_str()).font(URL).color(color).max_w_frac(0.5).truncate_middle())
 }
 
 fn url_view(shown: &Row) -> Option<El> {
@@ -365,7 +394,7 @@ fn url_view(shown: &Row) -> Option<El> {
     })
 }
 
-fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32) -> El {
+fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32, url: Option<El>) -> El {
     let item = &shown.item;
     let dragged = tabs.dragged.as_ref().filter(|dragged| dragged.item == *item);
     let lifted = dragged.filter(|dragged| !dragged.is_off_list());
@@ -397,7 +426,7 @@ fn row_view(tabs: &Tabs, index: usize, shown: &Row, width: f32) -> El {
                 .child(number),
         );
     let title = title_view(tabs, shown, 0.);
-    let url = url_view(shown).map(|url| url.opacity(fade(near_close.is_none())));
+    let url = url.map(|url| url.opacity(fade(near_close.is_none())));
 
     let (hovered, clicked) = (item.clone(), item.clone());
     let mut view = row()
@@ -525,7 +554,9 @@ fn carried_view(tabs: &Tabs) -> Option<El> {
     )
     .opacity(if shown.tab.is_some() { 1. } else { mix(CLOSED, 1., 1.) });
     let title = title_view(tabs, &shown, lift).min_w(0.).opacity(fade(1.5 * fold));
-    let url = url_view(&shown).filter(|_| lift < 0.5).map(|url| url.opacity(fade(2. * lift)));
+    let url = url_view(&shown)
+        .filter(|_| lift < 0.5 && tabs.layout().card.is_none())
+        .map(|url| url.opacity(fade(2. * lift)));
     let shadow = rgba(0x00000040).mix(rgba(0x0000004d), lift);
     // It's gone at once where the list draws it again, still held.
     let goes = match &tabs.dragged {

@@ -6,6 +6,12 @@ assert(is_mac || is_linux)
 # patches/chromium/chrome-browser-BUILD.gn.patch).
 source_set("browser") {
   sources = [
+    "column/came_from.cc",
+    "column/came_from.h",
+    "column/page_drawn.cc",
+    "column/page_drawn.h",
+    "column/page_pictures.cc",
+    "column/page_pictures.h",
     "context_menu/menu_items.cc",
     "context_menu/menu_items.h",
     "context_menu/page_menu_items.cc",

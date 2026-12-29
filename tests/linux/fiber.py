@@ -26,6 +26,7 @@ from checks import DEVTOOLS, check, close_page, failed, pages, until
 from desktop import CONFIG, DOWNLOADS, OUT, PROFILE, ROOT
 from desktop import key, pixel, shot, title, type_text, wanted, watch_windows, window, windows
 from input_method import InputMethod
+from keyboard import Keyboard
 from pointer import MIDDLE, RIGHT, Pointer
 from portal import Portal
 from web_pages import PORT, heights, let_go, serve, widths
@@ -141,8 +142,9 @@ def go_page(pointer):
 def downloads_at(count):
     """Where the downloads are with one tab and two pins: their capsule, and with it open their
     list's buttons and those of its rows, by which it is from the right."""
-    x, y = place(1, 2, bar=640)
-    right, bottom = x + 14, y + 28
+    x, y = place(1, 2, what="downloads")
+    # It opens to the right beside a card, and otherwise to the left.
+    right, bottom = x + 286 if card() else x + 38, y + 28
     top = bottom - 40 - 20 - 54 * min(count, 6) + 2
 
     def at(row=None, button=None, all=False, clear=False):
@@ -151,7 +153,7 @@ def downloads_at(count):
             return across, top + 10 + 54 * row + 26
         if all or clear:
             return right - 360 + (43 if all else 108), bottom - 20
-        return x - 24, y
+        return x, y
 
     return at
 
@@ -415,19 +417,20 @@ def go_notices(pointer):
     pointer.move(left + width / 2, top + height * 0.3)
     time.sleep(1.2)
     shot("45-opened-tab")
-    row = left + width - 16 - 200, top + 16 + 10 + 36 + 17
-    glass = lambda: pixel(width - 16 - 132, 16 + 10 + 17)
-    noticed = glass()
-    pointer.move(*row)
-    pointer.fingers(-90, 0)
+    # The top edge of its page, along the bottom of the window.
+    edge = left + width / 2, top + height - 27
+    shown = lambda: pixel(200, -30)
+    noticed = shown()
+    pointer.move(*edge)
+    pointer.fingers(0, -90)
+    pointer.move(left + width / 2, top + height * 0.3)
     time.sleep(0.8)
-    check("two fingers swipe a notice away", glass() != noticed, noticed)
+    check("two fingers pull a page's edge down", shown() != noticed, noticed)
     pointer.click(left + width / 2, top + height * 0.8, MIDDLE)
     pointer.move(left + width / 2, top + height * 0.3)
     time.sleep(1.2)
-    # Its second row.
-    pointer.click(*row)
-    check("the notice of a tab goes to it", until(title, "Second page") == "Second page", title())
+    pointer.click(*edge)
+    check("the edge of a page goes to it", until(title, "Second page") == "Second page", title())
     # Both of them.
     close_page("second")
     until(pages, ["first", "slow"])
@@ -443,6 +446,23 @@ def go_notices(pointer):
     check("a page that crashed offers to reload", blue_button() is not None)
     key("w", "CTRL")
     until(pages, ["first"])
+
+    key("t", "CTRL")
+    time.sleep(0.8)
+    shot("47-new-tab-short")
+    check("a new tab has the end of the page before it over it", pixel(300, 20) != pixel(300, 200))
+    key("Escape")
+    check("Escape drops it", until(pages, ["first"]) == ["first"], pages())
+    check("back to that page", until(title, "hix") == "hix", title())
+    type_text("d")
+    check("which has the keyboard", until(title, "hixd") == "hixd", title())
+    key("BackSpace")
+    until(title, "hix")
+    key("t", "CTRL")
+    time.sleep(0.5)
+    key("w", "CTRL")
+    check("so does Ctrl+W", until(pages, ["first"]) == ["first"], pages())
+    until(title, "hix")
 
     key("n", "CTRL")
     until(lambda: len(windows()), 2)
@@ -472,14 +492,18 @@ def middle_of(color):
     return left + (min(xs) + max(xs)) / 2, top + (min(ys) + max(ys)) / 2
 
 
+def extensions_menu():
+    """Its left, in the middle of its button but for what's past the window."""
+    middle = place(1, 2, what="puzzle")[0]
+    return min(middle - 150, window()["at"][0] + window()["size"][0] - 12 - 300)
+
+
 @part
 def go_extensions(pointer):
     """With only the tab hix."""
     x, y = place(1, 2, row=0)
-    (left, _), (width, _) = window()["at"], window()["size"]
-    panel, top = left + (width - 640) / 2, y - 10 - 17
-    puzzle = panel - 12 - 7 - 14, top + 48 + 20
-    row = lambda n: (puzzle[0] - 60, top + 48 + 40 + 8 + 8 + 28 + 32 * n + 16)
+    puzzle, menu = place(1, 2, what="puzzle"), extensions_menu()
+    row = lambda n: (menu + 90, puzzle[1] + 20 + 8 + 8 + 28 + 32 * n + 16)
 
     popup = lambda: middle_of(bytes((0xFF, 0xCC, 0x33)))
     told = OUT / "app.txt"
@@ -502,7 +526,7 @@ def go_extensions(pointer):
     pointer.click(*puzzle)
     time.sleep(0.5)
     # Its pin.
-    pointer.click(puzzle[0] + 150 - 8 - 8 - 12, row(0)[1])
+    pointer.click(menu + 300 - 8 - 8 - 12, row(0)[1])
     time.sleep(0.6)
     key("Escape")
     time.sleep(0.4)
@@ -535,15 +559,14 @@ def go_extensions(pointer):
 def go_windows(pointer):
     """With only the tab hix."""
     (left, top), (width, height) = window()["at"], window()["size"]
-    x, y = place(1, 2, row=0)
-    panel = left + (width - 640) / 2
-    puzzle = panel - 12 - 7 - 14, y - 27 + 48 + 20
+    puzzle = place(1, 2, what="puzzle")
+    first = extensions_menu() + 90, puzzle[1] + 20 + 8 + 8 + 28 + 16
     page = lambda: middle_of(bytes((0x33, 0xCC, 0x99)))
     bubble = left + width - 38, top + 86
     open_tabs(1)
     pointer.click(*puzzle)
     time.sleep(0.5)
-    pointer.click(puzzle[0] - 60, y - 27 + 48 + 40 + 8 + 8 + 28 + 16)
+    pointer.click(*first)
     time.sleep(1.2)
     type_text("w")
     time.sleep(1.5)
@@ -591,7 +614,7 @@ def go_windows(pointer):
     open_tabs(1)
     pointer.click(*puzzle)
     time.sleep(0.5)
-    pointer.click(puzzle[0] - 60, y - 27 + 48 + 40 + 8 + 8 + 28 + 16)
+    pointer.click(*first)
     time.sleep(1.2)
     type_text("w")
     time.sleep(1.5)
@@ -761,13 +784,11 @@ def go_appearance(pointer):
             portal.set("still")
             check("and still, if it is", until(title, "Dark and still") == "Dark and still", title())
             key("t", "CTRL")
-            time.sleep(0.5)
-            key("Escape")
-            time.sleep(0.1)
+            time.sleep(0.6)
             shot("107-dark-and-still")
             portal.set("light")
             portal.set("moving")
-            key("w", "CTRL")
+            key("Escape")
             check("and back", until(title, "Light") == "Light", title())
             key("w", "CTRL|SHIFT")
             check("which quits as ever", app.wait(15) == 0, app.returncode)
@@ -974,7 +995,6 @@ def go_palette(pointer):
     key("Return")
     check("a command", until(title, "New Tab") == "New Tab", title())
     key("Escape")
-    key("w", "CTRL")
     until(title, "at 3")
 
     key("n", "CTRL")
@@ -1215,8 +1235,6 @@ def go_screen_reader(pointer):
             key("Down")
             row = lambda: (reader.focused() or ("",))[0]
             check("and of a suggestion as it's selected", until(row, "list item") == "list item", reader.focused())
-            key("Escape")
-            key("Escape")
 
             key("s", "CTRL")
             tab = ("list item", "New Tab, fiber://newtab")
@@ -1381,21 +1399,193 @@ def go_tabs():
     until(pages, both)
 
 
-def place(rows, pins, row=None, pin=None, bar=None, spot=False):
-    """The middle of a row, by its index, or of a pin, or `bar` points along the shelf bar, or the
-    split's spot, as core/frontend/src/tabs/layout.rs has them."""
+@part
+def go_return(pointer):
+    """With only the tab hix."""
+    names = ["r1", "r2", "r3", "r4"]
+    for name in names:
+        url = f"http://127.0.0.1:{DEVTOOLS}/json/new?http://127.0.0.1:{PORT}/{name}"
+        urllib.request.urlopen(urllib.request.Request(url, method="PUT")).close()
+    until(pages, ["first", *names])
+    goes = lambda wanted: until(title, wanted) == wanted
+    # A page that's only starting to load loses keys.
+    goes("R4 page")
+    key("1", "CTRL")
+    goes("hix")
+    key("4", "CTRL")
+    goes("R3 page")
+    key("w", "CTRL")
+    check("closing a tab goes back to where it was jumped to from", goes("hix"), title())
+    key("t", "CTRL|SHIFT")
+    check("bringing it back shows it", goes("R3 page"), title())
+    key("w", "CTRL")
+    check("and closing it goes back again", goes("hix"), title())
+    key("2", "CTRL")
+    goes("R1 page")
+    key("Page_Down", "CTRL")
+    goes("R2 page")
+    key("w", "CTRL")
+    check("one that was next goes on down the list", goes("R4 page"), title())
+    key("1", "CTRL")
+    key("3", "CTRL")
+    goes("R4 page")
+    close_page("first")
+    until(pages, ["r1", "r4"])
+    key("w", "CTRL")
+    check("so does one whose way back has gone", goes("R1 page"), title())
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/first")
+    key("Return")
+    goes("First page")
+    key("w", "CTRL")
+    check("a new tab goes back to the one it's from", goes("R1 page"), title())
+    (left, top), (width, height) = window()["at"], window()["size"]
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/slow")
+    key("Return")
+    until(pages, ["r1", "slow"])
+    time.sleep(1)
+    pointer.click(left + width / 2, top + height * 0.8, MIDDLE)
+    until(pages, ["r1", "second", "slow"])
+    key("w", "CTRL")
+    check("one with a link opened behind it goes on to that", goes("Second page"), title())
+    key("w", "CTRL")
+    goes("R1 page")
+    key("t", "CTRL|SHIFT")
+    goes("Second page")
+    key("w", "CTRL")
+    goes("R1 page")
+    key("t", "CTRL")
+    time.sleep(0.5)
+    type_text(f"127.0.0.1:{PORT}/first")
+    key("Return")
+    goes("First page")
+    close_page("r1")
+    until(pages, ["first"])
+    type_text("hix")
+    until(title, "hix")
+
+
+@part
+def go_recent(pointer):
+    """With only the tab hix."""
+    names = ["r1", "r2", "r3"]
+    for name in names:
+        url = f"http://127.0.0.1:{DEVTOOLS}/json/new?http://127.0.0.1:{PORT}/{name}"
+        urllib.request.urlopen(urllib.request.Request(url, method="PUT")).close()
+    until(pages, ["first", *names])
+    goes = lambda wanted: until(title, wanted) == wanted
+    # So that they were last used in that order.
+    for number, name in [("4", "R3 page"), ("3", "R2 page"), ("2", "R1 page"), ("1", "hix")]:
+        key(number, "CTRL")
+        goes(name)
+    keyboard = Keyboard()
+    try:
+        keyboard.press("Control")
+        keyboard.tap("Tab")
+        keyboard.release("Control")
+        check("a tap of Ctrl+Tab goes to the tab used last", goes("R1 page"), title())
+        time.sleep(0.6)
+        type_text("k")
+        check("which has the keyboard", goes("k"), title())
+        key("BackSpace")
+        keyboard.press("Control")
+        keyboard.tap("Tab")
+        keyboard.release("Control")
+        check("and another goes back", goes("hix"), title())
+        time.sleep(0.6)
+
+        keyboard.press("Control")
+        for _ in range(3):
+            keyboard.tap("Tab")
+            time.sleep(0.4)
+        shot("108-held")
+        keyboard.release("Control")
+        check("held, more of them go further", goes("R3 page"), title())
+        time.sleep(0.6)
+        keyboard.press("Control")
+        keyboard.tap("Tab")
+        keyboard.release("Control")
+        check("and a tap from there goes back to where that began", goes("hix"), title())
+        time.sleep(0.6)
+
+        keyboard.press("Control")
+        keyboard.press("Shift")
+        keyboard.tap("Tab")
+        keyboard.release("Shift")
+        keyboard.release("Control")
+        check("with Shift, it's the one used longest ago", goes("R2 page"), title())
+        time.sleep(0.6)
+        before = title()
+        keyboard.press("Control")
+        keyboard.tap("Tab")
+        time.sleep(0.5)
+        keyboard.tap("Escape")
+        keyboard.release("Control")
+        check("Escape goes back to where it began", until(title, before) == before, title())
+        time.sleep(0.6)
+        key("1", "CTRL")
+        goes("hix")
+        keyboard.press("Control")
+        for _ in range(2):
+            keyboard.tap("Tab")
+            time.sleep(0.3)
+        keyboard.release("Control")
+        time.sleep(0.6)
+        key("w", "CTRL")
+        check("closing the tab it went to goes back too", goes("hix"), title())
+    finally:
+        keyboard.close()
+    for name in names:
+        close_page(name)
+    until(pages, ["first"])
+
+
+def card():
+    """Where the page is once the window has stepped back from it, or None for one too small to, as
+    core/frontend/src/tabs/layout.rs has it."""
+    (left, top), (width, height) = window()["at"], window()["size"]
+    if width < 960 or height < 600:
+        return None
+    room = width - 420, height - 208
+    scale = min(room[0] / width, room[1] / height)
+    across, down = round(width * scale), round(height * scale)
+    x, y = 380 + round((room[0] - across) / 2), round((height - down) / 2)
+    return left + x, top + y, across, down
+
+
+def place(rows, pins, row=None, pin=None, bar=None, what="row", held=0):
+    """The middle of a row, by its index, or of a pin, or `bar` points along the shelf bar, or of
+    `what` else there is: a row's "close" button, the split's "spot" with `held` pinned extensions
+    beside it, the "address", the "puzzle" piece or the "downloads"."""
     (left, top), (width, height) = window()["at"], window()["size"]
     list_height = 18 + 36 * rows
-    above = 44 if pins else 0
-    panel = round((height - above - 84 - list_height) * 0.45) + above
-    x = left + round((width - 640) / 2)
+    if page := card():
+        highest = 72 + 44 * -(-pins // 7)
+        panel = highest + max(round((height - highest - 96 - list_height) / 2), 0)
+        x, across, below = left + 32, 308, panel + list_height
+        header, right = page[1] - 28, page[0] + page[2]
+        puzzle = right - 21, header
+        spot = right - 42 - 30 * held - 28, header
+        address = page[0] + 30, header
+        downloads = x + 60, top + below + 48 + 28
+    else:
+        above = 44 if pins else 0
+        panel = round((height - above - 84 - list_height) * 0.45) + above
+        x, across, below = left + round((width - 640) / 2), 640, panel + list_height + 36
+        puzzle = x - 33, top + panel + 68
+        spot = x + 672, top + panel + 20
+        address = x - 80, top + panel + 20
+        downloads = x + 616, top + below + 28
     if pin is not None:
         return x + pin * 44 + 18, top + panel - 26
-    if spot:
-        return x + 672, top + panel + 20
     if bar is not None:
-        return x + bar, top + panel + list_height + 64
-    return x + 320, top + panel + 27 + 36 * row
+        return x + bar, top + below + 28
+    places = {"puzzle": puzzle, "spot": spot, "address": address, "downloads": downloads}
+    middle = x + across - 27 if what == "close" else x + across / 2
+    return places.get(what) or (middle, top + panel + 27 + 36 * row)
 
 
 def open_tabs(rows, pins=2):
@@ -1429,10 +1619,10 @@ def go_mouse(pointer):
     check("dragging a tab down moves it", until(title, "Second page") == "Second page", title())
 
     at = open_tabs(2)
-    x, y = at(row=1)
-    pointer.move(x + 290, y)
+    x, y = at(row=1, what="close")
+    pointer.move(x - 3, y)
     shot("13-close-button")
-    pointer.click(x + 293, y)
+    pointer.click(x, y)
     check("a row's close button closes its tab", until(pages, ["second"]) == ["second"], pages())
     pointer.click(x, y + 300)
     type_text("b")
@@ -1455,8 +1645,9 @@ def go_mouse(pointer):
     shot("15-bead")
     pointer.click(x + 17, y - 17)
     check("its bead closes its tab", until(pages, ["second"]) == ["second"], pages())
-    x, y = at(row=0)
-    pointer.click(x - 400, y - 7)
+    key("Escape")
+    at = open_tabs(1)
+    pointer.click(*at(what="address"))
     time.sleep(0.4)
     shot("16-address")
     type_text(f"127.0.0.1:{PORT}/first")
@@ -1468,7 +1659,8 @@ def pick_in_menu(pointer, at, across, down):
     """Right-clicks at `at`, and then clicks that far from there, which is the menu's corner."""
     pointer.click(*at, button=RIGHT)
     time.sleep(0.3)
-    pointer.move(at[0] + 40, at[1] + down)
+    # Which may open one to the right.
+    pointer.move(at[0] + min(across, 40), at[1] + down)
     time.sleep(0.5)
     shot(f"21-menu-{across}-{down}")
     pointer.click(at[0] + across, at[1] + down)
@@ -1484,7 +1676,10 @@ def go_split(pointer):
     key("Return")
     until(pages, both)
     at = open_tabs(2)
-    pointer.drag(at(row=0), at(spot=True))
+    # Onto the page itself, where there's one beside the list.
+    page = card()
+    onto = (page[0] + page[2] / 2, page[1] + page[3] / 2) if page else at(what="spot")
+    pointer.drag(at(row=0), onto)
     shot("23-split-tabs")
     key("Escape")
     (left, top), (width, height) = window()["at"], window()["size"]
@@ -1506,7 +1701,8 @@ def go_split(pointer):
         pointer.click(left + width * x, top + height * 0.9)
         check(f"a click on {name} goes to it", until(title, name) == name, title())
     at = open_tabs(1)
-    pick_in_menu(pointer, at(spot=True), 40, 47)
+    # By the window's edge, it opens to the left.
+    pick_in_menu(pointer, at(what="spot"), -120 if card() else 40, 47)
     key("Escape")
     whole = lambda: halves()[1]
     check("its menu separates them", until(whole, 1.0) == 1.0 and pages() == both, widths)
@@ -1595,13 +1791,13 @@ def go_many(pointer):
     key("s", "CTRL")
     time.sleep(0.6)
     (left, top), (width, height) = window()["at"], window()["size"]
-    pointer.move(left + width / 2, top + height / 2)
+    x, _ = place(32, 1, row=0)
+    pointer.move(x, top + height / 2)
     shot("17-many")
     pointer.wheel(8)
     time.sleep(0.6)
     shot("18-scrolled")
-    corner = left + round((width - 640) / 2) + 40, top + round(height * 0.3)
-    size = f"{corner[0]},{corner[1]} 300x300"
+    size = f"{round(x) - 140},{top + round(height * 0.3)} 280x300"
     listed = lambda: subprocess.check_output(["grim", "-g", size, "-t", "ppm", "-"])
     before = listed()
     pointer.fingers(0, -60, 4)

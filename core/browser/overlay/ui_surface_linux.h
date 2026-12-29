@@ -77,6 +77,7 @@ class UiSurfaceLinux : public UiSurface,
   void SetCursor(std::optional<int> cursor) override;
   bool IsMouseButtonDown() const override;
   bool IsKeyRepeating() const override;
+  bool IsControlDown() const override;
   std::optional<uint32_t> GetAccentColor() const override;
   void Beep() override {}
   void StackAtTop() override;
@@ -148,6 +149,7 @@ class UiSurfaceLinux : public UiSurface,
   int generation_ = 0;
   bool running_ = false;
   bool is_key_repeating_ = false;
+  bool is_control_down_ = false;
 
   base::WeakPtrFactory<UiSurfaceLinux> weak_factory_{this};
 };

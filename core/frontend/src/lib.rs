@@ -4,6 +4,7 @@ pub mod accessibility;
 pub mod bubbles;
 #[cfg(target_os = "linux")]
 mod buffer;
+pub mod column;
 pub mod ffi;
 pub mod find;
 pub mod host;
@@ -28,5 +29,6 @@ pub mod stand_in;
 mod style;
 pub mod swipe;
 pub mod tabs;
+mod track;
 pub mod ui;
 mod wake;

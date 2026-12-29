@@ -7,6 +7,7 @@ use rune::Pixels;
 use super::{FiberUi, FiberUiPanel, FiberUiRect, favicon, items, string};
 use crate::{
     bubbles::{PAGE_RADIUS, Window},
+    column::{self, Placed},
     menu::{Choice, Entry},
     notice::Again,
     peek::{CARD_RADIUS, How},
@@ -75,6 +76,7 @@ pub unsafe extern "C" fn fiber_ui_set_status(ui: &mut FiberUi, text: *const c_ch
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_point_at_page(ui: &mut FiberUi, x: f32, y: f32) {
     ui.host.rt.state.peek.pointer = (x, y);
+    ui.host.rt.state.edge.pointer = (x, y);
     ui.host.update_page(|page| page.point((x, y)));
 }
 
@@ -316,7 +318,12 @@ pub extern "C" fn fiber_ui_says_again(ui: &mut FiberUi, action: c_int) -> bool {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_show_opened_tab(ui: &mut FiberUi, tab: i32, from: i32) {
-    ui.host.update(|ui| ui.notices.show_opened(tab, from));
+    // One in front has come from where it is already.
+    ui.host.update(|ui| {
+        if ui.is_on(from) {
+            ui.edge.show(tab, from);
+        }
+    });
 }
 
 #[unsafe(no_mangle)]
@@ -485,6 +492,119 @@ pub extern "C" fn fiber_ui_peek(
         });
     }
     frame.is_some()
+}
+
+/// # Safety
+/// As `picture`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fiber_ui_move_column(
+    ui: &mut FiberUi,
+    how: c_int,
+    down: bool,
+    area: FiberUiRect,
+    pixels: *const u8,
+    width: u32,
+    height: u32,
+) {
+    let how = match how {
+        0 => column::How::Switched,
+        1 => column::How::Closed,
+        2 => column::How::Reopened,
+        3 => column::How::Opened,
+        _ => column::How::Dropped,
+    };
+    let picture = unsafe { picture(pixels, width, height) };
+    ui.host.update(|ui| ui.column.go(how, down, area.into(), picture));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_stop_column(ui: &mut FiberUi) {
+    ui.host.update(|ui| ui.column.stop());
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_finish_column(ui: &mut FiberUi) {
+    if ui.host.rt.state.column.stops_short() {
+        ui.host.update(|ui| ui.column.finish());
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_column(
+    ui: &mut FiberUi,
+    front: &mut FiberUiPanel,
+    left: &mut FiberUiPanel,
+) -> bool {
+    let panel =
+        |Placed { rect: Rect { x, y, w, h }, radius }| FiberUiPanel::new([x, y, w, h], radius, 1.);
+    let frame = ui.state().column.frame();
+    if let Some(frame) = &frame {
+        *front = panel(frame.front);
+        *left = frame.left.map_or(FiberUiPanel::new([0.; 4], 0., 0.), panel);
+    }
+    frame.is_some()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_cards(
+    ui: &mut FiberUi,
+    active: &mut FiberUiPanel,
+    shown: &mut FiberUiPanel,
+) -> bool {
+    let places = ui.state().back.places();
+    let panel = |placed: Option<Placed>| match placed {
+        Some(Placed { rect: Rect { x, y, w, h }, radius }) => {
+            FiberUiPanel::new([x, y, w, h], radius, 1.)
+        }
+        None => FiberUiPanel::new([0.; 4], 0., 0.),
+    };
+    if let Some([first, second]) = places {
+        (*active, *shown) = (panel(first), panel(second));
+    }
+    places.is_some()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_backdrop(ui: &mut FiberUi) -> i32 {
+    ui.state().back.backdrop().unwrap_or_default()
+}
+
+/// # Safety
+/// `tabs` has room for `capacity` of them.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fiber_ui_wanted_pictures(
+    ui: &mut FiberUi,
+    tabs: *mut i32,
+    capacity: usize,
+) -> usize {
+    let state = ui.state();
+    let wanted = state.back.take_wanted(&state.tabs, capacity);
+    unsafe { std::ptr::copy_nonoverlapping(wanted.as_ptr(), tabs, wanted.len()) };
+    wanted.len()
+}
+
+/// # Safety
+/// As `picture`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fiber_ui_set_picture(
+    ui: &mut FiberUi,
+    tab: i32,
+    pixels: *const u8,
+    width: u32,
+    height: u32,
+) {
+    let picture = unsafe { picture(pixels, width, height) };
+    ui.host.update(|ui| ui.back.set_picture(tab, picture));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_keep_page(ui: &mut FiberUi, tab: i32) {
+    ui.host.update(|ui| ui.back.keep_page(tab));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_set_page_drawn(ui: &mut FiberUi, tab: i32) {
+    ui.host.update(|ui| ui.back.set_drawn(tab));
 }
 
 #[repr(C)]

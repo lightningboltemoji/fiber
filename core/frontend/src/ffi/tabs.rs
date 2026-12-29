@@ -231,6 +231,31 @@ pub unsafe extern "C" fn fiber_ui_set_prompt_downloads(
     ui.host.update(|ui| ui.prompts.set_downloads(downloads));
 }
 
+/// # Safety
+/// `recent` points to `count` of them.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fiber_ui_hold_tabs(
+    ui: &mut FiberUi,
+    recent: *const i32,
+    count: usize,
+    by: c_int,
+) {
+    let recent = unsafe { items(recent, count) };
+    // It goes from the tab that's active, which it has to be on first.
+    ui.host.catch_up();
+    ui.host.update(|ui| ui.tabs.hold(recent, by as isize));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_step_held_tabs(ui: &mut FiberUi, by: c_int) {
+    ui.host.update(|ui| ui.tabs.step_held(by as isize));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_let_go_of_tabs(ui: &mut FiberUi) {
+    ui.host.update(|ui| ui.tabs.let_go());
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_show_downloads(ui: &mut FiberUi) {
     ui.host.update(|ui| ui.tabs.show_downloads(true));
@@ -239,7 +264,7 @@ pub extern "C" fn fiber_ui_show_downloads(ui: &mut FiberUi) {
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_lists_tabs(ui: &mut FiberUi) -> bool {
     let state = ui.state();
-    state.tabs.open || state.palette.open || state.notices.shows_opened()
+    state.tabs.open || state.palette.open || state.edge.is_shown()
 }
 
 #[repr(C)]

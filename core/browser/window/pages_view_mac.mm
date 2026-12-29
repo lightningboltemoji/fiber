@@ -4,12 +4,15 @@
 
 #include <algorithm>
 
+#include "base/apple/scoped_cftyperef.h"
 #include "content/public/browser/web_contents.h"
 #import "fiber/browser/window/view_blur_mac.h"
+#include "third_party/skia/include/utils/mac/SkCGUtils.h"
 
 namespace {
 
 constexpr CGFloat kVeilBlur = 24;
+constexpr CFTimeInterval kBackdropFade = 0.25;
 
 }  // namespace
 
@@ -225,8 +228,9 @@ void PagesViewMac::ShowPages() {
   });
   auto show = [this](bool in_front, bool devtools) {
     for (const Page& page : pages()) {
-      const bool is_in_front =
-          page.place == Page::Place::kPeek || page.place == Page::Place::kFront;
+      const bool is_in_front = page.leaves ||
+                               page.place == Page::Place::kPeek ||
+                               page.place == Page::Place::kFront;
       if (is_in_front != in_front ||
           (page.place == Page::Place::kDevTools) != devtools) {
         continue;
@@ -239,12 +243,7 @@ void PagesViewMac::ShowPages() {
             initWithPage:page.contents->GetNativeView().GetNativeNSView()];
         panes_[page.contents.get()] = pane;
       }
-      const bool is_beside =
-          page.place == Page::Place::kLeft || page.place == Page::Place::kRight;
-      pane.layer.cornerRadius = page.place == Page::Place::kPeek
-                                    ? kPeekCornerRadius
-                                : is_beside ? kCornerRadius
-                                            : 0;
+      pane.layer.cornerRadius = RadiusAt(page.place);
       pane.hidden = IsHidden(page.contents);
       // Moving a view that's in its place already would take its focus.
       if (container_.subviews.lastObject != pane &&
@@ -275,6 +274,61 @@ void PagesViewMac::Transform(content::WebContents* contents,
            : bounds.ToCGRect();
   [pane place:place ofSize:bounds.size().ToCGSize()];
   pane.alphaValue = card ? card->opacity : 1;
+}
+
+CGFloat PagesViewMac::RadiusAt(Page::Place place) const {
+  switch (place) {
+    case Page::Place::kPeek:
+      return kPeekCornerRadius;
+    case Page::Place::kLeft:
+    case Page::Place::kRight:
+      return kCornerRadius;
+    default:
+      return 0;
+  }
+}
+
+void PagesViewMac::SetBackdrop(const SkBitmap& picture) {
+  CALayer* last = backdrop_;
+  backdrop_ = nil;
+  if (picture.drawsNothing()) {
+    [last removeFromSuperlayer];
+    return;
+  }
+  base::apple::ScopedCFTypeRef<CGImageRef> image(SkCreateCGImageRef(picture));
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  backdrop_ = [CALayer layer];
+  backdrop_.contents = (__bridge id)image.get();
+  backdrop_.frame = container_.layer.bounds;
+  backdrop_.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+  // Behind the pages, which are AppKit's to put in order.
+  backdrop_.zPosition = -1;
+  [container_.layer addSublayer:backdrop_];
+  [CATransaction commit];
+  if (last) {
+    CABasicAnimation* fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    fade.fromValue = @0;
+    fade.toValue = @1;
+    fade.duration = kBackdropFade;
+    [CATransaction begin];
+    [CATransaction setCompletionBlock:^{
+      [last removeFromSuperlayer];
+    }];
+    [backdrop_ addAnimation:fade forKey:@"opacity"];
+    [CATransaction commit];
+  }
+}
+
+void PagesViewMac::Round(content::WebContents* contents, const float* radius) {
+  auto page = std::ranges::find(pages(), contents, &Page::contents);
+  if (page != pages().end()) {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    PaneFor(contents).layer.cornerRadius =
+        radius ? *radius : RadiusAt(page->place);
+    [CATransaction commit];
+  }
 }
 
 void PagesViewMac::Slide(content::WebContents* contents, float x) {

@@ -1,6 +1,7 @@
 #include "fiber/browser/overlay/ui_overlay.h"
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <utility>
 
@@ -287,6 +288,7 @@ void UiOverlay::Show(Shown shown) {
     // Its page would be over them.
     popup_->CloseByUser();
   }
+  holds_tabs_ = false;
   const Shown before = std::exchange(shown_, shown);
   if (before == shown) {
     return;
@@ -296,6 +298,10 @@ void UiOverlay::Show(Shown shown) {
   } else {
     // Tries again to make it.
     StartFrames();
+  }
+  if (before == Shown::kOmnibar) {
+    // It's for a new tab that it's kept short of its place.
+    FinishColumn();
   }
   if (before == Shown::kProfiles) {
     std::exchange(profile_switcher_, nullptr)->DidCloseSoon();
@@ -502,9 +508,43 @@ void UiOverlay::ToggleTabs() {
   }
 }
 
+void UiOverlay::HoldTabs(const std::vector<int32_t>& recent, int by) {
+  if (!ui_ || is_page_alone_) {
+    return;
+  }
+  Show(Shown::kTabs);
+  holds_tabs_ = true;
+  tabs_->SendTo(ui_, scale_);
+  Lib()->fiber_ui_hold_tabs(ui_, recent.data(), recent.size(), by);
+  PlaceCards();
+}
+
+void UiOverlay::StepHeldTabs(int by) {
+  if (ui_ && holds_tabs_) {
+    Lib()->fiber_ui_step_held_tabs(ui_, by);
+  }
+}
+
+void UiOverlay::OnControlReleased() {
+  if (std::exchange(holds_tabs_, false) && ui_) {
+    Lib()->fiber_ui_let_go_of_tabs(ui_);
+    HandleUiEvents();
+  }
+}
+
+void UiOverlay::KeepPage(int32_t tab) {
+  if (ui_) {
+    Lib()->fiber_ui_keep_page(ui_, tab);
+  }
+}
+
 void UiOverlay::CloseByUser() {
   const bool showed_tabs = shown_ == Shown::kTabs;
+  const bool showed_omnibar = shown_ == Shown::kOmnibar;
   Close();
+  if (showed_omnibar && delegate_->DidDismissOmnibar()) {
+    return;
+  }
   if (showed_tabs) {
     // One that became active under them had to wait for the keyboard.
     delegate_->RestoreFocus();
@@ -664,6 +704,29 @@ void UiOverlay::BeginSwipe(bool back, const SkBitmap& bitmap) {
   }
 }
 
+void UiOverlay::MoveColumn(int how,
+                           bool down,
+                           const gfx::Rect& area,
+                           const SkBitmap& bitmap) {
+  if (!ui_) {
+    delegate_->PlaceColumn(nullptr, nullptr);
+    return;
+  }
+  const Picture picture(bitmap);
+  Lib()->fiber_ui_move_column(ui_, how, down, ToUiRect(area), picture.pixels(),
+                              picture.width(), picture.height());
+  // So that they don't show where they belong first, until the UI draws.
+  placed_column_ = true;
+  PlaceColumn();
+}
+
+void UiOverlay::StopColumn() {
+  if (std::exchange(placed_column_, false)) {
+    Lib()->fiber_ui_stop_column(ui_);
+    delegate_->PlaceColumn(nullptr, nullptr);
+  }
+}
+
 void UiOverlay::LetGoOfSwipe() {
   if (std::exchange(holds_swipe_, false)) {
     Lib()->fiber_ui_fingers_lifted(ui_);
@@ -770,6 +833,9 @@ void UiOverlay::HandleUiEvents() {
         continue;
       case FIBER_UI_CLOSE:
         CloseByUser();
+        continue;
+      case FIBER_UI_SHOW_PAGE:
+        delegate_->ShowPageOf(event.tab);
         continue;
       case FIBER_UI_REFUSE:
         surface_->Beep();
@@ -945,6 +1011,14 @@ void UiOverlay::KeepFocus() {
   } else if (shown_ != Shown::kNothing && focus != Focus::kOverPage) {
     surface_->TakeFocus();
   }
+  if (holds_tabs_ && !IsControlDown()) {
+    // The page had the focus as it was let go of.
+    OnControlReleased();
+  }
+}
+
+bool UiOverlay::IsControlDown() const {
+  return surface_->IsControlDown();
 }
 
 void UiOverlay::PressNode(uint64_t node, bool is_right_button) {
@@ -1005,11 +1079,15 @@ void UiOverlay::OnFocusChanged(Focus gained, Focus lost) {
     // Its release goes to what has the focus now.
     Lib()->fiber_ui_set_alt(ui_, false);
   }
+  if (gained == Focus::kNothing) {
+    OnControlReleased();
+  }
   if (shown_ == Shown::kNothing || gained == Focus::kNothing ||
       gained == Focus::kOverPage) {
     return;
   }
-  if (handling_input_) {
+  // Held tabs stay open as the window goes to another.
+  if (handling_input_ && !holds_tabs_) {
     Close();
   } else if (ui_) {
     // The page takes the focus whenever the window is activated.
@@ -1070,6 +1148,61 @@ void UiOverlay::OnFrame() {
     // It ends as it's drawn.
     HandleUiEvents();
   }
+  PlaceColumn();
+  PlaceCards();
+}
+
+void UiOverlay::PlaceColumn() {
+  FiberUiPanel front, left;
+  const bool places = ui_ && Lib()->fiber_ui_column(ui_, &front, &left);
+  if (std::exchange(placed_column_, places) || places) {
+    delegate_->PlaceColumn(places ? &front : nullptr,
+                           places && left.width ? &left : nullptr);
+  }
+}
+
+void UiOverlay::FinishColumn() {
+  if (ui_) {
+    Lib()->fiber_ui_finish_column(ui_);
+  }
+}
+
+void UiOverlay::PlaceCards() {
+  FiberUiPanel active, shown;
+  if (!ui_ || !Lib()->fiber_ui_cards(ui_, &active, &shown)) {
+    if (std::exchange(backdrop_, std::nullopt)) {
+      delegate_->PlaceCards(nullptr, nullptr);
+    }
+    return;
+  }
+  if (!backdrop_) {
+    backdrop_ = 0;
+  }
+  const int32_t backdrop = Lib()->fiber_ui_backdrop(ui_);
+  if (backdrop && std::exchange(backdrop_, backdrop) != backdrop) {
+    delegate_->SetBackdropOf(backdrop);
+  }
+  delegate_->PlaceCards(&active, &shown);
+  std::array<int32_t, 16> wanted;
+  const size_t count =
+      Lib()->fiber_ui_wanted_pictures(ui_, wanted.data(), wanted.size());
+  for (size_t i = 0; i < count; ++i) {
+    delegate_->FindPicture(wanted[i]);
+  }
+}
+
+void UiOverlay::SetPicture(int32_t tab, const SkBitmap& bitmap) {
+  if (ui_) {
+    const Picture picture(bitmap);
+    Lib()->fiber_ui_set_picture(ui_, tab, picture.pixels(), picture.width(),
+                                picture.height());
+  }
+}
+
+void UiOverlay::SetPageDrawn(int32_t tab) {
+  if (ui_) {
+    Lib()->fiber_ui_set_page_drawn(ui_, tab);
+  }
 }
 
 void UiOverlay::OnMouseEvent(ui::MouseEvent& event, bool is_over_page) {
@@ -1086,6 +1219,10 @@ void UiOverlay::OnMouseEvent(ui::MouseEvent& event, bool is_over_page) {
   }
   if (pressed) {
     LetGoOfSwipe();
+    if (!event.IsControlDown()) {
+      // Its release went elsewhere.
+      OnControlReleased();
+    }
     closed_popup_ = popup_ ? popup_->extension_id() : std::string();
     if (popup_) {
       popup_->CloseByUser();
@@ -1207,6 +1344,12 @@ void UiOverlay::OnKeyEvent(ui::KeyEvent& event) {
   event.StopPropagation();
   if (event.key_code() == ui::VKEY_MENU) {
     OnAltChanged(pressed);
+    event.SetHandled();
+    return;
+  }
+  if (holds_tabs_ && (pressed ? !event.IsControlDown()
+                              : event.key_code() == ui::VKEY_CONTROL)) {
+    OnControlReleased();
     event.SetHandled();
     return;
   }

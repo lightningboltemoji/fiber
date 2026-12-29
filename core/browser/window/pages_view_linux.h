@@ -24,6 +24,8 @@ class PagesViewLinux : public PagesView, public views::View {
   gfx::Size GetSize() const override;
   void Transform(content::WebContents* contents,
                  const FiberUiPanel* card) override;
+  void SetBackdrop(const SkBitmap& picture) override;
+  void Round(content::WebContents* contents, const float* radius) override;
   void Slide(content::WebContents* contents, float x) override;
   void Cover(content::WebContents* contents, float cover) override;
 
@@ -36,6 +38,8 @@ class PagesViewLinux : public PagesView, public views::View {
   void OnMouseCaptureLost() override;
 
  private:
+  class Backdrop;
+
   // PagesView:
   void ShowPages() override;
   void PlacePage(content::WebContents* contents,
@@ -47,6 +51,9 @@ class PagesViewLinux : public PagesView, public views::View {
   views::WebView* ViewFor(content::WebContents* contents);
 
   std::vector<raw_ptr<views::WebView>> views_;
+  // The one behind the pages, and the one it takes the place of.
+  raw_ptr<Backdrop> backdrop_ = nullptr;
+  raw_ptr<Backdrop> last_backdrop_ = nullptr;
 };
 
 }  // namespace fiber

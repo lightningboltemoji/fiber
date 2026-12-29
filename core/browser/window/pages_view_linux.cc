@@ -2,22 +2,31 @@
 
 #include <algorithm>
 #include <memory>
+#include <utility>
 
+#include "base/time/time.h"
 #include "content/public/browser/web_contents.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/aura/window.h"
 #include "ui/base/cursor/cursor.h"
 #include "ui/base/cursor/mojom/cursor_type.mojom-shared.h"
+#include "ui/base/metadata/metadata_header_macros.h"
+#include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/compositor/layer.h"
+#include "ui/compositor/layer_animator.h"
+#include "ui/compositor/scoped_layer_animation_settings.h"
 #include "ui/events/event.h"
+#include "ui/gfx/canvas.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/rounded_corners_f.h"
 #include "ui/gfx/geometry/transform.h"
 #include "ui/gfx/geometry/vector2d_f.h"
+#include "ui/gfx/image/image_skia.h"
 #include "ui/views/background.h"
 #include "ui/views/controls/native/native_view_host.h"
 #include "ui/views/controls/webview/webview.h"
+#include "ui/views/focus/focus_manager.h"
 
 namespace fiber {
 
@@ -25,10 +34,51 @@ namespace {
 
 constexpr SkColor kBackgroundColor = SkColorSetRGB(0x1C, 0x1C, 0x20);
 
+// The window manager rounds the window, and so the pages at its corners.
+int RadiusAt(PagesView::Page::Place place) {
+  return place == PagesView::Page::Place::kPeek ? PagesView::kPeekCornerRadius
+                                                : 0;
+}
+
+constexpr base::TimeDelta kBackdropFade = base::Milliseconds(250);
+
 }  // namespace
+
+class PagesViewLinux::Backdrop : public views::View {
+  METADATA_HEADER(Backdrop, views::View)
+
+ public:
+  Backdrop() {
+    SetPaintToLayer();
+    layer()->SetFillsBoundsOpaquely(true);
+    SetCanProcessEventsWithinSubtree(false);
+    SetVisible(false);
+  }
+
+  void SetPicture(const SkBitmap& picture) {
+    picture_ = gfx::ImageSkia::CreateFrom1xBitmap(picture);
+    SetVisible(!picture_.isNull());
+    SchedulePaint();
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    if (!picture_.isNull()) {
+      canvas->DrawImageInt(picture_, 0, 0, picture_.width(), picture_.height(),
+                           0, 0, width(), height(), /*filter=*/true);
+    }
+  }
+
+ private:
+  gfx::ImageSkia picture_;
+};
+
+BEGIN_METADATA(PagesViewLinux, Backdrop)
+END_METADATA
 
 PagesViewLinux::PagesViewLinux(Delegate* delegate) : PagesView(delegate) {
   SetBackground(views::CreateSolidBackground(kBackgroundColor));
+  last_backdrop_ = AddChildView(std::make_unique<Backdrop>());
+  backdrop_ = AddChildView(std::make_unique<Backdrop>());
 }
 
 PagesViewLinux::~PagesViewLinux() = default;
@@ -44,19 +94,27 @@ void PagesViewLinux::ShowPages() {
       // Or it's as a peek had it when it's next shown.
       Transform(view->web_contents(), nullptr);
       Cover(view->web_contents(), 0);
+      // Or as it's hidden, views gives another page that shows the focus as Tab
+      // does, which goes to a link in it or selects what's in a field.
+      if (views::FocusManager* focus = GetFocusManager();
+          focus && focus->GetFocusedView() == view) {
+        focus->SetFocusedView(nullptr);
+      }
       view->SetWebContents(nullptr);
       view->SetVisible(false);
     }
   }
   for (const Page& page : pages()) {
     views::WebView* view = ViewFor(page.contents);
-    view->holder()->SetNativeViewCornerRadii(gfx::RoundedCornersF(
-        page.place == Page::Place::kPeek ? kPeekCornerRadius : 0));
+    view->holder()->SetNativeViewCornerRadii(
+        gfx::RoundedCornersF(RadiusAt(page.place)));
     view->SetVisible(!IsHidden(page.contents));
-    if (page.place == Page::Place::kPeek || page.place == Page::Place::kFront) {
+    if (page.leaves || page.place == Page::Place::kPeek ||
+        page.place == Page::Place::kFront) {
       ReorderChildView(view, children().size());
     } else if (page.place == Page::Place::kDevTools) {
-      ReorderChildView(view, 0);
+      // But not behind what's behind them all.
+      ReorderChildView(view, 2);
     }
   }
 }
@@ -81,6 +139,44 @@ void PagesViewLinux::Transform(content::WebContents* contents,
   }
   view->holder()->native_view()->SetTransform(transform);
   view->holder()->native_view()->layer()->SetOpacity(card ? card->opacity : 1);
+}
+
+void PagesViewLinux::SetBackdrop(const SkBitmap& picture) {
+  if (picture.drawsNothing()) {
+    backdrop_->SetPicture(SkBitmap());
+    last_backdrop_->SetPicture(SkBitmap());
+    return;
+  }
+  const bool fades = backdrop_->GetVisible();
+  std::swap(backdrop_, last_backdrop_);
+  backdrop_->SetBoundsRect(GetLocalBounds());
+  last_backdrop_->SetBoundsRect(GetLocalBounds());
+  // Behind all of the pages.
+  ReorderChildView(backdrop_, 0);
+  ReorderChildView(last_backdrop_, 0);
+  backdrop_->SetPicture(picture);
+  backdrop_->layer()->GetAnimator()->StopAnimating();
+  backdrop_->layer()->SetOpacity(fades ? 0 : 1);
+  if (fades) {
+    ui::ScopedLayerAnimationSettings settings(
+        backdrop_->layer()->GetAnimator());
+    settings.SetTransitionDuration(kBackdropFade);
+    backdrop_->layer()->SetOpacity(1);
+  }
+}
+
+void PagesViewLinux::Round(content::WebContents* contents,
+                           const float* radius) {
+  views::WebView* view = ShownViewFor(contents);
+  auto page = std::ranges::find(pages(), contents, &Page::contents);
+  if (!view || page == pages().end()) {
+    return;
+  }
+  // They're scaled with the page.
+  const float scale =
+      view->holder()->native_view()->transform().To2dScale().x();
+  view->holder()->SetNativeViewCornerRadii(gfx::RoundedCornersF(
+      radius && scale > 0 ? *radius / scale : RadiusAt(page->place)));
 }
 
 void PagesViewLinux::Slide(content::WebContents* contents, float x) {

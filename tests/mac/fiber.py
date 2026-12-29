@@ -217,6 +217,35 @@ def go_typing():
 
 
 @part
+def go_column():
+    """Where the window goes as its tabs open and close (.agents/COLUMN.md)."""
+    start("first", "second", "words")
+    key("cmd+3", 0.8)
+    key("cmd+1", 0.8)
+    key("control+tab", 0.8)
+    check("Control+Tab goes to the tab used last", is_title("Words page"), title())
+    key("control+tab", 0.8)
+    check("and back", is_title("First page"), title())
+    hold("\t", "control", 1)
+    time.sleep(0.8)
+    check("letting go of Control closes the tabs", not has('desc="Tabs"'))
+    key("cmd+1", 0.8)
+    key("cmd+3", 0.8)
+    shot("column-switched")
+    key("cmd+w", 1)
+    check("closing a tab goes back to where it was jumped to from", is_title("First page"), title())
+    key("cmd+shift+t", 1.5)
+    check("bringing it back shows it", is_title("Words page"), title())
+    tabs()
+    shot("column-back")
+    key("escape", 0.8)
+    key("cmd+t", 1)
+    shot("column-new-tab")
+    key("escape", 0.8)
+    check("Escape drops a new tab", are_pages("first", "second", "words") and is_title("Words page"), pages())
+
+
+@part
 def go_shortcuts():
     """The browser's, while the UI has the keyboard."""
     start("first", "second")
@@ -228,9 +257,9 @@ def go_shortcuts():
     check("so does Control+Tab", title() == "First page" and not in_omnibar(), title())
     tabs()
     key("cmd+option+right", 0.8)
-    check("Cmd+Option+Right goes on under the tabs", title() == "Second page" and has("Switch to Tab"), title())
+    check("Cmd+Option+Right goes on under the tabs", title() == "Second page" and has("New Shelf"), title())
     key("cmd+t", 1)
-    check("Cmd+T closes them for the omnibar", in_omnibar() and not has("Switch to Tab"))
+    check("Cmd+T closes them for the omnibar", in_omnibar() and not has("New Shelf"))
     key("return", 0.5)
     check("Return there with nothing typed does nothing", in_omnibar())
     type_text(f"127.0.0.1:{PORT}/words")
@@ -274,7 +303,7 @@ def go_full_screen():
     wide = lambda: int(title().removeprefix("Full "))
     check("a page of a split fills the screen", wide() > width, title())
     key("cmd+s", 0.8)
-    check("where there are no tabs to show", not has("Switch to Tab"))
+    check("where there are no tabs to show", not has("New Shelf"))
     key("escape", 3)
     check("and goes back beside the other", wide() < width / 2, title())
 

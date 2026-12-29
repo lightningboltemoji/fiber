@@ -62,6 +62,9 @@ class UiOverlay {
     // Gives the active tab the keyboard as when it's switched to, which opens
     // the omnibar on a New Tab page.
     virtual void RestoreFocus() = 0;
+    // The user closed the omnibar without going anywhere. Returns whether that
+    // closes the tab it was for.
+    virtual bool DidDismissOmnibar() = 0;
     // A key pressed in the UI that it has no use for, e.g. a shortcut. Returns
     // whether it did something.
     virtual bool ProcessUnusedKey(const ui::KeyEvent& event) = 0;
@@ -72,6 +75,22 @@ class UiOverlay {
     virtual void PlacePeek(const FiberUiPanel* card, float cover) = 0;
     // Puts the page that far right of where it is.
     virtual void PlaceSwipe(float x) = 0;
+    // Puts the pages that came to an area of the window in `front`, and the
+    // ones they took the place of in `left`, or for null, where they belong,
+    // with the latter gone. See fiber_ui_column().
+    virtual void PlaceColumn(const FiberUiPanel* front,
+                             const FiberUiPanel* left) = 0;
+    // Puts what the window shows of the active tab, and of the one that
+    // ShowPageOf() was last called for, in these, or for null, where they
+    // belong, without the latter. See fiber_ui_cards().
+    virtual void PlaceCards(const FiberUiPanel* active,
+                            const FiberUiPanel* shown) = 0;
+    // Shows the page of a tab that isn't active, or no longer any other.
+    virtual void ShowPageOf(int32_t tab) = 0;
+    // Has what's behind the cards be of the tab's page.
+    virtual void SetBackdropOf(int32_t tab) = 0;
+    // Calls SetPicture() with what the tab's page looks like.
+    virtual void FindPicture(int32_t tab) = 0;
     // The user did one of FIBER_UI_SELECT_TAB on, but for those that are the
     // overlay's.
     virtual void HandleTabEvent(const FiberUiEvent& event) = 0;
@@ -125,6 +144,24 @@ class UiOverlay {
   void BeginSwipe(bool back, const SkBitmap& picture);
   // The page it landed on shows, or it's over anyway.
   void EndSwipe();
+  // `area` shows other pages than before, which are on their way there. `how`
+  // is one of FIBER_UI_SWITCHED on, and `picture` of a page that closed. See
+  // fiber_ui_move_column().
+  void MoveColumn(int how,
+                  bool down,
+                  const gfx::Rect& area,
+                  const SkBitmap& picture);
+  void StopColumn();
+  // Has a new tab that stopped short go the rest of the way.
+  void FinishColumn();
+  // Has the delegate put the pages where the column has them.
+  void PlaceColumn();
+  // Whether the window is back from its page, or on its way there or home.
+  bool StepsBack() const { return backdrop_.has_value(); }
+  // Has the delegate put the pages where the cards are.
+  void PlaceCards();
+  void SetPicture(int32_t tab, const SkBitmap& picture);
+  void SetPageDrawn(int32_t tab);
   void SetPins(const std::vector<PinState>& pins,
                const std::vector<ShelfState>& shelves);
   void SetAddress(const std::u16string& address, bool incognito);
@@ -142,6 +179,13 @@ class UiOverlay {
   bool ShowsTabs() const { return shown_ == Shown::kTabs; }
   bool ShowsPalette() const { return shown_ == Shown::kPalette; }
   void ToggleTabs();
+  // The tabs, to go through `recent` for as long as Control is held, `by` on
+  // from its first, the active tab. See fiber_ui_hold_tabs().
+  void HoldTabs(const std::vector<int32_t>& recent, int by);
+  bool HoldsTabs() const { return holds_tabs_; }
+  void StepHeldTabs(int by);
+  // Its page still shows, though another tab is active.
+  void KeepPage(int32_t tab);
   // The command palette, with those of FIBER_UI_NEW_TAB_COMMAND on, as bits,
   // that can run.
   void ShowPalette(int commands);
@@ -229,6 +273,8 @@ class UiOverlay {
   void OnScrollEvent(ui::ScrollEvent& event, bool is_over_page);
   void OnKeyEvent(ui::KeyEvent& event);
   void OnAltChanged(bool is_held);
+  void OnControlReleased();
+  bool IsControlDown() const;
   // A node of fiber_ui_nodes(), for a screen reader.
   void PressNode(uint64_t node, bool is_right_button);
 
@@ -296,6 +342,8 @@ class UiOverlay {
   raw_ptr<FiberUi> ui_ = nullptr;
 
   Shown shown_ = Shown::kNothing;
+  // Whether the tabs are open for as long as Control is held.
+  bool holds_tabs_ = false;
   // Whether the user is doing something in the UI, so that a page taking the
   // focus is that thing's result.
   bool handling_input_ = false;
@@ -306,6 +354,11 @@ class UiOverlay {
   // And likewise for a swipe, and whether fingers still have it.
   bool placed_swipe_ = false;
   bool holds_swipe_ = false;
+  // Likewise for the column.
+  bool placed_column_ = false;
+  // The tab whose page is behind the cards, or 0 for none yet, while there are
+  // any.
+  std::optional<int32_t> backdrop_;
   std::vector<raw_ptr<OverlayPrompt>> prompts_;
   int32_t last_prompt_id_ = 0;
   bool shows_passthrough_ = false;

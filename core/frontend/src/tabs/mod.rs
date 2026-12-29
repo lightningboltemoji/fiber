@@ -6,6 +6,7 @@ mod download_list;
 pub mod downloads;
 mod drag;
 pub mod extensions;
+mod held;
 pub mod layout;
 mod menus;
 mod shelf_bar;
@@ -24,12 +25,13 @@ pub use download_list::{
 };
 use downloads::{Action, Download};
 pub use drag::{Carried, Dragged, Target};
+use held::Held;
 use layout::{Contents, Hold, Layout};
 pub use shelf_bar::{BAR_KEY, BUTTON_KEY, FIELD_KEY, segment_key};
 pub use split::{SPOT_KEY, Split};
 pub use view::{
-    BLUR_EDGE, BLUR_INSET, DRAGGED_KEY, POOL_BLUR, POOL_KEY, POOL_RADIUS, bead_key, built_in_icon,
-    carried_look, favicon, key, title_of, view,
+    BLUR_EDGE, BLUR_INSET, DRAGGED_KEY, POOL_BLUR, POOL_KEY, POOL_RADIUS, TITLE, bead_key,
+    built_in_icon, carried_look, favicon, key, title_of, view,
 };
 
 /// How long a typed number waits for another digit, when one could follow it.
@@ -167,6 +169,12 @@ pub struct Tabs {
     /// How light the page under them is, of 100, or none if it isn't known.
     pub lightness: Option<f32>,
     pub selected: Option<Item>,
+    /// The one that was picked, as the overlay is about to close for it.
+    pub picked: Option<Item>,
+    /// How far fingers have scrolled the cards, toward the next.
+    card_scroll: f32,
+    /// While the user holds the key that goes through the recent ones.
+    pub held: Option<Held>,
     /// The row whose close button the pointer is near, and whether it's on it.
     pub near_close: Option<(Item, bool)>,
     /// The page whose tab its row's button just closed. The button, which removes the page now,
@@ -241,6 +249,7 @@ impl Tabs {
             self.commit_deletion();
         }
         self.open = open;
+        self.held = None;
         self.settled = false;
         self.hold.set(None);
         self.resting = Some(self.pointer);
@@ -359,7 +368,8 @@ impl Tabs {
             downloads: self
                 .downloads_summary()
                 .map(|summary| download_list::capsule_width(&summary)),
-            extensions: self.extensions_width(),
+            // They do what they do to the active tab's page.
+            extensions: self.extensions_width().filter(|_| self.shown_elsewhere().is_none()),
             address: view::address_width(self),
         };
         let layout = Layout::new(self.size, contents, self.hold.get().filter(|_| self.open));
@@ -417,8 +427,88 @@ impl Tabs {
         }
     }
 
+    /// What stands for the tab in the overlay: for the split's right one, its left.
+    pub fn item_of(&self, tab: i32) -> Option<Item> {
+        let tab = self.split.filter(|split| split.right == tab).map_or(tab, |split| split.left);
+        let tab = self.under(tab);
+        let of = |pin: &&Pin| pin.tab == Some(tab);
+        let page = |shelf: &Shelf| shelf.pages.iter().find(of).map(|it| Item::Page(it.id.clone()));
+        let pin = self.pins.iter().find(of).map(|pin| Item::Pin(pin.id.clone()));
+        let is_there = self.tabs.iter().any(|it| it.id == tab);
+        pin.or_else(|| self.shelves().find_map(page)).or(is_there.then_some(Item::Tab(tab)))
+    }
+
+    /// As a row would have it, listed or not.
+    pub fn row_of(&self, item: &Item) -> Option<Row<'_>> {
+        let id = self.tab_of(item);
+        let tab = id.and_then(|id| self.tabs.iter().find(|tab| tab.id == id));
+        let page = match item {
+            Item::Pin(id) | Item::Page(id) => self.kept().find(|pin| pin.id == *id),
+            _ => None,
+        };
+        (tab.is_some() || page.is_some()).then(|| Row { item: item.clone(), tab, page })
+    }
+
+    /// The tab whose page is on the card, if it isn't the active one's, or none for a page that
+    /// isn't open.
+    pub fn shown_elsewhere(&self) -> Option<Option<&Tab>> {
+        let item = self.selected.as_ref().filter(|item| **item != Item::Spot)?;
+        let is_elsewhere = self.open && self.dragged.is_none() && layout::card(self.size).is_some();
+        let tab = self.tab_of(item);
+        let is_active = tab.is_some_and(|tab| self.leads(tab));
+        (is_elsewhere && !is_active).then(|| self.tabs.iter().find(|it| Some(it.id) == tab))
+    }
+
+    /// Edits the address, going to the page it's of first.
+    pub fn press_address(&mut self) {
+        if let Some(item) = self.selected.clone().filter(|_| self.shown_elsewhere().is_some()) {
+            self.pick(&item);
+        }
+        self.events.push_back(Event::EditAddress);
+    }
+
+    /// How many tabs but the active one were used after it.
+    pub fn recency(&self, tab: i32) -> Option<usize> {
+        let of = |id| self.tabs.iter().find(|tab| tab.id == id).map(|tab| tab.last_used);
+        let used = of(tab)?;
+        let later = |other: &&Tab| other.last_used > used && !self.leads(other.id);
+        Some(self.tabs.iter().filter(later).count())
+    }
+
+    /// Rolls the cards by scrolling over them: a notch of a wheel is a card, and so is as far as
+    /// `CARD_SCROLL` for fingers.
+    pub fn scroll_cards(&mut self, down: f32, is_wheel: bool) {
+        const CARD_SCROLL: f32 = 70.;
+        // On Linux. One that turns more finely than that sends parts of it, and AppKit speeds up.
+        const NOTCH: f32 = if cfg!(target_os = "macos") { 0.01 } else { 53. };
+        let turns = (down / NOTCH).clamp(-1., 1.);
+        if is_wheel && turns * self.card_scroll < 0. {
+            self.card_scroll = 0.;
+        }
+        self.card_scroll += if is_wheel { turns * CARD_SCROLL } else { down };
+        while self.card_scroll.abs() >= CARD_SCROLL {
+            let by = self.card_scroll.signum();
+            self.card_scroll -= by * CARD_SCROLL;
+            let rows = self.rows();
+            let at = rows.iter().position(|row| self.is_selected(&row.item));
+            let next = at.map_or(Some(0), |at| at.checked_add_signed(by as isize));
+            let next = next.and_then(|next| rows.get(next)).map(|row| row.item.clone());
+            self.select(next);
+        }
+    }
+
+    pub fn stop_cards(&mut self) {
+        self.card_scroll = 0.;
+    }
+
+    /// Has it be the one selected.
+    pub fn show(&mut self, item: &Item) {
+        self.select(Some(item.clone()));
+    }
+
     /// Switches to its tab, or opens it.
     pub fn pick(&mut self, item: &Item) {
+        self.picked = Some(item.clone());
         let tab = self.tab_of(item);
         self.events.push_back(match (tab, item) {
             (Some(tab), _) if self.is_settled_on(tab) => Event::Dismiss,
@@ -500,7 +590,8 @@ impl Tabs {
 
     pub fn hover(&mut self, item: &Item, pointer: (f32, f32)) -> bool {
         self.pointer = pointer;
-        if self.resting.is_some_and(|resting| resting == pointer) || self.dragged.is_some() {
+        let is_going = self.dragged.is_some() || self.held.is_some();
+        if self.resting.is_some_and(|resting| resting == pointer) || is_going {
             return false;
         }
         self.resting = None;
@@ -552,6 +643,7 @@ impl Tabs {
                 Some(item) => self.pick(&item),
                 None => self.events.push_back(Event::Dismiss),
             },
+            Key::Escape if self.cancel_held() => {}
             Key::Escape if self.downloads_open => self.show_downloads(false),
             Key::Escape if self.extensions_open => self.show_extensions(false),
             Key::Escape | Key::Command('s') => self.events.push_back(Event::Dismiss),
@@ -617,7 +709,10 @@ impl Tabs {
     pub fn due(&self) -> Option<f64> {
         let typed = self.typed.map(|(_, due)| due);
         let deleted = self.deleted.as_ref().map(|(_, due)| *due);
-        [typed, deleted, self.finished_until].into_iter().flatten().min_by(f64::total_cmp)
+        [typed, deleted, self.finished_until, self.held_due()]
+            .into_iter()
+            .flatten()
+            .min_by(f64::total_cmp)
     }
 
     /// Through the pins as a grid whose rows rise from the list, then the list as a column.

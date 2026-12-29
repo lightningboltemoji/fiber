@@ -272,6 +272,7 @@ void WindowUIMac::DidShowTabs() {
 }
 
 void WindowUIMac::DidHideTabs() {
+  WindowUI::DidHideTabs();
   [controls_ setShown:NO animated:YES];
 }
 

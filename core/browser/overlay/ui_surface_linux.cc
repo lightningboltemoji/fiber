@@ -499,8 +499,16 @@ bool UiSurfaceLinux::IsKeyRepeating() const {
   return is_key_repeating_;
 }
 
+bool UiSurfaceLinux::IsControlDown() const {
+  return is_control_down_;
+}
+
 void UiSurfaceLinux::OnKeyEvent(ui::KeyEvent* event) {
   is_key_repeating_ = event->is_repeat();
+  // Its own press and release have the flag as it was before.
+  is_control_down_ = event->key_code() == ui::VKEY_CONTROL
+                         ? event->type() == ui::EventType::kKeyPressed
+                         : event->IsControlDown();
   overlay_->OnKeyEvent(*event);
 }
 

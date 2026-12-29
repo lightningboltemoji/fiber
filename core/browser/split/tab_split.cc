@@ -10,6 +10,7 @@
 #include "components/tabs/public/split_tab_data.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents.h"
+#include "fiber/browser/column/came_from.h"
 #include "fiber/browser/hooks/new_contents.h"
 #include "fiber/browser/pins/pinned_tab_data.h"
 
@@ -54,9 +55,9 @@ bool IsPaired(const TabStripModel& model,
          model.GetIndexOfTab(left) < model.GetIndexOfTab(right);
 }
 
-// For `right`, whose split's left has gone, the ordinary tab closing a tab
-// goes to: the one after it or before it, or after a pin's, the one used
-// last.
+// For `right`, whose split's left has gone, the ordinary tab closing one that
+// the user didn't jump to goes to: the one after it or before it, or after a
+// pin's, the one used last.
 tabs::TabInterface* LeftInPlaceOf(const TabStripModel& model,
                                   tabs::TabInterface* right) {
   auto ordinary_at = [&](int index) -> tabs::TabInterface* {
@@ -78,9 +79,8 @@ tabs::TabInterface* LeftInPlaceOf(const TabStripModel& model,
   tabs::TabInterface* last_used = nullptr;
   for (int i = model.IndexOfFirstNonPinnedTab(); i < model.count(); ++i) {
     tabs::TabInterface* tab = ordinary_at(i);
-    if (tab &&
-        (!last_used || tab->GetContents()->GetLastActiveTime() >
-                           last_used->GetContents()->GetLastActiveTime())) {
+    if (tab && (!last_used || LastUsed(tab->GetContents()) >
+                                  LastUsed(last_used->GetContents()))) {
       last_used = tab;
     }
   }
@@ -159,7 +159,11 @@ std::optional<SplitPlan> PlanSplit(const TabStripModel& model,
     if (active && active != right && CanBeLeft(active)) {
       left = active;
     } else if (is_left_gone || !CanBeLeft(left)) {
-      left = LeftInPlaceOf(model, right);
+      tabs::TabInterface* from = ended->came_from.Get();
+      left = is_left_gone && Contains(model, from) && from != right &&
+                     CanBeLeft(from)
+                 ? from
+                 : LeftInPlaceOf(model, right);
     }
     if (!left) {
       return std::nullopt;

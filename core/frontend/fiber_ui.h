@@ -304,6 +304,13 @@ void fiber_ui_set_prompt_downloads(FiberUi*, const FiberUiDownload* downloads,
 // Opens the list of them, while the tabs are open.
 void fiber_ui_show_downloads(FiberUi*);
 
+// With the tabs open, goes through the ones used lately while a key is held:
+// `by` on from the first of `recent`, the active one. They only show if it isn't
+// just tapped. Letting go selects the one it's at.
+void fiber_ui_hold_tabs(FiberUi*, const int32_t* recent, size_t count, int by);
+void fiber_ui_step_held_tabs(FiberUi*, int by);
+void fiber_ui_let_go_of_tabs(FiberUi*);
+
 enum {
   FIBER_UI_GENERAL,
   FIBER_UI_LOCATION,
@@ -449,6 +456,51 @@ void fiber_ui_end_swipe(FiberUi*);
 // How far right the page that's left goes, as it was last drawn. Returns false
 // for just where it is.
 bool fiber_ui_swipe(FiberUi*, float* offset);
+
+// How the window came to show another page.
+enum {
+  FIBER_UI_SWITCHED,
+  FIBER_UI_CLOSED_PAGE,
+  FIBER_UI_REOPENED,
+  // A New Tab page, which stops short of its place, with the end of the page
+  // before it in sight, until fiber_ui_finish_column().
+  FIBER_UI_OPENED_NEW_TAB,
+  // Back from one that nothing was opened in, which falls away.
+  FIBER_UI_DROPPED_NEW_TAB,
+};
+
+// The pages in `area` took the place of others, which are up the column if these
+// came from further `down` it. For one that closed, what it looked like: BGRA
+// pixels, or none.
+void fiber_ui_move_column(FiberUi*, int how, bool down, FiberUiRect area,
+                          const uint8_t* pixels, uint32_t width,
+                          uint32_t height);
+// Something is opening in the new tab, which goes the rest of the way.
+void fiber_ui_finish_column(FiberUi*);
+// They're where they belong at once.
+void fiber_ui_stop_column(FiberUi*);
+// Where all of the area with the pages that came goes, and with those that were
+// left, over it, as they were last drawn. The latter is empty if they aren't to
+// show. Returns false once they're where they belong.
+bool fiber_ui_column(FiberUi*, FiberUiPanel* front, FiberUiPanel* left);
+
+// Where the page's card was last drawn as the window steps back from it, and that
+// of the tab FIBER_UI_SHOW_PAGE asked for, with an opacity of 0 for out of sight.
+// Returns false if the window isn't back from its page.
+bool fiber_ui_cards(FiberUi*, FiberUiPanel* active, FiberUiPanel* shown);
+// Then, the tab whose page is behind them all, or 0 for the one that was.
+int32_t fiber_ui_backdrop(FiberUi*);
+// Writes up to `capacity` of the tabs it wants pictures of, for others' cards,
+// and returns how many. It asks for each once.
+size_t fiber_ui_wanted_pictures(FiberUi*, int32_t* tabs, size_t capacity);
+// What the tab's page looked like, in BGRA pixels, or none.
+void fiber_ui_set_picture(FiberUi*, int32_t tab, const uint8_t* pixels,
+                          uint32_t width, uint32_t height);
+// The tab that was active still shows, as the one that FIBER_UI_SHOW_PAGE asked
+// for does.
+void fiber_ui_keep_page(FiberUi*, int32_t tab);
+// The tab's page is in the window and has drawn, so it needs no picture.
+void fiber_ui_set_page_drawn(FiberUi*, int32_t tab);
 
 typedef struct {
   int32_t lower, peek;
@@ -677,6 +729,9 @@ enum {
 
   // `index` is one of FIBER_UI_CUT on, for the focused text field.
   FIBER_UI_EDIT,
+
+  // `tab`'s page is to show, on its card, though the tab isn't to be active.
+  FIBER_UI_SHOW_PAGE,
 };
 
 // The last is the Mac's.

@@ -75,6 +75,7 @@ class UiSurface {
   virtual bool IsMouseButtonDown() const = 0;
   // Whether what's happening now is a held key pressing again.
   virtual bool IsKeyRepeating() const = 0;
+  virtual bool IsControlDown() const = 0;
   // The desktop's, 0xRRGGBB, if it has one.
   virtual std::optional<uint32_t> GetAccentColor() const = 0;
   // For a key that has nothing to do, where desktops do that.

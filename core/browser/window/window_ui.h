@@ -15,13 +15,14 @@
 #include "fiber/browser/overlay/ui_overlay.h"
 #include "fiber/browser/profiles/profile_switcher_ui.h"
 #include "fiber/browser/window/pages_view.h"
+#include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/base/base_window.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
 
 class FindBar;
 class LocationBar;
 class SadTab;
-class SkBitmap;
 class TabStripModel;
 
 namespace content {
@@ -139,6 +140,18 @@ class WindowUI : public ui::BaseWindow,
   void DidOpenTab(tabs::TabInterface* tab, tabs::TabInterface* opener);
   // The active tab's page is about to change.
   void WillNavigate(content::WebContents* contents);
+  // The user has gone to the active tab's page from another tab's, whether
+  // that's further `down` the column (see .agents/COLUMN.md) or not. `how` is
+  // one of FIBER_UI_SWITCHED on.
+  void DidGoToPage(int how, bool down);
+  // What the active tab's page looks like, as it's about to close.
+  void WillClosePage(content::WebContents* contents, const SkBitmap& picture);
+  // Whether the pages move as the user goes from one to another.
+  bool MovesPages() const;
+  // Tells the UI once the page has drawn in the window.
+  void TellWhenDrawn(content::WebContents* contents);
+  // Has the UI forget the page, which is leaving the window.
+  void ForgetPage(content::WebContents* contents);
   // Has the fingers that are on the touchpad swipe between the pages of
   // `contents`, and goes to the one they land on. Returns false if it isn't the
   // window's page, or the last swipe isn't over.
@@ -178,6 +191,9 @@ class WindowUI : public ui::BaseWindow,
   // Hidden while a page is fullscreen.
   void SetControlsVisible(bool visible);
   void ShowCommandPalette();
+  // Goes to the tab `by` further on in `recent`, whose first is the active one,
+  // or shows them all to go on through while Control is held.
+  void SwitchThroughRecent(const std::vector<int32_t>& recent, int by);
 
   // Whether the active tab's page has the keyboard, not its DevTools or the UI.
   bool IsActivePageFocused() const;
@@ -200,10 +216,16 @@ class WindowUI : public ui::BaseWindow,
   // UiOverlay::Delegate:
   void FocusPage() final;
   void RestoreFocus() final;
+  bool DidDismissOmnibar() final;
   void DidShowTabs() override;
-  void DidHideTabs() override {}
+  void DidHideTabs() override;
   void PlacePeek(const FiberUiPanel* card, float cover) final;
   void PlaceSwipe(float x) final;
+  void PlaceColumn(const FiberUiPanel* front, const FiberUiPanel* left) final;
+  void PlaceCards(const FiberUiPanel* active, const FiberUiPanel* shown) final;
+  void ShowPageOf(int32_t tab) final;
+  void SetBackdropOf(int32_t tab) final;
+  void FindPicture(int32_t tab) final;
   void HandleTabEvent(const FiberUiEvent& event) final;
 
   // PagesView::Delegate:
@@ -242,6 +264,12 @@ class WindowUI : public ui::BaseWindow,
   bool ShowsPeek() const { return peek_ && shows_controls_; }
   void SendSplit();
   void FinishHistorySwipe(bool landed);
+  // Those that the window shows for the active tab.
+  std::vector<PagesView::Page> GetShownPages() const;
+  // As the window goes to `next`, keeps the pages it shows for them to go, once
+  // DidGoToPage() says how.
+  void KeepLeftPages(content::WebContents* next);
+  void DropLeftPages();
 
   const raw_ptr<FiberBrowserWindow> window_;
   std::unique_ptr<UiOverlay> overlay_;
@@ -272,6 +300,23 @@ class WindowUI : public ui::BaseWindow,
   std::unique_ptr<HistorySwipeNavigation> swipe_navigation_;
   // The page a peek was over, until the peek, expanded, has grown over it.
   base::WeakPtr<content::WebContents> retiring_page_;
+  // Pages the user has left that still show, on their way out, and where they
+  // were.
+  struct LeftPage {
+    base::WeakPtr<content::WebContents> contents;
+    PagesView::Page::Place place;
+  };
+  std::vector<LeftPage> left_pages_;
+  // Whether nothing has said how they go.
+  bool left_pages_wait_ = false;
+  // Those that came in their place, and the area they came to.
+  std::vector<base::WeakPtr<content::WebContents>> came_pages_;
+  gfx::Rect came_to_;
+  SkBitmap closed_picture_;
+  // The page of another tab, shown on its card while the window is back from
+  // the active one's.
+  base::WeakPtr<content::WebContents> card_page_;
+  base::WeakPtrFactory<WindowUI> weak_factory_{this};
 };
 
 }  // namespace fiber

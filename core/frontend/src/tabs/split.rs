@@ -66,8 +66,11 @@ impl Tabs {
     }
 }
 
-pub fn view(tabs: &Tabs, layout: &Layout) -> El {
+pub fn view(tabs: &Tabs, layout: &Layout) -> Option<El> {
     let split = tabs.split;
+    if split.is_none() && layout.card.is_some() {
+        return None;
+    }
     let tab = split.and_then(|split| tabs.tabs.iter().find(|tab| tab.id == split.right));
     let is_taking = tabs.dragged.as_ref().is_some_and(|dragged| dragged.to == Target::Split);
     let is_dragged = tabs.dragged.as_ref().is_some_and(|dragged| dragged.from_spot);
@@ -98,10 +101,10 @@ pub fn view(tabs: &Tabs, layout: &Layout) -> El {
         .frame_motion(Spring::new(0.3, if tabs.dragged.is_some() { 0.35 } else { 0. }));
     let circle = wave(circle, layout, layout.delay(layout.spot), away);
     let Some(tab) = tab else {
-        return circle.label("Split").help("Drag a tab here to show it on the right");
+        return Some(circle.label("Split").help("Drag a tab here to show it on the right"));
     };
     let title = title_of(&tab.title);
-    draggable(circle, Item::Spot)
+    let circle = draggable(circle, Item::Spot)
         .label(title)
         .help(title)
         .on_pointer_move_local(|ui: &mut Ui, at, tx| {
@@ -109,12 +112,17 @@ pub fn view(tabs: &Tabs, layout: &Layout) -> El {
         })
         .on_secondary_press(|ui: &mut Ui, at, _| {
             ui.menu.show((at.x, at.y), ui.tabs.menu(&Item::Spot));
-        })
+        });
+    Some(circle)
 }
 
-/// Whether a row let go of there drops on it, which is a little beyond its edge.
+/// Whether a row let go of there drops on it, which is a little beyond its edge, or on the card,
+/// where there's one.
 pub fn takes_drop(layout: &Layout, (x, y): (f32, f32)) -> bool {
     const SLOP: f32 = 16.;
+    if let Some(card) = layout.card {
+        return card.contains((x, y));
+    }
     let (across, down) = (x - layout.spot.x - SPOT / 2., y - layout.spot.y - SPOT / 2.);
     across.hypot(down) <= SPOT / 2. + SLOP
 }

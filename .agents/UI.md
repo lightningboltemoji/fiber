@@ -20,6 +20,7 @@ used each input event.
 | `core/frontend/src/` | |
 |---|---|
 | `omnibar/`, `palette/`, `tabs/`, `profiles/` | what covers the window, one at a time (`Ui::show()`) |
+| `column/` | where the pages are, as they go from one to another and with the tabs open ([COLUMN.md](COLUMN.md)) |
 | `panel.rs`, `style.rs` | the looks they share |
 | `prompt/`, `bubbles/`, `find.rs`, `menu.rs`, `notice.rs`, `passthrough.rs`, `popup.rs`, `peek.rs` | what's over the page |
 | `page.rs`, `stand_in.rs` | what's on it: how far it has loaded, and what shows in its place |
@@ -62,10 +63,10 @@ part: `OmniboxUI`, `FindBarUI`, `PromptUI`, `ExtensionsUI`, `ExtensionWindowUI`,
   the first two.
 
 Some of what moves is a page, which only the browser can draw: an extension's
-popup or window (`overlay/overlay_page.cc`), a peek, and the page a swipe leaves.
-The UI animates the glass or card for it, and after each frame the browser puts
-the page where that is (`fiber_ui_popup()`, `fiber_ui_peek()`,
-`fiber_ui_swipe()`).
+popup or window (`overlay/overlay_page.cc`), a peek, and the page a swipe
+leaves. The UI animates the glass or card for it, and after each frame the
+browser puts the page where that is (`fiber_ui_popup()`, `fiber_ui_peek()`,
+`fiber_ui_swipe()`, `fiber_ui_column()`, `fiber_ui_cards()`).
 
 Screen readers are told of the UI by `accessibility.rs`, which picks what's worth
 it out of Rune's tree. The views say what's a row and which one the keys are on
@@ -87,10 +88,10 @@ browser's to blur, as it has the pages. The UI says where its panels are
   browser (`fiber_ui_shades()`), as it does the panels' own fill and border
   (`style::use_native_glass()`).
 - **On Linux it's Chromium's background blur**, with the UI's fill over it.
-- **Around the tabs the page is blurred too**, in a shape the UI gives
-  (`fiber_ui_blur_pool()`) whose edge fades out. Nothing public on the Mac blurs
-  without a material's tint, so there it's Core Animation's private
-  `CABackdropLayer` and `CAFilter`.
+- **Around the tabs, where they're over the page, that's blurred too**, in a
+  shape the UI gives (`fiber_ui_blur_pool()`) whose edge fades out. Nothing
+  public on the Mac blurs without a material's tint, so there it's Core
+  Animation's private `CABackdropLayer` and `CAFilter`.
 - **Glass over glass is Rune's to blur.** The browser's is under the whole
   picture, so a panel over another blurs what's under it itself
   (`OVERLAP_BLUR`), and prompts wait while the omnibar or the tabs are open.

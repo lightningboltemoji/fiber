@@ -91,6 +91,7 @@ enum Kind {
     CloseExtensionWindow,
     Swiped,
     Edit,
+    ShowPage,
 }
 
 /// An event before its strings are C's.
@@ -300,6 +301,10 @@ pub extern "C" fn fiber_ui_take_event(ui: &mut FiberUi, out: &mut FiberUiEvent) 
         let edit = state.edits.pop_front()?;
         Some(Told { kind: Kind::Edit, index: edit as c_int, ..Told::default() })
     };
+    let shown = || {
+        let tab = state.back.events.pop_front()?;
+        Some(Told { kind: Kind::ShowPage, tab, ..Told::default() })
+    };
     let told = omnibar
         .or_else(tabs)
         .or_else(prompt)
@@ -312,7 +317,8 @@ pub extern "C" fn fiber_ui_take_event(ui: &mut FiberUi, out: &mut FiberUiEvent) 
         .or_else(passthrough)
         .or_else(bubbles)
         .or_else(swipe)
-        .or_else(edit);
+        .or_else(edit)
+        .or_else(shown);
     let Some(told) = told else {
         return false;
     };

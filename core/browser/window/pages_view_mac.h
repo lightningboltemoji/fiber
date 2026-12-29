@@ -36,6 +36,8 @@ class PagesViewMac : public PagesView {
   gfx::Size GetSize() const override;
   void Transform(content::WebContents* contents,
                  const FiberUiPanel* card) override;
+  void SetBackdrop(const SkBitmap& picture) override;
+  void Round(content::WebContents* contents, const float* radius) override;
   void Slide(content::WebContents* contents, float x) override;
   void Cover(content::WebContents* contents, float cover) override;
 
@@ -53,9 +55,11 @@ class PagesViewMac : public PagesView {
                  const gfx::Rect& bounds) override;
 
   FiberPagePane* PaneFor(content::WebContents* contents) const;
+  CGFloat RadiusAt(Page::Place place) const;
 
   FiberPagesContainer* __strong container_;
   FiberViewBlur* __strong blur_;
+  CALayer* __strong backdrop_;
   bool has_veil_ = false;
   // Each of the pages', by its address, as they may be gone before their panes.
   std::map<const void*, FiberPagePane * __strong> panes_;

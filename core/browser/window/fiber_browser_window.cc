@@ -52,6 +52,7 @@
 #include "content/public/browser/visibility.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/url_constants.h"
+#include "fiber/browser/column/came_from.h"
 #include "fiber/browser/downloads/downloads_wait.h"
 #include "fiber/browser/extensions/extension_windows.h"
 #include "fiber/browser/new_tab/new_tab_page.h"
@@ -332,11 +333,16 @@ void FiberBrowserWindow::ExecuteCommand(int command,
       if (!WillCloseTabs(closing)) {
         return;
       }
-      if (closing.size() == 1 && LowerTabOf(*model, closing.front())) {
-        ClosePeek(closing.front());
+      if (closing.size() == 1) {
+        CloseShownTab(closing.front());
         return;
       }
       break;
+    }
+    case IDC_RESTORE_TAB: {
+      base::AutoReset<bool> reopening(&reopening_, true);
+      chrome::ExecuteCommandWithDisposition(browser_, command, disposition);
+      return;
     }
     // Chrome pins both of a split's tabs, making two pins; the active one's
     // page is the one to pin.
@@ -358,14 +364,18 @@ void FiberBrowserWindow::ExecuteCommand(int command,
     // The keyboard goes through the tabs that aren't pins' (see
     // tab_sequence.h).
     case IDC_SELECT_NEXT_TAB:
-    case IDC_CYCLE_TO_NEXT_TAB:
-      Rearrange(
-          [](TabStripModel* tab_strip) { SelectAdjacentTab(tab_strip, 1); });
+      StepTabs(1);
       return;
     case IDC_SELECT_PREVIOUS_TAB:
+      StepTabs(-1);
+      return;
+    case IDC_CYCLE_TO_NEXT_TAB:
     case IDC_CYCLE_TO_PREV_TAB:
-      Rearrange(
-          [](TabStripModel* tab_strip) { SelectAdjacentTab(tab_strip, -1); });
+      if (const std::vector<int32_t> recent = GetRecentTabs();
+          recent.size() > 1) {
+        ui_->SwitchThroughRecent(recent,
+                                 command == IDC_CYCLE_TO_NEXT_TAB ? 1 : -1);
+      }
       return;
     case IDC_SELECT_TAB_0:
     case IDC_SELECT_TAB_1:
@@ -394,6 +404,43 @@ bool FiberBrowserWindow::IsCommandEnabled(int command) const {
 bool FiberBrowserWindow::IsActiveTabPinned() const {
   tabs::TabInterface* tab = browser_->GetTabStripModel()->GetActiveTab();
   return tab && tab->IsPinned() && !IsBesidePin(tab->GetContents());
+}
+
+std::vector<int32_t> FiberBrowserWindow::GetRecentTabs() const {
+  TabStripModel* model = browser_->GetTabStripModel();
+  std::vector<tabs::TabInterface*> tabs;
+  auto add = [&](tabs::TabInterface* tab) {
+    if (tab && model->GetIndexOfTab(tab) != TabStripModel::kNoTab &&
+        tab != KeptTab(*model) && !LowerTabOf(*model, tab) &&
+        !std::ranges::contains(tabs, tab)) {
+      tabs.push_back(tab);
+    }
+  };
+  add(user_tab_.Get());
+  for (tabs::TabHandle tab : recent_tabs_) {
+    add(tab.Get());
+  }
+  // Those of an earlier session, say.
+  std::vector<tabs::TabInterface*> others;
+  for (int i = 0; i < model->count(); ++i) {
+    others.push_back(model->GetTabAtIndex(i));
+  }
+  std::ranges::stable_sort(
+      others, std::ranges::greater(),
+      [](tabs::TabInterface* tab) { return LastUsed(tab->GetContents()); });
+  std::ranges::for_each(others, add);
+  std::vector<int32_t> ids;
+  for (tabs::TabInterface* tab : tabs) {
+    ids.push_back(tab->GetHandle().raw_value());
+  }
+  return ids;
+}
+
+void FiberBrowserWindow::StepTabs(int offset) {
+  base::AutoReset<bool> stepping(&stepping_, true);
+  Rearrange([offset](TabStripModel* tab_strip) {
+    SelectAdjacentTab(tab_strip, offset);
+  });
 }
 
 void FiberBrowserWindow::FocusWebContents() {
@@ -471,15 +518,11 @@ void FiberBrowserWindow::CloseTab(int32_t tab_id) {
   if (!WillCloseTabs(closing)) {
     return;
   }
-  if (LowerTabOf(*model, tab)) {
-    ClosePeek(tab);
-    return;
-  }
   // The peek first, so that ⇧⌘T brings back the tab before the peek over it.
   if (peek) {
     CloseTabNow(peek);
   }
-  CloseTabNow(tab);
+  CloseShownTab(tab);
 }
 
 void FiberBrowserWindow::CloseTabNow(tabs::TabInterface* tab) {
@@ -492,53 +535,67 @@ void FiberBrowserWindow::CloseTabNow(tabs::TabInterface* tab) {
   }
 }
 
-void FiberBrowserWindow::ClosePeek(tabs::TabInterface* peek) {
-  if (closing_peek_ == peek->GetHandle()) {
+void FiberBrowserWindow::CloseShownTab(tabs::TabInterface* tab) {
+  if (closing_tab_ == tab->GetHandle()) {
+    return;
+  }
+  TabStripModel* model = browser_->GetTabStripModel();
+  const bool is_peek = LowerTabOf(*model, tab);
+  if (tab == model->GetActiveTab() && DropNewTab()) {
+    return;
+  }
+  if (tab != model->GetActiveTab() || (!is_peek && !ui_->MovesPages())) {
+    CloseTabNow(tab);
     return;
   }
   content::RenderWidgetHostView* view =
-      peek->GetContents()->GetRenderWidgetHostView();
-  if (peek != browser_->GetTabStripModel()->GetActiveTab()) {
-    CloseTabNow(peek);
-    return;
-  }
-  closing_peek_ = peek->GetHandle();
+      tab->GetContents()->GetRenderWidgetHostView();
+  closing_tab_ = tab->GetHandle();
   if (!view || !view->IsSurfaceAvailableForCopy()) {
-    DidSnapshotPeek(closing_peek_, SkBitmap());
+    DidSnapshotTab(closing_tab_, is_peek, SkBitmap());
     return;
   }
+  // A page goes darkening and shrinking, so half of a sharp display's pixels
+  // will do.
+  const gfx::Size size = is_peek ? gfx::Size() : view->GetViewBounds().size();
   view->CopyFromSurface(
-      /*src_rect=*/gfx::Rect(), /*output_size=*/gfx::Size(), base::TimeDelta(),
+      /*src_rect=*/gfx::Rect(), size, base::TimeDelta(),
       base::BindPostTask(
           base::SequencedTaskRunner::GetCurrentDefault(),
           base::BindOnce(
-              [](base::WeakPtr<FiberBrowserWindow> window, tabs::TabHandle peek,
-                 const content::CopyFromSurfaceResult& result) {
+              [](base::WeakPtr<FiberBrowserWindow> window, tabs::TabHandle tab,
+                 bool is_peek, const content::CopyFromSurfaceResult& result) {
                 if (window) {
-                  window->DidSnapshotPeek(
-                      peek, result.has_value() ? result->bitmap : SkBitmap());
+                  window->DidSnapshotTab(
+                      tab, is_peek,
+                      result.has_value() ? result->bitmap : SkBitmap());
                 }
               },
-              GetWeakPtr(), closing_peek_)));
+              GetWeakPtr(), closing_tab_, is_peek)));
   // A copy that never comes doesn't keep it open.
   base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
       FROM_HERE,
-      base::BindOnce(&FiberBrowserWindow::DidSnapshotPeek, GetWeakPtr(),
-                     closing_peek_, SkBitmap()),
+      base::BindOnce(&FiberBrowserWindow::DidSnapshotTab, GetWeakPtr(),
+                     closing_tab_, is_peek, SkBitmap()),
       base::Milliseconds(250));
 }
 
-void FiberBrowserWindow::DidSnapshotPeek(tabs::TabHandle peek,
-                                         const SkBitmap& snapshot) {
-  if (closing_peek_ != peek) {
+void FiberBrowserWindow::DidSnapshotTab(tabs::TabHandle handle,
+                                        bool is_peek,
+                                        const SkBitmap& snapshot) {
+  if (closing_tab_ != handle) {
     return;
   }
-  closing_peek_ = tabs::TabHandle();
-  tabs::TabInterface* tab = peek.Get();
-  if (!tab || !LowerTabOf(*browser_->GetTabStripModel(), tab)) {
+  closing_tab_ = tabs::TabHandle();
+  tabs::TabInterface* tab = handle.Get();
+  if (!tab || (is_peek && !LowerTabOf(*browser_->GetTabStripModel(), tab))) {
     return;
   }
-  ui_->WillClosePeek(peek.raw_value(), snapshot);
+  if (is_peek) {
+    ui_->WillClosePeek(handle.raw_value(), snapshot);
+  } else {
+    ui_->WillClosePage(tab->GetContents(), snapshot);
+  }
   CloseTabNow(tab);
 }
 
@@ -671,7 +728,60 @@ void FiberBrowserWindow::Rearrange(
     }
     ReleaseStrandedTabs(model);
   }
+  // The pages move as the split and the peeks now are.
   UpdateTabs();
+  UpdateUserTab();
+}
+
+void FiberBrowserWindow::DidSettleOnTab() {
+  tabs::TabInterface* tab = user_tab_.Get();
+  tabs::TabInterface* from =
+      recent_tabs_.empty() ? nullptr : recent_tabs_.front().Get();
+  if (std::exchange(passes_through_, false) && tab && tab != from) {
+    DidGoToTab(tab, from);
+  }
+}
+
+void FiberBrowserWindow::UpdateUserTab() {
+  TabStripModel* model = browser_->GetTabStripModel();
+  // Until it settles, it may be a tab the user never sees by itself.
+  if (rearranging_ || is_settle_pending_ || model->closing_all()) {
+    return;
+  }
+  tabs::TabInterface* tab = UserTab(*model, model->GetActiveTab());
+  if (tab && tab == KeptTab(*model)) {
+    // Going from one side of a split to the other is going nowhere.
+    tab = model->GetTabAtIndex(model->GetIndexOfTab(tab) - 1);
+  }
+  if (!tab || tab->GetHandle() == user_tab_) {
+    return;
+  }
+  tabs::TabInterface* before = std::exchange(user_tab_, tab->GetHandle()).Get();
+  const int index = model->GetIndexOfTab(tab);
+  const int index_before =
+      before ? model->GetIndexOfTab(before) : TabStripModel::kNoTab;
+  const bool closed = index_before == TabStripModel::kNoTab;
+  if (before && !closed && !passes_through_) {
+    std::erase(recent_tabs_, before->GetHandle());
+    recent_tabs_.insert(recent_tabs_.begin(), before->GetHandle());
+  }
+  // The one the user set out from, once they've gone on from others.
+  tabs::TabInterface* from = passes_through_ && !recent_tabs_.empty()
+                                 ? recent_tabs_.front().Get()
+                                 : before;
+  passes_through_ = ui_->overlay() && ui_->overlay()->HoldsTabs();
+  // Passing through a tab, or going back from that, leaves them as they were.
+  if (!passes_through_ && from != tab) {
+    DidGoToTab(tab, stepping_ || closed ? nullptr : from);
+  }
+  ui_->DidGoToPage(
+      dropping_    ? FIBER_UI_DROPPED_NEW_TAB
+      : closed     ? FIBER_UI_CLOSED_PAGE
+      : reopening_ ? FIBER_UI_REOPENED
+      : !stepping_ && IsEmptyNewTabPage(tab->GetContents())
+          ? FIBER_UI_OPENED_NEW_TAB
+          : FIBER_UI_SWITCHED,
+      /*down=*/closed ? index >= closed_index_ : index > index_before);
 }
 
 bool FiberBrowserWindow::WillCloseTabs(
@@ -709,6 +819,23 @@ bool FiberBrowserWindow::WillCloseTabs(
   content::WebContents* replacement =
       chrome::AddAndReturnTabAt(browser_, GURL(), -1, /*foreground=*/false);
   last_tab_replacement_ = replacement ? replacement->GetWeakPtr() : nullptr;
+  return true;
+}
+
+bool FiberBrowserWindow::DropNewTab() {
+  TabStripModel* model = browser_->GetTabStripModel();
+  tabs::TabInterface* tab = model->GetActiveTab();
+  // An extension's has something in it, and the window keeps one tab that isn't
+  // a pin's.
+  if (!tab || !IsEmptyNewTabPage(tab->GetContents()) ||
+      !TabCameFrom(*model, tab) ||
+      model->count() - model->IndexOfFirstNonPinnedTab() < 2) {
+    return false;
+  }
+  base::AutoReset<bool> dropping(&dropping_, true);
+  // It was never a tab, for Command-Shift-T to bring back.
+  model->CloseWebContentsAt(model->GetIndexOfTab(tab),
+                            TabCloseTypes::CLOSE_USER_GESTURE);
   return true;
 }
 
@@ -980,6 +1107,8 @@ void FiberBrowserWindow::OnTabDetached(content::WebContents* contents,
     ui_->SetContents(nullptr);
     ui_->SetDevTools(nullptr, DevToolsContentsResizingStrategy());
     Observe(nullptr);
+  } else {
+    ui_->ForgetPage(contents);
   }
 }
 
@@ -1164,7 +1293,7 @@ FiberBrowserWindow::PreHandleKeyboardEvent(
   // at once while the window says another one does.
   if (tabs::TabInterface* peek = PeekForEscape(event)) {
     if (ui_->ConfirmClosePeek()) {
-      ClosePeek(peek);
+      CloseShownTab(peek);
       return content::KeyboardEventProcessingResult::HANDLED;
     }
     content::RenderFrameHost* frame = peek->GetContents()->GetFocusedFrame();
@@ -1210,7 +1339,7 @@ bool FiberBrowserWindow::HandleKeyboardEvent(
   }
   // Escape the page didn't use closes the peek (see peek/tab_peek.h).
   if (tabs::TabInterface* peek = PeekForEscape(event)) {
-    ClosePeek(peek);
+    CloseShownTab(peek);
     return true;
   }
   return ui_->HandleKeyboardEvent(event);
@@ -1490,8 +1619,17 @@ void FiberBrowserWindow::OnTabStripModelChanged(
     TabStripModel* tab_strip_model,
     const TabStripModelChange& change,
     const TabStripSelectionChange& selection) {
+  if (change.type() == TabStripModelChange::kRemoved) {
+    for (const TabStripModelChange::RemovedTab& removed :
+         change.GetRemove()->contents) {
+      if (removed.tab && removed.tab->GetHandle() == user_tab_) {
+        closed_index_ = removed.index;
+      }
+    }
+  }
   UpdateTabs();
   ScheduleSettle();
+  UpdateUserTab();
   // Chrome saves which tab is active by its place, and only as the active tab
   // changes, so after a move that shifts it a restore would pick another.
   if (change.type() == TabStripModelChange::kMoved) {
@@ -1539,6 +1677,10 @@ void FiberBrowserWindow::OnTabStripModelChanged(
         !LowerTabOf(*tab_strip_model, tab) &&
         tab_strip_model->GetOpenerOfTabAt(
             tab_strip_model->GetIndexOfTab(tab)) == from) {
+      // A new tab's omnibar opens some too, but closing that goes back.
+      if (tab != active && !IsEmptyNewTabPage(from->GetContents())) {
+        DidOpenBehind(tab, from);
+      }
       ui_->DidOpenTab(tab, from);
     }
   }
@@ -1560,9 +1702,11 @@ void FiberBrowserWindow::OnSplitTabChanged(const SplitTabChange& change) {
         change.GetRemovedChange()->tabs();
     std::ranges::sort(tabs, {}, &std::pair<tabs::TabInterface*, int>::second);
     if (tabs.size() == 2) {
-      ended_split_ = EndedSplit{tabs.front().first->GetHandle(),
-                                tabs.back().first->GetHandle(), split_ratio_,
-                                model->GetActiveTab() == tabs.front().first};
+      tabs::TabInterface* from = TabCameFrom(*model, tabs.front().first);
+      ended_split_ = EndedSplit{
+          tabs.front().first->GetHandle(), tabs.back().first->GetHandle(),
+          from ? from->GetHandle() : tabs::TabHandle(), split_ratio_,
+          model->GetActiveTab() == tabs.front().first};
     }
   }
   UpdateTabs();

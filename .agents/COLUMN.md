@@ -1,0 +1,152 @@
+# Fiber: the column
+
+Fiber has no tab strip, so nothing on screen says where a page is. The pages
+do instead: they sit in one tall column, in the tabs' order, and the window
+looks at one of them. Switching moves along the column, ⌘S steps back from it,
+and closing a tab shows which way it went. How it fits with the rest of the
+tabs is in [Tabs and spaces](IMPLEMENTATION.md#tabs-and-spaces).
+
+## The three directions
+
+- **Up and down is tabs**, as the tab overlay lists them. Pins and shelves'
+  pages are above them all, as they come first in the tab strip.
+- **Sideways is a tab's history**: a swipe back or forward.
+- **Toward the user is a peek**, over the page it came from. A page that closes
+  goes the other way, into the distance.
+
+## The rules
+
+- **A move skips to its last stretch.** The next page starts a little way off
+  rather than a window away, so nearly all of it is there in the first frame.
+  Sliding the whole height tires, and is slow on a tall display.
+- **Nothing waits for a move.** The page that's come has the keyboard from the
+  first frame, and another switch midway takes over from where things are.
+- **Pages never show through each other.** Two pages of text faded together are
+  unreadable for as long as it lasts, so what's in front is opaque.
+- **Closing isn't switching.** A closed page drops back and darkens where it is,
+  while the page that takes over closes over it from its own direction. ⇧⌘T
+  plays that backward.
+- **Reduced motion cuts,** as does a move with docked DevTools.
+- **A split and a peek go as one page.** With a split, only its left side moves,
+  as the right one stays.
+
+## Where closing goes
+
+Closing a tab goes back to the tab the user came to it from. Without this it
+went to the next one down, which they may not have looked at for days: half of
+getting lost was being somewhere new.
+
+- A tab remembers the tab the user jumped from: picked in the overlay or the
+  palette, by its number, a pin, a link opened in front, ⌘T. Going one up or
+  down doesn't count, nor does landing on a tab because another closed.
+- So the first close returns from a detour, and more go down the list.
+- One exception comes first: closing a page whose links were just opened behind
+  it goes to the first of them. The window notes which those are itself, since
+  by the time Chrome asks, it has given the closing tab's own opener to the tabs
+  that one opened (`TabStripModel::FixOpeners()`).
+- Closing a new tab that nothing was opened in, with Escape or ⌘W, drops it: it
+  leaves no blank tab, and nothing for ⇧⌘T to bring back. A window's first one,
+  and an extension's New Tab page, stay as they were.
+
+## Stepping back (⌘S)
+
+The page becomes a card, with those before and after it in the list above and
+below, and the list at its left. It's the tab overlay in a window of 960x600 or
+more. In a smaller one the list is over the page, as it always was.
+
+- **The card is of the selected row,** so going down the list, by the keys, the
+  pointer or scrolling over the cards, rolls the column up. Return or a click
+  lands on it, and Escape on the page the window left.
+- **It's the page itself,** not a picture: the active tab's, and that of a row
+  the user rests on for a moment, which isn't made active for that. The others
+  are pictures. A tab that hasn't been looked at has its icon on a plain card.
+- **What it left stays beside what it goes to,** however far down the list that
+  is, so what's seen going is always the page that was there.
+- **The address and the extensions are on the card,** as they're the page's. For
+  another tab's card there's only its address, and pressing that goes there and
+  edits it.
+- **A row dropped on the card** goes on the right of its page, which makes room
+  as the row's held there. A split's right tab has its icon over its side.
+- **Rows have only titles,** with the host for two of the same title. The ones
+  used last are brighter, so that one list shows both what's where and what's
+  recent.
+
+## The quick switch (⌃Tab)
+
+⌃Tab goes to the tab used last. Held, more presses go further back, and letting
+go lands. It's the same view as ⌘S, passing through.
+
+- **It starts as the key goes down.** The first press switches for real, with
+  both pages live, and the window starts stepping back at the same time, but
+  gently: a tap is over before it's more than a dip. The list only shows once
+  it's half way back. Nothing guesses at what the user means, as resting the
+  pointer on an edge had to (there were three of those).
+- Going on through others doesn't count as having been to them, so a tap after
+  goes back to where the user set out from. Nor does resting on a row, though
+  Chrome has a page that shows be one that's used (`LastUsed()`).
+- It's only held if Control is still down, which a menu's item, or a busy page
+  that's slow to pass the keys on, may not have it be.
+- ⇧⌘[ and ⇧⌘] (Control-Page Up and Page Down) still go through the tabs in
+  order.
+
+## A new tab, and links opened behind
+
+- **A new tab stops short** of its place, with the end of the page before it in
+  sight over it, for as long as its omnibar is open. That covers the window, so
+  what's in sight of the other page can't be clicked.
+- **A tab opened behind falls** from the pointer to below the window, and the
+  top edge of its page shows there for a moment, as it's the next one down. A
+  click goes to it, from where its edge is, and pulling it down puts it away.
+  The pointer holds it there, but not for long without moving, as it may have
+  been left there, or have left the window that way.
+
+## How it's built
+
+| | Where | Does |
+|---|---|---|
+| `browser/` | `column/came_from.cc` | Where each tab was jumped to from, and what closing it goes to. `FiberBrowserWindow::UpdateUserTab()` tells it, and says how the pages move, once the tab strip has settled. |
+| | `column/page_pictures.cc` | A picture of each tab's page as it was last seen, as a JPEG, of about 200 KB in a window of 1784x1109, where a bitmap of all its pixels is 32 MB. |
+| | `column/page_drawn.cc` | When a page that was just put in the window has drawn. |
+| | `window/window_ui.cc` | Keeps the pages that are being left until they've gone, and puts them all where the UI has them. |
+| | `window/pages_view.cc` | Each platform's: where a page is, and what's behind them all. |
+| `frontend/src/` | `column/mod.rs` | Going from one page to another. |
+| | `column/back.rs` | Stepping back: the cards, and which pages are live. |
+| | `column/edge.rs` | Pages opened behind. |
+| | `tabs/held.rs` | The quick switch. |
+| | `tabs/layout.rs` | Where the list goes beside a card, and over the page. |
+
+- **The UI is one picture over the pages,** so what's behind a live page is the
+  browser's to draw: the backdrop is a tiny, blurred, dark picture of the page,
+  stretched (`PagesView::SetBackdrop()`).
+- **A tab that closes takes its page with it,** so its picture is taken first,
+  as a peek's is, and is all that can be shown of it. The tab closes once it's
+  there or 250 ms have gone by. Any other page that's left is live until it has
+  gone.
+- **Moves start at their first frame,** however long the browser takes to get to
+  that, or a slow one would miss most of the way.
+- **A page is never clear.** Chromium doesn't have a visible window with no
+  opacity, so one that's out of sight is put below the window.
+- **As a page is hidden, it mustn't have views' focus,** or views gives it to
+  the next page as Tab does, which selects what's in a field there
+  (`PagesViewLinux::ShowPages()`).
+- **Views lays the pages out when it likes,** which has each back in its place,
+  so they're put on their cards again whenever that happens
+  (`WindowUI::OnPagesPlaced()`).
+- **Pages moving under the pointer make up mouse events,** with no modifiers in
+  them, so those say nothing of whether Control is still held.
+
+## What it isn't
+
+Tried or thought through, and left out:
+
+- **A grid of pages.** It reads slower than the list, and not at all with 40
+  tabs.
+- **Saying where the user has gone,** with a label or a marker, instead of
+  showing it.
+- **Anything that stays on an edge of the window.** There have been two gutters,
+  a bar and three quick switchers, and each has gone.
+
+## Not yet
+
+- Pinching to step back, and out to land.
+- A swipe that closes a peek's first page, sliding it off its lower page.

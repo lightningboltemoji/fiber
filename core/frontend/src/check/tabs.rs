@@ -11,6 +11,9 @@ use rune::{Key, Mods, render::Offscreen};
 
 use super::*;
 
+/// Too low for the window to step back from its page, so that the tabs are over it.
+const LOW: (f32, f32) = (1280., 590.);
+
 pub fn right_click(host: &mut Host, target: &Offscreen, key: &str) {
     let (x, y) = center(host, key);
     host.pointer_move(x, y);
@@ -107,14 +110,14 @@ pub fn check_shelves(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let (icon, segment) = (host.rect("dragged").unwrap(), host.rect("segment-1").unwrap());
     checks.check("whose name it's clear of", icon[1] + icon[3] < segment[1], (icon, segment));
     save(host, "15-onto-shelf");
-    host.pointer_move(200., 300.);
+    host.pointer_move(200., 770.);
     run(host, target, 0.5);
     save(host, "16-off-the-list");
-    host.pointer_up(200., 300.);
+    host.pointer_up(200., 770.);
     let got = tab_events(host);
     checks.check("dropped nowhere, a tab stays", got.is_empty(), got);
     let is_between =
-        |host: &Host| host.rect("dragged").is_some_and(|rect| rect[2] > 250. && rect[2] < 610.);
+        |host: &Host| host.rect("dragged").is_some_and(|rect| rect[2] > 242. && rect[2] < 286.);
     checks.check("and goes back to its place", until(host, target, is_between), ());
     run(host, target, 0.6);
     checks.check("in the list", host.rect("dragged").is_none(), ());
@@ -295,16 +298,14 @@ pub fn check_tabs(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
         said,
     );
     let glass = host.glass().len();
-    checks.check("the panel, address, pins, shelves and spot are glass", glass == 5 + 5, glass);
-    let around = host.rect("tab-panel").zip(host.blur_pool()).map(|([x, _, w, _], pool)| {
-        (x - pool.rect[0], pool.rect[2] - w, pool.opacity)
-    });
-    checks.check("the page is blurred around it", around == Some((32., 64., 1.)), around);
+    checks.check("the panel, address, pins and shelves are glass", glass == 4 + 5, glass);
+    checks.check("with nothing dark around it", host.blur_pool().is_none(), ());
 
     let [left, top, _, height] = host.rect("tab-panel").unwrap();
-    for (what, y, expected) in
-        [("the panel's foot", top + height - 15., vec![]), ("the page", 790., vec![Event::Dismiss])]
-    {
+    for (what, y, expected) in [
+        ("the panel's edge", top + height - 4., vec![]),
+        ("the window", 790., vec![Event::Dismiss]),
+    ] {
         host.pointer_down(left + 60., y);
         host.pointer_up(left + 60., y);
         let got = events(host);
@@ -553,7 +554,14 @@ pub fn check_long_list(host: &mut Host, target: &Offscreen, checks: &mut Checks)
 
 pub fn check_split(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     use fiber_ui::tabs::{Event, Item, Split, Target};
+    host.set_size(LOW, 2.);
     open_tabs(host, target, 9);
+    save(host, "20-over-the-page");
+    let around = host
+        .rect("tab-panel")
+        .zip(host.blur_pool())
+        .map(|([x, _, w, _], pool)| (x - pool.rect[0], pool.rect[2] - w, pool.opacity));
+    checks.check("the page is blurred around the tabs", around == Some((32., 64., 1.)), around);
     let spot = center(host, "split-spot");
     let panel = host.rect("tab-panel").unwrap();
     checks.check("the split's spot is beside the panel", spot == (992., panel[1] + 20.), spot);
@@ -720,8 +728,8 @@ pub fn check_downloads(host: &mut Host, target: &Offscreen, checks: &mut Checks)
         save(host, &format!("27-downloads-{}", ids.len()));
     }
     let (panel, capsule) = (host.rect("tab-panel").unwrap(), host.rect(DOWNLOADS_KEY).unwrap());
-    let ends = capsule[0] + capsule[2] == panel[0] + panel[2];
-    checks.check("it's under the panel's right end", ends && capsule[3] == 40., capsule);
+    let below = capsule[0] == panel[0] && capsule[1] == panel[1] + panel[3] + 56.;
+    checks.check("it's under the panel and the shelves", below && capsule[3] == 40., capsule);
     checks.check("and is glass", host.glass().len() == glass + 1, host.glass().len());
 
     set(host, all.clone());
@@ -731,7 +739,7 @@ pub fn check_downloads(host: &mut Host, target: &Offscreen, checks: &mut Checks)
     save(host, "28-downloads-opening");
     run(host, target, 1.5);
     let list = host.rect(DOWNLOADS_KEY).unwrap();
-    let grown = list[2] == 360. && list[0] + list[2] == panel[0] + panel[2] + 14.;
+    let grown = list[2] == 360. && list[0] == panel[0] - 14.;
     checks.check("a click opens the list", grown && list[3] > 300., list);
     save(host, "29-downloads");
 
@@ -845,11 +853,11 @@ pub fn check_extensions(host: &mut Host, target: &Offscreen, checks: &mut Checks
     let pinned = vec!["vault".into(), "blocker".into()];
     host.update(|ui| ui.tabs.set_extensions(sample::extensions(), pinned));
     run(host, target, 1.);
-    let (panel, capsule) = (host.rect("tab-panel").unwrap(), host.rect(EXTENSIONS_KEY).unwrap());
+    let capsule = host.rect(EXTENSIONS_KEY).unwrap();
     let address = host.rect("address").unwrap();
     let ends = capsule[0] + capsule[2];
-    let placed = ends == panel[0] - 12. && capsule[1] == address[1] + 48. && capsule[2] == 102.;
-    checks.check("under the address, beside the panel", placed, (address, capsule));
+    let placed = ends == 1240. && capsule[1] == address[1] && capsule[2] == 102.;
+    checks.check("at the other end of the card from its address", placed, (address, capsule));
     checks.check("of glass", host.glass().len() == glass + 1, host.glass().len());
     save(host, "55-extensions");
     let order = [extension_key("vault"), extension_key("blocker"), PUZZLE_KEY.into()];
@@ -898,10 +906,11 @@ pub fn check_extensions(host: &mut Host, target: &Offscreen, checks: &mut Checks
     let button = host.rect(&extension_key("blocker")).unwrap();
     let middle = |rect: [f32; 4]| rect[0] + rect[2] / 2.;
     let (page, opacity) = host.popup_page().unwrap();
-    let above = page[1] + page[3] < button[1];
+    let below = page[1] > button[1] + button[3];
     let fits = page[2] == 320. && page[3] == 150. && opacity == 1.;
-    let centered = (middle(page) - middle(button)).abs() <= 1.;
-    checks.check("a popup above its button", above && fits && centered, (page, button));
+    // Or as near that as the window's edge lets it.
+    let is_near = middle(page) <= middle(button) && page[0] + page[2] > button[0];
+    checks.check("a popup below its button", below && fits && is_near, (page, button));
     popup(host, "reader", (400., 500.));
     run(host, target, 0.3);
     let (page, puzzle) = (host.popup_page().unwrap().0, host.rect(PUZZLE_KEY).unwrap());
@@ -925,4 +934,223 @@ pub fn check_extensions(host: &mut Host, target: &Offscreen, checks: &mut Checks
     let (panel, capsule) = (host.rect("tab-panel").unwrap(), host.rect(EXTENSIONS_KEY).unwrap());
     let placed = capsule[0] + capsule[2] == panel[0] + panel[2] && capsule[1] < panel[1];
     checks.check("in a narrow window it's above the panel", placed, capsule);
+}
+
+/// Stepping back from the page, and the cards that shows.
+pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::tabs::{Event, Item};
+    let places = |host: &Host| host.rt.state.back.places();
+    let active = |host: &Host| places(host).and_then(|[active, _]| active).map(|it| it.rect);
+    let asked = |host: &mut Host| host.rt.state.back.events.drain(..).collect::<Vec<_>>();
+    let selected = |host: &Host| host.rt.state.tabs.selected.clone();
+    host.update(|ui| {
+        ui.omnibar.open = false;
+        sample::tabs(ui, 9);
+        ui.tabs.tabs.iter_mut().for_each(|tab| tab.loading = false);
+        ui.show(Front::Tabs);
+    });
+    let first = active(host).unwrap();
+    checks.check("it starts from the page as it is", (first.w - 1280.).abs() < 20., first);
+    checks.check(
+        "wanting pictures",
+        {
+            let ui = &mut host.rt.state;
+            ui.back.take_wanted(&ui.tabs, 16)
+        }
+        .len()
+            == 5,
+        (),
+    );
+    checks.check(
+        "of each once",
+        {
+            let ui = &mut host.rt.state;
+            ui.back.take_wanted(&ui.tabs, 16)
+        }
+        .is_empty(),
+        (),
+    );
+    let picture = |tab: i32| {
+        let shade = (tab * 40 % 200) as u8;
+        let pixels = (0..64 * 40).flat_map(|i| [shade, (i % 64) as u8 * 3, 160, 255]).collect();
+        rune::Pixels::from_rgba(64, 40, pixels)
+    };
+    host.update(|ui| (10..19).for_each(|tab| ui.back.set_picture(tab, Some(picture(tab)))));
+    checks.check("back, drawing stops", run(host, target, 3.), ());
+    let card = active(host).unwrap();
+    let in_middle = (card.y + card.h / 2. - 400.).abs() <= 1.;
+    let list = host.rect("tab-panel").unwrap();
+    checks.check(
+        "the page is a card beside the list",
+        in_middle && card.x > list[0] + list[2],
+        card,
+    );
+    let is_whole = (card.w / card.h - 1.6).abs() < 0.01;
+    checks.check("as wide as it was high", is_whole && card.w > 800., card);
+    save(host, "63-back");
+
+    host.key(Key::Down, Mods::NONE);
+    run(host, target, 0.1);
+    let rolling = active(host).unwrap();
+    checks.check("Down rolls it up", rolling.y < card.y && rolling.y > card.y - 600., rolling);
+    save(host, "64-back-rolling");
+    checks.check("a page that's passed isn't asked for", asked(host).is_empty(), ());
+    run(host, target, 1.);
+    checks.check("one that's rested on is", asked(host) == [14], ());
+    let shown = places(host).and_then(|[_, shown]| shown).map(|it| it.rect);
+    checks.check("and goes on the card", shown == Some(card), shown);
+    let address = host.accessibility().into_iter().any(|node| node.name.starts_with("ja.wiki"));
+    checks.check("whose address that is", address, ());
+    host.update(|ui| ui.back.set_drawn(14));
+    save(host, "65-back-other");
+
+    host.key(Key::Escape, Mods::NONE);
+    checks.check("Escape asks to go", tab_events(host) == [Event::Dismiss], ());
+    host.update(|ui| ui.show(Front::Nothing));
+    run(host, target, 0.12);
+    save(host, "66-back-leaving");
+    let landing = active(host).unwrap();
+    checks.check("which goes back to the page it was on", landing.w > card.w, landing);
+    checks.check("until it's there, and that's all", run(host, target, 2.), ());
+    checks.check("and nothing's left of the cards", places(host).is_none(), places(host));
+
+    host.update(|ui| ui.show(Front::Tabs));
+    run(host, target, 1.);
+    let (x, y) = center(host, "tab-18");
+    host.pointer_move(x, y);
+    run(host, target, 0.05);
+    let left = host.rect("card-tab-13").is_some() && host.rect("card-tab-18").is_some();
+    checks.check("far down the list, what it left is seen going", left, ());
+    run(host, target, 1.);
+    let again = {
+        let ui = &mut host.rt.state;
+        ui.back.take_wanted(&ui.tabs, 16)
+    };
+    checks.check("wanting pictures only of those near it", again == [18, 16, 17], &again);
+    host.scroll(800., 400., (53., 0.), None);
+    checks.check("a wheel turned sideways doesn't", selected(host) == Some(Item::Tab(18)), ());
+    host.scroll(800., 400., (0., 53.), None);
+    checks.check("a wheel over the cards rolls them", selected(host) == Some(Item::Tab(17)), ());
+    host.scroll(800., 400., (0., -53.), None);
+    host.scroll(800., 400., (0., -53.), None);
+    checks.check("as far as they go", selected(host) == Some(Item::Tab(18)), selected(host));
+    run(host, target, 1.);
+    click(host, "target-tab-17");
+    let got = tab_events(host);
+    checks.check("a click on a card goes to it", got == [Event::Select(17)], got);
+    host.update(|ui| ui.show(Front::Nothing));
+    run(host, target, 0.1);
+    let covered = host.rect("card-tab-17").is_some();
+    checks.check("as its picture, until the page has drawn", covered, ());
+    host.update(|ui| ui.back.set_drawn(17));
+    checks.check("and then it's there", run(host, target, 2.) && places(host).is_none(), ());
+
+    host.update(|ui| ui.show(Front::Tabs));
+    run(host, target, 1.);
+    let from = center(host, "tab-16");
+    drag(host, from, (800., 400.));
+    run(host, target, 0.6);
+    save(host, "67-back-beside");
+    let beside = host.rect("card-beside").is_some();
+    checks.check("held over the card, a tab has a place beside its page", beside, ());
+    host.pointer_up(800., 400.);
+    let got = tab_events(host);
+    checks.check("and goes there", got == [Event::Split(16, 13)], got);
+    run(host, target, 1.);
+
+    host.set_reduced_motion(true);
+    host.key(Key::Down, Mods::NONE);
+    checks.check("with less motion, it's there at once", !host.rt.state.back.is_moving(), ());
+    host.set_reduced_motion(false);
+    host.update(|ui| ui.show(Front::Nothing));
+    run(host, target, 1.);
+    for (what, split, peeks) in [
+        ("a split's right tab", Some(fiber_ui::tabs::Split { left: 12, right: 13 }), vec![]),
+        ("a peek", None, vec![(12, 13)]),
+    ] {
+        host.update(|ui| {
+            ui.tabs.set_split(split);
+            ui.tabs.set_peeks(peeks);
+            ui.show(Front::Tabs);
+        });
+        run(host, target, 1.);
+        let (card, wanted) = (places(host).and_then(|[card, _]| card), host.rt.state.back.due());
+        checks.check(&format!("{what} is on the card there"), card.is_some(), (card, wanted));
+        host.update(|ui| ui.show(Front::Nothing));
+        run(host, target, 1.);
+    }
+    host.update(|ui| ui.tabs.set_peeks(vec![]));
+    host.set_size(LOW, 2.);
+    host.update(|ui| ui.show(Front::Tabs));
+    checks.check("a low window stays with its page", places(host).is_none(), places(host));
+}
+
+/// Going through the tabs used last, for as long as a key is held.
+pub fn check_held(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::tabs::{Event, Item};
+    let selected = |host: &Host| host.rt.state.tabs.selected.clone();
+    let hold = |host: &mut Host| {
+        host.update(|ui| ui.show(Front::Tabs));
+        host.catch_up();
+        host.update(|ui| ui.tabs.hold(&[13, 16, 2, 11], 1));
+    };
+    host.update(|ui| {
+        ui.omnibar.open = false;
+        sample::tabs(ui, 9);
+        ui.tabs.tabs.iter_mut().for_each(|tab| tab.loading = false);
+    });
+    // The first time, there's a lot to get ready.
+    hold(host);
+    run(host, target, 1.);
+    host.update(|ui| ui.show(Front::Nothing));
+    run(host, target, 1.);
+    hold(host);
+    let start = Instant::now();
+    run(host, target, 0.1);
+    let (tapped, share) = (start.elapsed().as_secs_f64() < 0.13, host.rt.state.back.share());
+    let is_unseen = host.rect("tab-panel").is_none();
+    checks.check(
+        "a tap shows no tabs, and hardly steps back",
+        !tapped || (is_unseen && share < 0.4),
+        share,
+    );
+    host.update(|ui| ui.tabs.let_go());
+    let got = tab_events(host);
+    checks.check("let go, it goes to the one before", got == [Event::Select(16)], got);
+    host.update(|ui| ui.show(Front::Nothing));
+    run(host, target, 1.5);
+
+    hold(host);
+    run(host, target, 1.);
+    checks.check("held, the tabs show", host.rect("tab-panel").is_some(), ());
+    save(host, "68-held");
+    host.update(|ui| ui.tabs.step_held(1));
+    checks.check(
+        "a pin is one of them",
+        selected(host) == Some(Item::Pin("c".into())),
+        selected(host),
+    );
+    host.update(|ui| ui.tabs.step_held(1));
+    let (x, y) = center(host, "tab-14");
+    host.pointer_move(x, y);
+    host.pointer_move(x + 2., y);
+    checks.check(
+        "the pointer doesn't take it from there",
+        selected(host) == Some(Item::Tab(11)),
+        (),
+    );
+    host.update(|ui| ui.tabs.step_held(1));
+    checks.check("past the last is the first", selected(host) == Some(Item::Tab(13)), ());
+    host.update(|ui| ui.tabs.step_held(-1));
+    host.key(Key::Escape, Mods::NONE);
+    let got = tab_events(host);
+    checks.check("Escape goes back to where it began", got == [Event::Dismiss], got);
+    host.update(|ui| ui.show(Front::Nothing));
+    run(host, target, 1.);
+    host.set_size(LOW, 2.);
+    hold(host);
+    run(host, target, 0.1);
+    checks.check("over the page, they wait too", host.rect("tab-panel").is_none(), ());
+    run(host, target, 0.5);
+    checks.check("and then show", host.rect("tab-panel").is_some(), ());
 }

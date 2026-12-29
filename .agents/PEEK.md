@@ -17,8 +17,8 @@ fits with the rest of the tabs is in
   ⌘-click, a middle click, Open Link in New Tab, the omnibar. So does a popup
   a page sizes (`window.open()` with features, as sign-in flows use), which
   is a window of its own for now. And nothing peeks:
-  - from a peek: its links open tabs, with the opened-tab notice, as today,
-    rather than a peek three pages deep;
+  - from a peek: its links open tabs, as from any page, rather than a peek three
+    pages deep;
   - while the window has a split, whose right page shows beside every tab:
     a peek would put three pages on screen.
 - **How it looks.** The peek's page fills a card inset from the page area,
@@ -55,10 +55,8 @@ fits with the rest of the tabs is in
   was a peek and is a tab by then.
 - **After a restart**, a peek comes back as a peek, over the page it came
   from, and active if it was.
-- **Nothing else changes.** The opened-tab notice doesn't show for a peek;
-  a page a peek opens shows it, with the peek's row as the tab it came from.
-  A peek doesn't count as one of the window's tabs: closing it never leaves
-  a New Tab page in its place.
+- **Nothing else changes.** A peek doesn't count as one of the window's tabs:
+  closing it never leaves a New Tab page in its place.
 
 ## How it's built
 
@@ -150,14 +148,14 @@ and back:
 - the tab overlay's selected row and the pins' dots, which the window maps
   from the `FiberPeek`s sent beside the split
   (`updateOverlayTabs(_:activeTabID:)`);
-- ⌃Tab and ⌘1–9 (`pins/tab_sequence.h`), which skip peeks and count from a
+- ⇧⌘[, ⇧⌘] and ⌘1–9 (`pins/tab_sequence.h`), which skip peeks and count from a
   peek's lower tab;
 - activating a tab that has a peek, which activates the peek: at once from
   Fiber's own UI (`SelectTab()`, ⌃Tab, and `OpenPin()` as its rearranging
   settles), and a task later when Chrome or an extension activates the lower
   tab (`Settle()`), the UI being told the pair as it will be meanwhile, as it
   is a split;
-- the opened-tab notice, which a peek doesn't show;
+- the edge of a page opened behind, which a peek has none of;
 - the window's last tab (`WillCloseTabs()`, `KeepTab()`): a peek doesn't
   count as one, so closing one never leaves a New Tab page in its place.
 

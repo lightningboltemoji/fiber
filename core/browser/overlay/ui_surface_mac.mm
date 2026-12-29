@@ -60,6 +60,12 @@
   }
 }
 
+- (void)uiViewControlDidRelease {
+  if (_owner) {
+    _owner->overlay().OnControlReleased();
+  }
+}
+
 - (void)uiViewCompose:(NSString*)text selection:(NSRange)selection {
   if (_owner) {
     _owner->overlay().Compose(
@@ -397,6 +403,10 @@ bool UiSurfaceMac::IsMouseButtonDown() const {
 bool UiSurfaceMac::IsKeyRepeating() const {
   NSEvent* event = NSApp.currentEvent;
   return event.type == NSEventTypeKeyDown && event.isARepeat;
+}
+
+bool UiSurfaceMac::IsControlDown() const {
+  return NSEvent.modifierFlags & NSEventModifierFlagControl;
 }
 
 bool UiSurfaceMac::IsOverPage(NSEvent* event) const {

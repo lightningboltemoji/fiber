@@ -7,6 +7,7 @@
 #include "base/memory/raw_ptr.h"
 #include "chrome/browser/devtools/devtools_contents_resizing_strategy.h"
 #include "fiber/frontend/fiber_ui.h"
+#include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
 
@@ -38,6 +39,9 @@ class PagesView {
     enum class Place { kWhole, kLeft, kRight, kPeek, kFront, kDevTools };
     raw_ptr<content::WebContents> contents;
     Place place;
+    // It's been left, for another in its place, and is still there over that
+    // for as long as it takes to go (see WindowUI::DidGoToPage()).
+    bool leaves = false;
     bool operator==(const Page&) const = default;
   };
 
@@ -62,6 +66,12 @@ class PagesView {
   // Shows the page in `card`, if there is one, rather than where it is.
   virtual void Transform(content::WebContents* contents,
                          const FiberUiPanel* card) = 0;
+  // Shows a small picture, stretched, behind the pages, fading from the one
+  // before. An empty one takes that away at once.
+  virtual void SetBackdrop(const SkBitmap& picture) = 0;
+  // Rounds the corners of the page as it's shown, or for null as its place
+  // does.
+  virtual void Round(content::WebContents* contents, const float* radius) = 0;
   // Shows the page that far right of where it is, but not past its place.
   virtual void Slide(content::WebContents* contents, float x) = 0;
   // Blurs and darkens the page, all the way for a `cover` of 1.

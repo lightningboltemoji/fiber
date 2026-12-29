@@ -1,4 +1,6 @@
-//! Where everything on the tab overlay goes, in points from the window's top left.
+//! Where everything on the tab overlay goes, in points from the window's top left. A window with
+//! room for it steps back from its page, which is then a card with the list beside it
+//! (.agents/COLUMN.md). In a smaller one the list is over the page.
 
 use crate::rect::Rect;
 
@@ -42,6 +44,18 @@ pub const DOWNLOAD_ROW: f32 = 52.;
 pub const DOWNLOAD_STEP: f32 = DOWNLOAD_ROW + 2.;
 /// Past which their list scrolls.
 const MAX_DOWNLOADS: usize = 6;
+
+/// From where the window steps back.
+const MIN_STEPPED: (f32, f32) = (960., 600.);
+/// The list's width beside a card, and how far it is from the window's edge and the card.
+const LIST_WIDTH: f32 = 308.;
+const LIST_MARGIN: f32 = 32.;
+const LIST_GAP: f32 = 40.;
+/// Between two cards, which has the address and the extensions of the lower one.
+pub const CARD_GAP: f32 = 56.;
+/// The least that shows of the cards above and below, but for the gap.
+const PEEKING: f32 = 48.;
+const HEADER_WAVE: f32 = 0.1;
 
 const BAR_RIM: f32 = 5.;
 /// How far each segment reaches under the next, so that their names sit closer together than their
@@ -126,6 +140,10 @@ impl Bar {
 pub struct Layout {
     pub panel: Rect,
     pub list_height: f32,
+    /// How tall what's under the rows is.
+    pub footer: f32,
+    /// What the window's page becomes as it steps back, if it does.
+    pub card: Option<Rect>,
     /// How tall the rows are, which scroll if it's more than `list_height`.
     pub content_height: f32,
     pub columns: usize,
@@ -160,8 +178,32 @@ pub fn row_at(top: f32, count: usize) -> usize {
     index.min(count.saturating_sub(1))
 }
 
+/// Where a window that size has its page once it has stepped back from it, if it does.
+pub fn card(size: (f32, f32)) -> Option<Rect> {
+    if size.0 < MIN_STEPPED.0 || size.1 < MIN_STEPPED.1 {
+        return None;
+    }
+    let left = LIST_MARGIN + LIST_WIDTH + LIST_GAP;
+    let room = (size.0 - left - LIST_GAP, size.1 - 2. * (CARD_GAP + PEEKING));
+    let scale = (room.0 / size.0).min(room.1 / size.1);
+    let (w, h) = ((size.0 * scale).round(), (size.1 * scale).round());
+    let x = left + ((room.0 - w) / 2.).round();
+    Some(Rect { x, y: ((size.1 - h) / 2.).round(), w, h })
+}
+
+/// How tall that many rows are.
+fn rows_height(rows: usize) -> f32 {
+    match rows {
+        0 => RIM,
+        rows => 2. * LIST_INSET + rows as f32 * ROW_STEP - (ROW_STEP - ROW),
+    }
+}
+
 impl Layout {
     pub fn new(size: (f32, f32), contents: Contents, hold: Option<Hold>) -> Self {
+        if let Some(card) = card(size) {
+            return Self::beside(card, size, contents, hold);
+        }
         let Contents { rows, pins, explains_empty, bar, downloads, extensions, address } = contents;
         let width = MAX_WIDTH.min(size.0 - 2. * SIDE_MARGIN).max(0.);
         let x = ((size.0 - width) / 2.).round();
@@ -176,10 +218,7 @@ impl Layout {
         let has_row_below = bar.is_some() || downloads.is_some() || !spot_beside;
         let below = FOOTER + if has_row_below { SPACING + CAPSULE } else { 0. };
         let highest = MIN_TOP + above;
-        let content_height = match rows.max(explains_empty.into()) {
-            0 => RIM,
-            rows => 2. * LIST_INSET + rows as f32 * ROW_STEP - (ROW_STEP - ROW),
-        };
+        let content_height = rows_height(rows.max(explains_empty.into()));
         let room = (size.1 - BOTTOM_MARGIN - below - highest).max(0.);
         let list_height = content_height.min(room);
         let lowest = (size.1 - BOTTOM_MARGIN - below - list_height).max(highest);
@@ -240,6 +279,8 @@ impl Layout {
         Self {
             panel,
             list_height,
+            footer: FOOTER,
+            card: None,
             content_height,
             columns,
             pins: (0..pins).map(pin).collect(),
@@ -254,9 +295,88 @@ impl Layout {
         }
     }
 
-    /// What the downloads' capsule opens into: up and to the left, over the tabs.
+    /// The pins, the list, the shelves and the downloads from the top down, and the address and the
+    /// extensions on the card.
+    fn beside(card: Rect, size: (f32, f32), contents: Contents, hold: Option<Hold>) -> Self {
+        let Contents { rows, pins, explains_empty, bar, downloads, extensions, address } = contents;
+        let (x, width) = (LIST_MARGIN, LIST_WIDTH);
+        let columns = ((width + SPACING) / PIN_STEP) as usize;
+        let highest = MIN_TOP + pins.div_ceil(columns) as f32 * PIN_STEP;
+        let row_below = |is_there: bool| if is_there { SPACING + CAPSULE } else { 0. };
+        let below = row_below(bar.is_some()) + row_below(downloads.is_some());
+        let content_height = rows_height(rows.max(explains_empty.into()));
+        let room = (size.1 - BOTTOM_MARGIN - below - highest).max(0.);
+        // Which says how many rows there are past it.
+        let footer = if content_height > room { FOOTER } else { 0. };
+        let list_height = content_height.min(room - footer);
+        let lowest = (size.1 - BOTTOM_MARGIN - below - footer - list_height).max(highest);
+        // As if there were downloads, or the first would move it all.
+        let rows_below = row_below(bar.is_some()) + row_below(true);
+        let free = size.1 - highest - rows_below - footer - list_height;
+        let placed = highest + (free.max(0.) / 2.).round();
+        let (top, list_height, hold) = match hold {
+            Some(Hold::Bar(bar)) if bar - SPACING - footer >= highest => {
+                let bottom = bar - SPACING - footer;
+                let list_height = list_height.min(bottom - highest);
+                (bottom - list_height, list_height, Hold::Bar(bar))
+            }
+            hold => {
+                let held = if let Some(Hold::Top(top)) = hold { top } else { placed };
+                let top = held.clamp(highest, lowest);
+                (top, list_height, Hold::Top(top))
+            }
+        };
+        let panel = Rect { x, y: top, w: width, h: list_height + footer };
+        let pin = |index: usize| Rect {
+            x: x + (index % columns) as f32 * PIN_STEP,
+            y: top - (index / columns + 1) as f32 * PIN_STEP,
+            w: PIN,
+            h: PIN,
+        };
+        let header = card.y - (CARD_GAP + CAPSULE) / 2.;
+        let extensions = extensions.map(|w| Rect { x: card.right() - w, y: header, w, h: CAPSULE });
+        let header_end = extensions.map_or(card.right(), |extensions| extensions.x - SPACING);
+        let spot = Rect { x: header_end - SPOT, y: header, w: SPOT, h: SPOT };
+        let address = Rect {
+            x: card.x,
+            y: header,
+            w: address.min(spot.x - SPACING - card.x).max(0.),
+            h: CAPSULE,
+        };
+        let bar_rect = bar.map(|(widths, button)| Bar::new(panel, panel.right(), widths, button));
+        let downloads_top = panel.bottom() + row_below(bar.is_some()) + SPACING;
+        let downloads =
+            downloads.map(|w| Rect { x, y: downloads_top, w: w.min(width), h: CAPSULE });
+        Self {
+            panel,
+            list_height,
+            footer,
+            card: Some(card),
+            content_height,
+            columns,
+            pins: (0..pins).map(pin).collect(),
+            address,
+            beside: false,
+            bar: bar_rect,
+            extensions,
+            spot,
+            spot_beside: false,
+            downloads,
+            hold,
+        }
+    }
+
+    /// What the downloads' capsule opens into: up over the tabs, and to the left, or beside a card,
+    /// to the right.
     pub fn downloads_list(&self, capsule: Rect, downloads: usize) -> Rect {
         let (across, down) = DOWNLOADS_OVERHANG;
+        if self.card.is_some() {
+            let height = CAPSULE + downloads_height(downloads.min(MAX_DOWNLOADS));
+            let bottom = capsule.bottom() + down;
+            let height = height.min(bottom - DOWNLOADS_MARGIN);
+            let x = capsule.x - across;
+            return Rect { x, y: bottom - height, w: DOWNLOADS_WIDTH, h: height };
+        }
         let (right, bottom) = (self.panel.right() + across, capsule.bottom() + down);
         let width = DOWNLOADS_WIDTH.min(right - DOWNLOADS_MARGIN);
         let list = downloads_height(downloads.min(MAX_DOWNLOADS));
@@ -294,6 +414,9 @@ impl Layout {
         const BESIDE_SPEED: f32 = 700.;
         const PANEL_SPEED: f32 = 4200.;
         let distance = |rect: &Rect| rect.distance(self.panel.x, self.panel.y);
+        if self.card.is_some_and(|card| rect.x >= card.x) {
+            return HEADER_WAVE;
+        }
         if self.beside && (rect == self.address || Some(rect) == self.extensions) {
             return distance(&rect) / BESIDE_SPEED;
         }

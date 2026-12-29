@@ -9,7 +9,9 @@ use rune::{
 };
 
 use crate::{
-    accessibility, bubbles, find, menu, notice,
+    accessibility, bubbles,
+    column::edge,
+    find, menu, notice,
     omnibar::{self, PartsPlace, utf8_offset},
     page::{self, Page},
     palette, panel, passthrough,
@@ -116,7 +118,11 @@ impl Host {
     pub fn set_reduced_motion(&mut self, reduced: bool) {
         if self.rt.system_reduced_motion() != reduced {
             self.rt.set_system_reduced_motion(reduced);
-            self.update(|ui| (ui.profiles.still, ui.tabs.still) = (reduced, reduced));
+            self.update(|ui| {
+                (ui.profiles.still, ui.tabs.still) = (reduced, reduced);
+                (ui.column.still, ui.back.still) = (reduced, reduced);
+                ui.edge.still = reduced;
+            });
         }
     }
 
@@ -141,6 +147,14 @@ impl Host {
             self.rt.state.swipe.step();
             self.rt.invalidate();
         }
+        if self.rt.state.column.is_moving() {
+            self.rt.state.column.step();
+            self.rt.invalidate();
+        }
+        if self.rt.state.back.is_moving() {
+            self.rt.state.back.move_on();
+            self.rt.invalidate();
+        }
         if self.rt.state.tabs.reshapes {
             self.rt.state.tabs.step_carried();
             self.rt.invalidate();
@@ -154,6 +168,7 @@ impl Host {
         (ui.tabs.now, ui.page.now, ui.prompts.now) = (now, now, now);
         (ui.notices.now, ui.peek.now, ui.profiles.now) = (now, now, now);
         (ui.passthrough.now, ui.swipe.now) = (now, now);
+        (ui.column.now, ui.back.now, ui.edge.now) = (now, now, now);
     }
 
     /// Works out what the last updates come to, for what's read of the UI after them.
@@ -173,6 +188,11 @@ impl Host {
             self.rt.invalidate();
         }
         self.rt.frame(0.);
+        // Rune has only now told of what the pointer did.
+        if self.rt.state.settle() {
+            self.rt.invalidate();
+            self.rt.frame(0.);
+        }
         if self.rt.state.omnibar.finish_selecting() {
             self.rt.invalidate();
             self.rt.frame(0.);
@@ -254,7 +274,10 @@ impl Host {
     pub fn set_size(&mut self, size: (f32, f32), scale: f32) {
         self.rt.set_viewport(size, scale);
         self.rt.state.tabs.set_size(size);
-        self.rt.state.size = size;
+        if std::mem::replace(&mut self.rt.state.size, size) != size {
+            // It was going by where the pages were.
+            self.rt.state.column.stop();
+        }
         self.rt.invalidate();
         self.step();
         self.drawn = None;
@@ -263,9 +286,13 @@ impl Host {
     /// Whether there's anything new to draw.
     pub fn has_changed(&mut self) -> bool {
         self.catch_up();
-        let Ui { profiles, passthrough, swipe, tabs, .. } = &self.rt.state;
-        let moves =
-            profiles.is_moving() || passthrough.is_moving() || swipe.is_moving() || tabs.reshapes;
+        let Ui { profiles, passthrough, swipe, column, back, tabs, .. } = &self.rt.state;
+        let moves = profiles.is_moving()
+            || passthrough.is_moving()
+            || swipe.is_moving()
+            || column.is_moving()
+            || back.is_moving()
+            || tabs.reshapes;
         self.has_told = !self.is_drawn() || moves;
         self.has_told
     }
@@ -306,6 +333,8 @@ impl Host {
         self.rt.state.prompts.tick();
         self.rt.state.notices.tick();
         self.rt.state.peek.tick();
+        self.rt.state.back.tick();
+        self.rt.state.edge.tick();
         if let Some(((x, y), by)) = self.rt.state.tabs.scroll_for_drag() {
             let mut event = WheelEvent::default();
             (event.x, event.y, event.dy, event.precise) = (x, y, -by, true);
@@ -320,9 +349,17 @@ impl Host {
     /// In seconds from now. While frames are drawn, Rune's own is theirs.
     pub fn next_wake(&self, drawing: bool) -> Option<f64> {
         let now = self.started.elapsed().as_secs_f64();
-        let Ui { tabs, page, prompts, notices, peek, .. } = &self.rt.state;
-        let ours =
-            [tabs.due(), tabs.scroll_due(), page.due(), prompts.due(), notices.due(), peek.due()];
+        let Ui { tabs, page, prompts, notices, peek, back, edge, .. } = &self.rt.state;
+        let ours = [
+            tabs.due(),
+            tabs.scroll_due(),
+            page.due(),
+            prompts.due(),
+            notices.due(),
+            peek.due(),
+            back.due(),
+            edge.due(),
+        ];
         let ours = ours.into_iter().flatten().min_by(f64::total_cmp).map(|due| due - now);
         let since_frame = self.last.elapsed().as_secs_f64();
         let rune = self.rt.wake_deadline().filter(|_| !drawing);
@@ -340,7 +377,6 @@ impl Host {
             (palette::KEY.into(), panel::CORNER_RADIUS),
             (find::KEY.into(), find::RADIUS),
             (notice::AGAIN_KEY.into(), notice::RADIUS),
-            (notice::OPENED_KEY.into(), notice::RADIUS),
             ("tab-panel".into(), PANEL_RADIUS),
             ("address".into(), CAPSULE / 2.),
             (tabs::BAR_KEY.into(), CAPSULE / 2.),
@@ -442,6 +478,12 @@ impl Host {
         })
     }
 
+    /// Of a page opened behind this one.
+    fn is_over_edge(&self, x: f32, y: f32) -> bool {
+        let tabs = &self.rt.state.tabs.tabs;
+        tabs.iter().any(|tab| self.is_over(&edge::edge_key(tab.id), x, y))
+    }
+
     fn over_panel(&self, x: f32, y: f32) -> bool {
         let Ui { omnibar, palette, tabs, profiles, prompts, menu, peek, bubbles, .. } =
             &self.rt.state;
@@ -454,9 +496,10 @@ impl Host {
             || tabs.open
             || menu.is_open()
             || peek.is_around((x, y))
-            || [find::KEY, notice::OPENED_KEY, stand_in::KEY, popup::KEY, passthrough::KEY]
+            || [find::KEY, stand_in::KEY, popup::KEY, passthrough::KEY]
                 .iter()
                 .any(|key| self.is_over(key, x, y))
+            || self.is_over_edge(x, y)
             || is_over_prompt()
             || bubbles.glass_keys().any(|(key, _)| self.is_over(&key, x, y))
     }
@@ -490,18 +533,28 @@ impl Host {
 
     /// In points, `dy` down the list for negative. Fingers have a beginning and an end, which
     /// the list coasts from; a wheel doesn't.
-    pub fn scroll(&mut self, x: f32, y: f32, (dx, dy): (f32, f32), phase: Option<GesturePhase>) {
+    pub fn scroll(&mut self, x: f32, y: f32, (_, dy): (f32, f32), phase: Option<GesturePhase>) {
         self.advance();
         if let Some(phase) = phase
-            && (self.rt.state.notices.is_swiping() || self.is_over(notice::OPENED_KEY, x, y))
+            && self.is_over_edge(x, y)
         {
-            self.rt.state.notices.scroll(dx, phase);
+            self.rt.state.edge.scroll(dy, phase);
             self.rt.invalidate();
             self.step();
             return;
         }
         if self.is_over(tabs::BAR_KEY, x, y) {
             self.rt.state.tabs.scroll_bar(-dy);
+            self.rt.invalidate();
+            self.step();
+            return;
+        }
+        if self.rt.state.back.has_cards_at(x) {
+            if phase == Some(GesturePhase::Began) {
+                self.rt.state.tabs.stop_cards();
+            }
+            let down = if phase.is_some() { -dy * FINGERS } else { -dy };
+            self.rt.state.tabs.scroll_cards(down, phase.is_none());
             self.rt.invalidate();
             self.step();
             return;

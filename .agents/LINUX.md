@@ -4,10 +4,11 @@ Fiber builds for Linux, x64 and ARM, from the same `core/` and `patches/` as the
 Mac, and runs on Wayland. It's tested on Hyprland. The UI is the same
 ([UI.md](UI.md)), and what the Mac has and it doesn't is [below](#not-built-yet).
 
-The tab overlay is on Ctrl+S and the command palette on Ctrl+P, so printing is on
-Ctrl+Alt+P and saving a page on Ctrl+Shift+S. Ctrl+Shift+M has the profiles, and
-Ctrl+comma the settings. With no menu bar, what the Mac has there is in the command
-palette.
+The tab overlay is on Ctrl+S and the command palette on Ctrl+P, so printing is
+on Ctrl+Alt+P and saving a page on Ctrl+Shift+S. Ctrl+Tab goes to the tab used
+last, and Ctrl+Page Up and Page Down through them in order. Ctrl+Shift+M has the
+profiles, and Ctrl+comma the settings. With no menu bar, what the Mac has there
+is in the command palette.
 
 ## How it differs
 

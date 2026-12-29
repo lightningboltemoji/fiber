@@ -12,6 +12,7 @@
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_user_data.h"
+#include "fiber/browser/column/came_from.h"
 #include "fiber/browser/hooks/new_contents.h"
 #include "fiber/browser/hooks/tab_strip_selection.h"
 #include "fiber/browser/sessions/tab_extra_data.h"
@@ -317,7 +318,7 @@ std::optional<int> TabToReturnToAfterClosing(const TabStripModel& model,
       return index;
     }
   }
-  return std::nullopt;
+  return TabToGoBackTo(model, closing);
 }
 
 }  // namespace fiber

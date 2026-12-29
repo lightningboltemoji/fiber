@@ -8,7 +8,7 @@ use super::{
     layout::{self, Hold, Layout},
     split::takes_drop,
 };
-use crate::ui::Ui;
+use crate::{track::Track, ui::Ui};
 
 /// How far a press moves before it's a drag.
 pub const THRESHOLD: f32 = 4.;
@@ -51,32 +51,6 @@ impl Dragged {
     }
 }
 
-/// A value on its way to another, on `RESHAPE`.
-#[derive(Clone, Copy, Debug)]
-struct Track {
-    from: f32,
-    speed: f32,
-    to: f32,
-    since: f64,
-}
-
-impl Track {
-    fn at(to: f32) -> Self {
-        Self { from: to, speed: 0., to, since: 0. }
-    }
-
-    fn sample(self, now: f64) -> (f32, f32) {
-        RESHAPE.sample(self.from, self.speed, self.to, (now - self.since).max(0.) as f32)
-    }
-
-    fn steer(&mut self, now: f64, to: f32) {
-        if self.to != to {
-            let (from, speed) = self.sample(now);
-            *self = Self { from, speed, to, since: now };
-        }
-    }
-}
-
 /// A row that's drawn over the list rather than in it: held off it, or on its way back.
 #[derive(Clone, Debug)]
 pub struct Carried {
@@ -108,7 +82,12 @@ impl Carried {
     }
 
     fn end(&self) -> Shape {
-        Shape { top: self.top.to, lift: self.lift.to, fold: self.fold.to, rise: self.rise.to }
+        Shape {
+            top: self.top.end(),
+            lift: self.lift.end(),
+            fold: self.fold.end(),
+            rise: self.rise.end(),
+        }
     }
 
     fn steer(&mut self, now: f64, to: Shape) {
@@ -130,7 +109,7 @@ impl Carried {
 
     fn settle(&mut self) {
         for track in [&mut self.top, &mut self.lift, &mut self.fold, &mut self.rise] {
-            *track = Track::at(track.to);
+            track.finish();
         }
     }
 }
@@ -225,19 +204,19 @@ impl Tabs {
         let share = |is_so: bool| f32::from(u8::from(is_so));
         if self.carried.as_ref().is_none_or(|carried| carried.item != dragged.item) {
             // The split's tab comes off its spot, as an icon already.
-            let from = Track::at(share(dragged.from_spot));
+            let from = Track::at(RESHAPE, share(dragged.from_spot));
             let (item, pointer) = (dragged.item.clone(), self.pull.pointer);
             self.carried = is_off.then_some(Carried {
                 item,
                 pointer,
-                top: Track::at(top),
+                top: Track::at(RESHAPE, top),
                 lift: from,
                 fold: from,
-                rise: Track::at(0.),
+                rise: Track::at(RESHAPE, 0.),
             });
         }
         if let Some(carried) = &mut self.carried {
-            (carried.pointer, carried.top) = (self.pull.pointer, Track::at(top));
+            (carried.pointer, carried.top) = (self.pull.pointer, Track::at(RESHAPE, top));
             let (lift, fold, rise) = (share(is_off), share(is_taken), share(is_clear));
             carried.steer(self.now, Shape { top, lift, fold, rise });
             self.reshapes = true;

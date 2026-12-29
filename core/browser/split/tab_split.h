@@ -30,6 +30,8 @@ tabs::TabInterface* KeptTab(const TabStripModel& model);
 struct EndedSplit {
   tabs::TabHandle left;
   tabs::TabHandle right;
+  // The tab the user came to its left from, which takes its place.
+  tabs::TabHandle came_from;
   double ratio;
   bool was_left_active;
 };

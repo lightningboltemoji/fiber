@@ -8,16 +8,16 @@ like bookmarks that open as tabs. How it fits with the rest of the tabs is in
 
 ## What it does
 
-- **The shelf bar**, under the tab overlay's panel at the left, opposite the
-  downloads: a segment for Home (the window's tabs that aren't pins' or
-  shelf pages'), one per shelf, and a + that adds one, ready to name. Their
-  capsules overlap a little, as the menu bar's do, so names sit closer, and
-  like the menu bar's only one shows at a time: the selected segment's, with
-  a soft light in the glass under the pointer instead of a second capsule. The
-  overlay opens on the active tab's list. Left and Right switch lists from
-  the rows, and the segments scroll across, fading at the edges, once they
-  don't fit beside the downloads (and the split's spot, in a narrow
-  window).
+- **The shelf bar**, under the tab overlay's panel, with the downloads under it
+  or opposite: a segment for Home (the window's tabs that aren't pins' or shelf
+  pages'), one per shelf, and a + that adds one, ready to name. Their capsules
+  overlap a little, as the menu bar's do, so names sit closer, and like the menu
+  bar's only one shows at a time: the selected segment's, with a soft light in
+  the glass under the pointer instead of a second capsule. The overlay opens on
+  the active tab's list. Left and Right switch lists from the rows, and the
+  segments scroll across, fading at the edges, once they don't fit under the
+  panel (or beside the downloads, and the split's spot, where the panel is over
+  the page).
 - **A shelf's list** shows its pages: open ones as their tabs are, the rest
   dimmed, their icons grey. A row's × closes the tab and keeps the page; on a
   page without a tab it's a trash can, which removes it, taking no click
@@ -53,8 +53,9 @@ everything that follows from pinning applies unchanged:
 
 - which page a tab is persists through session restore and closed-tab
   restore (`hooks/tab_extra_data.h`);
-- closing it goes back to the tab used last, ⌃Tab and ⌘1–9 skip it, and the
-  window keeps a New Tab page when its last Home tab closes;
+- closing it goes back to where it was jumped to from, or the tab used last,
+  ⇧⌘] and ⌘1–9 skip it, and the window keeps a New Tab page when its last Home
+  tab closes;
 - opening its URL goes to it (`hooks/pin_urls.h`);
 - extensions see it as `pinned: true`, and Chrome's Unpin Tab takes it off its
   shelf, as it unpins a pin.

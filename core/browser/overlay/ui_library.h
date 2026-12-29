@@ -114,6 +114,19 @@ struct UiLibrary {
   F(fiber_ui_end_swipe)             \
   F(fiber_ui_swipe)                 \
   F(fiber_ui_set_peeks)             \
+  F(fiber_ui_move_column)           \
+  F(fiber_ui_stop_column)           \
+  F(fiber_ui_finish_column)         \
+  F(fiber_ui_column)                \
+  F(fiber_ui_cards)                 \
+  F(fiber_ui_backdrop)              \
+  F(fiber_ui_wanted_pictures)       \
+  F(fiber_ui_set_picture)           \
+  F(fiber_ui_set_page_drawn)        \
+  F(fiber_ui_keep_page)             \
+  F(fiber_ui_hold_tabs)             \
+  F(fiber_ui_step_held_tabs)        \
+  F(fiber_ui_let_go_of_tabs)        \
   F(fiber_ui_cursor)                \
   F(fiber_ui_take_event)
 #define DECLARE(name) decltype(&::name) name = nullptr;

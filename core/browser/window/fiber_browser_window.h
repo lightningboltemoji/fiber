@@ -88,6 +88,11 @@ class FiberBrowserWindow : public BrowserWindow,
   // Selects the tab, in whichever of the profile's windows has it, and brings
   // that window forward.
   void SelectTab(int32_t tab_id);
+  // Closes the active tab if it's one the user opened from another and hasn't
+  // opened anything in. Returns whether it was.
+  bool DropNewTab();
+  // The user isn't only passing through the tab they're on.
+  void DidSettleOnTab();
   // Selects the tab, for the UI to find text in its page, which it returns:
   // null if the tab is gone.
   content::WebContents* SelectTabToReveal(int32_t tab_id);
@@ -314,6 +319,14 @@ class FiberBrowserWindow : public BrowserWindow,
   // Runs `rearrange`, which changes the tab strip in steps, and sends the UI
   // where they end rather than each step.
   void Rearrange(base::FunctionRef<void(TabStripModel*)> rearrange);
+  // The tabs the user has been to, most recent first, then the rest as they
+  // were last shown. A split's right tab and peeks go with the others.
+  std::vector<int32_t> GetRecentTabs() const;
+  // Goes that many tabs down, or up if it's below 0.
+  void StepTabs(int offset);
+  // Notes where the user went from and to (see column/came_from.h), once the
+  // tab strip has settled, and has the pages move accordingly.
+  void UpdateUserTab();
   // The user clicked into the page of the shown split's tab that isn't active.
   void ActivateSplitTab(int32_t tab_id);
   // Once the tab strip has changed, the split's right tab goes beside the
@@ -321,9 +334,9 @@ class FiberBrowserWindow : public BrowserWindow,
   // peeks settle (see peek/tab_peek.h).
   void ScheduleSettle();
   void Settle();
-  // Closes the peek that shows, as the user asked, its card going as a
-  // snapshot of its page.
-  void ClosePeek(tabs::TabInterface* peek);
+  // Closes the tab, as the user asked. If its page shows, whether as a peek or
+  // not, that goes as a snapshot.
+  void CloseShownTab(tabs::TabInterface* tab);
   // The peek that shows, for an Escape that would close it: one for its page,
   // with no other keys held, and no key passthrough, which holding Escape
   // ends.
@@ -331,7 +344,9 @@ class FiberBrowserWindow : public BrowserWindow,
       const input::NativeWebKeyboardEvent& event) const;
   // Its page used an Escape (see fiber/renderer/page_keys.h).
   void PeekDidUseEscape(tabs::TabHandle peek);
-  void DidSnapshotPeek(tabs::TabHandle peek, const SkBitmap& snapshot);
+  void DidSnapshotTab(tabs::TabHandle tab,
+                      bool is_peek,
+                      const SkBitmap& snapshot);
   void CloseTabNow(tabs::TabInterface* tab);
   // Session restore hides each tab it restores in the background, after the
   // UI may have put its page on screen beside the active one (a split's, a
@@ -365,12 +380,28 @@ class FiberBrowserWindow : public BrowserWindow,
   class PeekEscapeObserver;
   std::unique_ptr<PeekEscapeObserver> peek_escape_observer_;
   bool rearranging_ = false;
+  // The tab the user is on: a peek's lower tab, and a split's left.
+  tabs::TabHandle user_tab_;
+  // Those before it, most recent first. While the user is only passing through
+  // others, it's the one they set out from.
+  std::vector<tabs::TabHandle> recent_tabs_;
+  // Whether the user may only be passing through that one, on the way to one
+  // used earlier.
+  bool passes_through_ = false;
+  // Set while the user goes a tab up or down.
+  bool stepping_ = false;
+  // Set while the user brings back a tab they closed.
+  bool reopening_ = false;
+  // Set while DropNewTab() closes it.
+  bool dropping_ = false;
+  // Where the user's tab was in the tab strip, once it has closed.
+  int closed_index_ = 0;
   // Set while the user separates the split's tabs, which ends it.
   bool ending_split_ = false;
   std::optional<EndedSplit> ended_split_;
   bool is_settle_pending_ = false;
-  // The peek ClosePeek() is snapshotting.
-  tabs::TabHandle closing_peek_;
+  // The one CloseShownTab() is snapshotting.
+  tabs::TabHandle closing_tab_;
   // The last split the UI was sent's, for one that ends.
   double split_ratio_ = 0.5;
   // Whether Chrome has shown the window. A startup window (see

@@ -21,4 +21,10 @@ bool IsBlankNewTabPage(content::WebContents* contents) {
          contents->GetController().GetEntryCount() <= 1;
 }
 
+bool IsEmptyNewTabPage(content::WebContents* contents) {
+  content::NavigationEntry* entry = contents->GetController().GetVisibleEntry();
+  return IsBlankNewTabPage(contents) && entry &&
+         entry->GetURL().SchemeIs(content::kChromeUIScheme);
+}
+
 }  // namespace fiber

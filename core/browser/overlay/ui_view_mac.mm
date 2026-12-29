@@ -467,6 +467,9 @@ bool IsKeyBinding(NSEvent* event) {
 - (void)flagsChanged:(NSEvent*)event {
   [_delegate uiViewOptionDidChange:(event.modifierFlags &
                                     NSEventModifierFlagOption) != 0];
+  if (!(event.modifierFlags & NSEventModifierFlagControl)) {
+    [_delegate uiViewControlDidRelease];
+  }
   [super flagsChanged:event];
 }
 

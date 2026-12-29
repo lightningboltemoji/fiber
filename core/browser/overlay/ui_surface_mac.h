@@ -66,6 +66,7 @@ class UiSurfaceMac : public UiSurface {
   void SetCursor(std::optional<int> cursor) override;
   bool IsMouseButtonDown() const override;
   bool IsKeyRepeating() const override;
+  bool IsControlDown() const override;
   std::optional<uint32_t> GetAccentColor() const override;
   void Beep() override;
   void StackAtTop() override {}

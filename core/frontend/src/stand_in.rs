@@ -17,10 +17,10 @@ use crate::{
 const TITLE: TextStyle = TextStyle { size: 22., line_height: 28., weight: 600., ..BODY };
 const WORDS: TextStyle = TextStyle { size: 13., line_height: 18., ..BODY };
 const CODE: TextStyle = TextStyle { size: 11., line_height: 15., ..BODY };
-const MARK_SIZE: f32 = 184.;
+pub const MARK_SIZE: f32 = 184.;
 const SYMBOL: f32 = 48.;
 /// On a page of its own color, light or dark.
-const FAINT: u32 = 0x80808038;
+pub const FAINT: u32 = 0x80808038;
 const GRAY: u32 = 0x808080ff;
 
 pub const KEY: &str = "stand-in";

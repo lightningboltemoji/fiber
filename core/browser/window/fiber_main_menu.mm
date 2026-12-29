@@ -93,7 +93,23 @@ void InstallMainMenuItems() {
         {[NSString stringWithCharacters:&page_up length:1],
          NSEventModifierFlagControl, IDC_SELECT_PREVIOUS_TAB},
         {@"9", NSEventModifierFlagCommand, IDC_SELECT_LAST_TAB},
+        {@"\t", NSEventModifierFlagControl, IDC_CYCLE_TO_NEXT_TAB},
+        {@"\t", NSEventModifierFlagControl | NSEventModifierFlagShift,
+         IDC_CYCLE_TO_PREV_TAB},
     };
+    // Chrome's items for the next tab in order are Control-Tab's, which is
+    // Fiber's for the one used last.
+    for (NSMenuItem* item in tab_menu.itemArray) {
+      if (item.tag == IDC_CYCLE_TO_NEXT_TAB) {
+        item.tag = IDC_SELECT_NEXT_TAB;
+        item.keyEquivalent = @"}";
+        item.keyEquivalentModifierMask = NSEventModifierFlagCommand;
+      } else if (item.tag == IDC_CYCLE_TO_PREV_TAB) {
+        item.tag = IDC_SELECT_PREVIOUS_TAB;
+        item.keyEquivalent = @"{";
+        item.keyEquivalentModifierMask = NSEventModifierFlagCommand;
+      }
+    }
     for (int i = 0; i < 8; ++i) {
       shortcuts.push_back({[NSString stringWithFormat:@"%d", i + 1],
                            NSEventModifierFlagCommand, IDC_SELECT_TAB_0 + i});
