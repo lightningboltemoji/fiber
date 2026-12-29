@@ -378,7 +378,7 @@ void PagesViewMac::Transform(content::WebContents* contents,
   pane.alphaValue = card ? card->opacity : 1;
 }
 
-CGFloat PagesViewMac::RadiusAt(Page::Place place) const {
+float PagesViewMac::RadiusAt(Page::Place place) const {
   switch (place) {
     case Page::Place::kPeek:
       return kPeekCornerRadius;
@@ -437,10 +437,7 @@ void PagesViewMac::Settle() {
 }
 
 void PagesViewMac::Round(content::WebContents* contents, const float* radius) {
-  auto page = std::ranges::find(pages(), contents, &Page::contents);
-  if (page != pages().end()) {
-    [PaneFor(contents) round:radius ? *radius : RadiusAt(page->place)];
-  }
+  [PaneFor(contents) round:radius ? *radius : RadiusOf(contents)];
 }
 
 void PagesViewMac::Slide(content::WebContents* contents, float x) {

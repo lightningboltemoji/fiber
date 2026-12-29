@@ -266,6 +266,12 @@ impl Back {
         self.is_gentle |= tabs.held.is_some() && self.step.sample(self.now).0 < 0.05;
         let of_active = tabs.active.and_then(|active| tabs.item_of(active));
         self.active = of_active.and_then(|item| tabs.tab_of(&item));
+        if let (Some(asked), Some(split)) = (self.asked, tabs.split)
+            && (asked == split.left || asked == split.right)
+        {
+            // It's on the active tab's card, and the browser no longer has it for one of its own.
+            (self.asked, self.is_drawn) = (None, false);
+        }
         let (cards, at) = cards_of(tabs, tabs.on_card().as_ref());
         self.go(cards, at, tabs) || steps
     }
@@ -462,7 +468,7 @@ impl Back {
     pub fn due(&self) -> Option<f64> {
         let tab = self.rested()?;
         Some(match self.rests.0 == Some(tab) {
-            true if self.now >= self.rests.1 + REST => self.now + MOMENT,
+            true if self.rolls_or_slides() => (self.rests.1 + REST).max(self.now + MOMENT),
             true => self.rests.1 + REST,
             false => self.now,
         })

@@ -283,6 +283,10 @@ class WindowUI : public ui::BaseWindow,
   // another size as theirs were taken, and so has them laid out differently.
   void FreshenPictures();
   void PutOutOfSight(content::WebContents* contents);
+  // Puts the page where it is in `from` as all of that goes to `to`.
+  void PlaceAsPartOf(const gfx::Rect& from,
+                     const FiberUiPanel& to,
+                     content::WebContents* contents);
   // No longer shows the page of a tab that isn't active.
   void LeaveCardPage();
   // Has the picture of the page on the card, and what's behind that, be as it

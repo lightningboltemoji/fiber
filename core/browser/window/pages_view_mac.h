@@ -56,9 +56,9 @@ class PagesViewMac : public PagesView {
   void ShowPages() override;
   void PlacePage(content::WebContents* contents,
                  const gfx::Rect& bounds) override;
+  float RadiusAt(Page::Place place) const override;
 
   FiberPagePane* PaneFor(content::WebContents* contents) const;
-  CGFloat RadiusAt(Page::Place place) const;
   // Has the pages that moved be where they show.
   void Settle();
 

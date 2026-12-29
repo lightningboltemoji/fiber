@@ -245,6 +245,12 @@ void WindowUI::SetSplit(const std::optional<SplitState>& split) {
   split_ = split && split->other ? split : std::nullopt;
   overlay_->SetSplit(split ? split->left->GetHandle().raw_value() : 0,
                      split ? split->right->GetHandle().raw_value() : 0);
+  if (split_ && card_page_ &&
+      (card_page_.get() == split_->left->GetContents() ||
+       card_page_.get() == split_->right->GetContents())) {
+    // The one the user rested on, which is on the active tab's card now.
+    card_page_ = nullptr;
+  }
   PlacePages();
 }
 
@@ -409,6 +415,25 @@ void WindowUI::PutOutOfSight(content::WebContents* contents) {
   GetPages().Transform(contents, &below);
 }
 
+void WindowUI::PlaceAsPartOf(const gfx::Rect& from,
+                             const FiberUiPanel& to,
+                             content::WebContents* contents) {
+  const gfx::Rect bounds = GetPages().BoundsOf(contents);
+  const float scale = to.width / std::max(from.width(), 1);
+  const FiberUiPanel card = {
+      .x = to.x + (bounds.x() - from.x()) * scale,
+      .y = to.y + (bounds.y() - from.y()) * scale,
+      .width = bounds.width() * scale,
+      .height = bounds.height() * scale,
+      // Those of a split are round where they belong too, and would be square
+      // just before they're there.
+      .radius = std::max(to.radius, GetPages().RadiusOf(contents) * scale),
+      .opacity = to.opacity,
+  };
+  GetPages().Transform(contents, &card);
+  GetPages().Round(contents, &card.radius);
+}
+
 void WindowUI::PlaceBack(const FiberUiPanel* active,
                          const FiberUiPanel* shown) {
   std::vector<PagesView::Page> pages = GetShownPages();
@@ -422,23 +447,11 @@ void WindowUI::PlaceBack(const FiberUiPanel* active,
       GetPages().Round(contents, nullptr);
       return;
     }
-    const gfx::Rect bounds = GetPages().BoundsOf(contents);
     if (!window->opacity) {
       PutOutOfSight(contents);
       return;
     }
-    const float scale =
-        window->width / std::max(GetPages().GetSize().width(), 1);
-    const FiberUiPanel card = {
-        .x = window->x + bounds.x() * scale,
-        .y = window->y + bounds.y() * scale,
-        .width = bounds.width() * scale,
-        .height = bounds.height() * scale,
-        .radius = window->radius,
-        .opacity = window->opacity,
-    };
-    GetPages().Transform(contents, &card);
-    GetPages().Round(contents, &card.radius);
+    PlaceAsPartOf(gfx::Rect(GetPages().GetSize()), *window, contents);
   };
   for (const PagesView::Page& page : pages) {
     // A peek's page goes with its own card, which is drawn on this one.
@@ -699,21 +712,9 @@ void WindowUI::PlaceColumn(const FiberUiPanel* front,
   }
   auto place = [this](content::WebContents* contents,
                       const FiberUiPanel& area) {
-    if (came_to_.IsEmpty()) {
-      return;
+    if (!came_to_.IsEmpty()) {
+      PlaceAsPartOf(came_to_, area, contents);
     }
-    const gfx::Rect bounds = GetPages().BoundsOf(contents);
-    const float scale = area.width / came_to_.width();
-    const FiberUiPanel card = {
-        .x = area.x + (bounds.x() - came_to_.x()) * scale,
-        .y = area.y + (bounds.y() - came_to_.y()) * scale,
-        .width = bounds.width() * scale,
-        .height = bounds.height() * scale,
-        .radius = area.radius,
-        .opacity = 1,
-    };
-    GetPages().Transform(contents, &card);
-    GetPages().Round(contents, &card.radius);
   };
   for (const auto& contents : came_pages_) {
     if (contents && !(peek_ && peek_->peek->GetContents() == contents.get())) {

@@ -649,6 +649,22 @@ pub fn check_split(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     checks.check("which goes back to the list", got.is_empty(), got);
     run(host, target, 0.5);
 
+    // Rested on before it's dragged, it has its page on its card, though another tab's icon spins.
+    let asked = |host: &mut Host| host.rt.state.back.events.drain(..).collect::<Vec<_>>();
+    host.update(|ui| ui.tabs.show(&Item::Tab(15)));
+    run(host, target, 1.2);
+    let got = asked(host);
+    checks.check("a tab that's rested on is asked for", got.last() == Some(&15), got);
+    host.update(|ui| ui.back.set_drawn(15));
+    split(host, pair, 13);
+    let own = host.rt.state.back.places().and_then(|[_, own]| own);
+    checks.check("put on the right, it has no card of its own", own.is_none(), own);
+    split(host, None, 13);
+    host.update(|ui| ui.tabs.show(&Item::Tab(15)));
+    run(host, target, 1.2);
+    let got = asked(host);
+    checks.check("and separated, it's asked for again", got.last() == Some(&15), got);
+
     split(host, pair, 13);
     host.pointer_move(700., 700.);
     host.update(|ui| ui.tabs.show(&Item::Spot));

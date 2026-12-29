@@ -2004,8 +2004,22 @@ def go_split(pointer):
     key("Return")
     until(pages, both)
     at = open_tabs(2)
-    pointer.drag(at(row=0), at(what="spot"))
+    # Rested on first, for its page to be on its card, as it is for someone who isn't in a hurry.
+    x, y = at(row=0)
+    pointer.move(x, y)
+    pointer.move(x + 2, y)
+    time.sleep(1)
+    pointer.drag((x + 2, y), at(what="spot"))
+    time.sleep(0.6)
     shot("23-split-tabs")
+    if page := card():
+        left, top = window()["at"]
+        half = lambda share: pixel(round(page[0] - left + page[2] * share), round(page[1] - top + page[3] * 0.7))
+        is_page = lambda color: any(
+            all(abs(a - b) < 12 for a, b in zip(color, one)) for one in ((0x33, 0x66, 0xCC), (0x11, 0x77, 0x44))
+        )
+        both_there = lambda: is_page(half(0.25)) and is_page(half(0.75))
+        check("the two are on the card at once", until(both_there, True), (half(0.25), half(0.75)))
     key("Escape")
     (left, top), (width, height) = window()["at"], window()["size"]
     halves = lambda: [round(widths.get(page, 0) / width, 1) for page in both]

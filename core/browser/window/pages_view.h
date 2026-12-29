@@ -76,6 +76,8 @@ class PagesView {
                 content::WebContents* inspected,
                 const DevToolsContentsResizingStrategy& strategy);
   gfx::Rect BoundsOf(content::WebContents* contents) const;
+  // How round its corners are there.
+  float RadiusOf(content::WebContents* contents) const;
   // The gap between a split's pages, empty without one.
   gfx::Rect GetSplitGap() const;
   virtual gfx::Size GetSize() const = 0;
@@ -108,6 +110,7 @@ class PagesView {
   virtual void ShowPages() = 0;
   virtual void PlacePage(content::WebContents* contents,
                          const gfx::Rect& bounds) = 0;
+  virtual float RadiusAt(Page::Place place) const = 0;
 
   const std::vector<Page>& pages() const { return pages_; }
   // Whether DevTools have it out of sight.

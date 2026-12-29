@@ -47,6 +47,7 @@ class PagesViewLinux : public PagesView, public views::View {
   void ShowPages() override;
   void PlacePage(content::WebContents* contents,
                  const gfx::Rect& bounds) override;
+  float RadiusAt(Page::Place place) const override;
 
   // The one showing `contents`, with its page in it, or null.
   views::WebView* ShownViewFor(content::WebContents* contents) const;

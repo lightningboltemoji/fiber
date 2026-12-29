@@ -52,6 +52,11 @@ gfx::Rect PagesView::BoundsOf(content::WebContents* contents) const {
   return index < bounds_.size() ? bounds_[index] : gfx::Rect();
 }
 
+float PagesView::RadiusOf(content::WebContents* contents) const {
+  auto page = std::ranges::find(pages_, contents, &Page::contents);
+  return page != pages_.end() ? RadiusAt(page->place) : 0;
+}
+
 bool PagesView::IsHidden(content::WebContents* contents) const {
   return contents == inspected_ && strategy_.hide_inspected_contents();
 }

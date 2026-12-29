@@ -36,11 +36,6 @@ namespace {
 constexpr SkColor kBackgroundColor = SkColorSetRGB(0x1C, 0x1C, 0x20);
 
 // The window manager rounds the window, and so the pages at its corners.
-int RadiusAt(PagesView::Page::Place place) {
-  return place == PagesView::Page::Place::kPeek ? PagesView::kPeekCornerRadius
-                                                : 0;
-}
-
 constexpr base::TimeDelta kBackdropFade = base::Milliseconds(250);
 
 }  // namespace
@@ -138,6 +133,10 @@ void PagesViewLinux::PlacePage(content::WebContents* contents,
   view->DeprecatedLayoutImmediately();
 }
 
+float PagesViewLinux::RadiusAt(Page::Place place) const {
+  return place == Page::Place::kPeek ? kPeekCornerRadius : 0;
+}
+
 void PagesViewLinux::Transform(content::WebContents* contents,
                                const FiberUiPanel* card) {
   views::WebView* view = ShownViewFor(contents);
@@ -187,15 +186,14 @@ void PagesViewLinux::ShowCards(const std::vector<Card>& cards) {
 void PagesViewLinux::Round(content::WebContents* contents,
                            const float* radius) {
   views::WebView* view = ShownViewFor(contents);
-  auto page = std::ranges::find(pages(), contents, &Page::contents);
-  if (!view || page == pages().end()) {
+  if (!view) {
     return;
   }
   // They're scaled with the page.
   const float scale =
       view->holder()->native_view()->transform().To2dScale().x();
   view->holder()->SetNativeViewCornerRadii(gfx::RoundedCornersF(
-      radius && scale > 0 ? *radius / scale : RadiusAt(page->place)));
+      radius && scale > 0 ? *radius / scale : RadiusOf(contents)));
 }
 
 void PagesViewLinux::Slide(content::WebContents* contents, float x) {
