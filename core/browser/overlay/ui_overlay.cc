@@ -1215,6 +1215,11 @@ void UiOverlay::PlaceColumn() {
   }
 }
 
+float UiOverlay::GetCardScale() {
+  const float share = ui_ ? Lib()->fiber_ui_card_share(ui_) : 0;
+  return share ? share * surface_->GetScale() : 1;
+}
+
 void UiOverlay::SetNewTabFrom(int32_t tab) {
   new_tab_from_ = tab;
   if (ui_) {

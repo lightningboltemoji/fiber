@@ -515,9 +515,10 @@ void WindowUI::TakePicture(content::WebContents* contents) {
   if (drawing_pages_.size() > kMostDrawingPages) {
     drawing_pages_.erase(drawing_pages_.begin());
   }
-  TakePagePicture(contents, base::BindOnce(&WindowUI::DidTakePicture,
-                                           weak_factory_.GetWeakPtr(), page,
-                                           tab->GetHandle().raw_value()));
+  TakePagePicture(
+      contents, overlay_->GetCardScale(),
+      base::BindOnce(&WindowUI::DidTakePicture, weak_factory_.GetWeakPtr(),
+                     page, tab->GetHandle().raw_value()));
 }
 
 void WindowUI::DidTakePicture(base::WeakPtr<content::WebContents> page,

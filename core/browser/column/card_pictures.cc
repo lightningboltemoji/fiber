@@ -4,6 +4,8 @@
 #include <utility>
 
 #include "base/functional/bind.h"
+#include "base/task/thread_pool.h"
+#include "base/time/time.h"
 #include "components/tabs/public/tab_interface.h"
 #include "fiber/browser/column/card_picture.h"
 #include "third_party/skia/include/core/SkColor.h"
@@ -17,8 +19,14 @@ namespace fiber {
 
 namespace {
 
-// Those that show, and the next two either way.
+// What the whole ones take together, and how many there are for all that, which
+// is the one that shows, with those before and after it.
+constexpr size_t kWholeBytes = 160'000'000;
+constexpr size_t kLeastWhole = 3;
 constexpr size_t kMostWhole = 8;
+// How soon another whole one is made ready: with an arrow held down, tabs go by
+// quicker than theirs could be.
+constexpr base::TimeDelta kPassing = base::Milliseconds(60);
 // More than there's ever room for in a window.
 constexpr size_t kMostFaces = 12;
 
@@ -46,6 +54,16 @@ scoped_refptr<CardPicture> DrawFace(const std::u16string& title,
   return CardPicture::Make(canvas.GetBitmap(), gfx::SizeF(kFaceSize));
 }
 
+// Of tens of megabytes each, which takes a while.
+void Free(std::vector<scoped_refptr<CardPicture>> pictures) {
+  if (!pictures.empty()) {
+    base::ThreadPool::PostTask(
+        FROM_HERE, {base::TaskPriority::BEST_EFFORT},
+        base::BindOnce([](std::vector<scoped_refptr<CardPicture>>) {},
+                       std::move(pictures)));
+  }
+}
+
 }  // namespace
 
 CardPictures::CardPictures(base::RepeatingClosure changed)
@@ -59,26 +77,53 @@ void CardPictures::SetNear(base::span<const int32_t> tabs) {
   }
   const std::vector<int32_t> before =
       std::exchange(near_, std::vector<int32_t>(tabs.begin(), tabs.end()));
-  std::erase_if(whole_, [this](const auto& picture) {
-    return !IsNear(picture.first, PictureSize::kWhole);
-  });
-  std::erase_if(small_, [this](const auto& picture) {
-    return !IsNear(picture.first, PictureSize::kSmall);
-  });
+  LetGo();
   if (near_.empty()) {
     faces_.clear();
+    passes_.Stop();
+    return;
   }
-  const auto whole_before =
-      base::span(before).first(std::min(before.size(), kMostWhole));
   for (int32_t tab : near_) {
     if (!std::ranges::contains(before, tab)) {
       Find(tab, PictureSize::kSmall);
     }
-    if (IsNear(tab, PictureSize::kWhole) &&
-        !std::ranges::contains(whole_before, tab)) {
+  }
+  if (before.empty()) {
+    FindWhole();
+  } else {
+    passes_.Start(FROM_HERE, kPassing, this, &CardPictures::FindWhole);
+  }
+}
+
+void CardPictures::FindWhole() {
+  for (int32_t tab : near_) {
+    if (IsNear(tab, PictureSize::kWhole) && !whole_.contains(tab) &&
+        finding_.insert(tab).second) {
       Find(tab, PictureSize::kWhole);
     }
   }
+}
+
+void CardPictures::LetGo() {
+  std::vector<scoped_refptr<CardPicture>> gone;
+  for (const auto& [size, pictures] :
+       {std::pair(PictureSize::kWhole, &whole_),
+        std::pair(PictureSize::kSmall, &small_)}) {
+    std::erase_if(*pictures, [&](auto& picture) {
+      const bool is_near = IsNear(picture.first, size);
+      if (!is_near) {
+        gone.push_back(std::move(picture.second));
+      }
+      return !is_near;
+    });
+  }
+  Free(std::move(gone));
+}
+
+size_t CardPictures::MostWhole() const {
+  return whole_bytes_
+             ? std::clamp(kWholeBytes / whole_bytes_, kLeastWhole, kMostWhole)
+             : kLeastWhole;
 }
 
 scoped_refptr<CardPicture> CardPictures::Get(int32_t tab) const {
@@ -121,7 +166,7 @@ scoped_refptr<CardPicture> CardPictures::GetFace(const std::string& key,
 }
 
 bool CardPictures::IsNear(int32_t tab, PictureSize size) const {
-  const size_t most = size == PictureSize::kWhole ? kMostWhole : near_.size();
+  const size_t most = size == PictureSize::kWhole ? MostWhole() : near_.size();
   return std::ranges::contains(
       base::span(near_).first(std::min(near_.size(), most)), tab);
 }
@@ -136,10 +181,21 @@ void CardPictures::Find(int32_t tab, PictureSize size) {
 void CardPictures::DidFind(int32_t tab,
                            PictureSize size,
                            scoped_refptr<CardPicture> picture) {
-  if (picture && IsNear(tab, size)) {
-    (size == PictureSize::kWhole ? whole_ : small_)[tab] = std::move(picture);
-    changed_.Run();
+  const bool is_whole = size == PictureSize::kWhole;
+  if (is_whole) {
+    finding_.erase(tab);
   }
+  if (!picture || !IsNear(tab, size)) {
+    return;
+  }
+  if (is_whole &&
+      std::exchange(whole_bytes_, picture->bytes()) != picture->bytes()) {
+    // There may be room for more of them, or fewer.
+    LetGo();
+    passes_.Start(FROM_HERE, kPassing, this, &CardPictures::FindWhole);
+  }
+  Free({std::exchange((is_whole ? whole_ : small_)[tab], std::move(picture))});
+  changed_.Run();
 }
 
 }  // namespace fiber

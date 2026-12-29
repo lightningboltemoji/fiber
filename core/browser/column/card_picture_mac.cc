@@ -35,6 +35,7 @@ scoped_refptr<CardPicture> CardPicture::Make(const SkBitmap& bitmap,
   auto picture = base::WrapRefCounted(new CardPicture());
   picture->size_ = size;
   picture->shape_ = static_cast<float>(bitmap.width()) / bitmap.height();
+  picture->bytes_ = bitmap.computeByteSize();
   picture->surface_ = std::move(surface);
   return picture;
 }

@@ -39,8 +39,6 @@ const UNCOVER: f64 = 0.12;
 /// How far a card whose tab closed drops back, and for how long.
 const DROPPED: f32 = 0.86;
 const DROP: f64 = 0.22;
-/// How many cards either side of the one shown have pictures ready.
-const READY: usize = 2;
 const NEXT: usize = 6;
 /// How bright a card's edge is, for one as dark as what's behind it.
 const EDGE: f32 = 0.1;
@@ -433,36 +431,30 @@ impl Back {
         }
     }
 
-    /// Up to `most` tabs whose pictures are to be ready: that of the card it's at, those that show
-    /// with it or may next, and then the rest from the nearest on.
+    /// Up to `most` tabs whose pictures are to be ready, the sharpest for the first: that of the card
+    /// it's at, the one it left, those that may show next, and then the rest from the nearest on.
     pub fn near(&self, tabs: &Tabs, most: usize) -> Vec<i32> {
         if !self.is_shown() {
             return vec![];
         }
         let shown = self.cards.get(self.at).and_then(|card| card.tab);
-        let near = self.at.saturating_sub(READY)..(self.at + READY + 1).min(self.cards.len());
-        let near = near.filter_map(|index| self.cards.get(index)?.tab);
+        let left = self.left.as_ref().and_then(|(card, _)| card.tab);
+        let aside = self.aside.as_ref().and_then(|aside| aside.pins.get(aside.at)?.tab);
+        let away = |by: usize| {
+            let either = [self.at.checked_add(by), self.at.checked_sub(by)].into_iter().flatten();
+            either.filter_map(|index| self.cards.get(index)?.tab)
+        };
         let pin = self.cards.get(self.at).and_then(|card| tabs.pin_at(&card.item));
         let either_side = pin.into_iter().flat_map(|pin| [pin.checked_add(1), pin.checked_sub(1)]);
         let either_side = either_side.flatten().filter_map(|pin| tabs.pins.get(pin)?.tab);
         let beside = self.beside.as_ref().and_then(|card| card.tab);
-        let left = self.left.as_ref().and_then(|(card, _)| card.tab);
         let dropped = self.dropped.as_ref().and_then(|dropped| dropped.card.tab);
         // Those next to come may be anywhere in the list.
         let next = tabs.held_tabs().take(NEXT);
-        let rest = (READY + 1..self.cards.len()).flat_map(|away| {
-            [self.at.checked_add(away), self.at.checked_sub(away)].into_iter().flatten()
-        });
-        let rest = rest.filter_map(|index| self.cards.get(index)?.tab);
-        let first = shown
-            .into_iter()
-            .chain(near)
-            .chain(either_side)
-            .chain(left)
-            .chain(dropped)
-            .chain(beside);
+        let first = shown.into_iter().chain(left).chain(aside).chain(dropped).chain(beside);
+        let first = first.chain(away(1)).chain(either_side).chain(away(2)).chain(next);
         let mut all: Vec<i32> = vec![];
-        for tab in first.chain(next).chain(rest) {
+        for tab in first.chain((3..self.cards.len()).flat_map(away)) {
             if all.len() == most {
                 break;
             }

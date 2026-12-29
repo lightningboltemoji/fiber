@@ -160,6 +160,8 @@ class UiOverlay {
   // Whether the window is back from its page, or on its way there or home.
   bool StepsBack() const { return backdrop_.has_value(); }
   int32_t BackdropTab() const { return backdrop_.value_or(0); }
+  // How many pixels a point of a page has on its card.
+  float GetCardScale();
   // Has the delegate put the pages where the cards are.
   void PlaceCards();
   // Has the next frame do so, as their pictures have changed.

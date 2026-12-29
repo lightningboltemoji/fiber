@@ -15,6 +15,7 @@ use crate::{
     prompt::{Button, Content, Field, Role, Topic},
     rect::Rect,
     stand_in::{Crash, StandIn},
+    tabs::layout,
     ui::{Keyboard, Ui},
 };
 
@@ -616,6 +617,12 @@ pub unsafe extern "C" fn fiber_ui_cards(
 #[unsafe(no_mangle)]
 pub extern "C" fn fiber_ui_backdrop(ui: &mut FiberUi) -> i32 {
     ui.host.known().back.backdrop().unwrap_or_default()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_card_share(ui: &mut FiberUi) -> f32 {
+    let size = ui.host.known().size;
+    layout::card(size).map_or(0., |card| card.w / size.0)
 }
 
 /// # Safety

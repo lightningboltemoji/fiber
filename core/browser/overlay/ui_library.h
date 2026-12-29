@@ -123,6 +123,7 @@ struct UiLibrary {
   F(fiber_ui_back)                  \
   F(fiber_ui_cards)                 \
   F(fiber_ui_backdrop)              \
+  F(fiber_ui_card_share)            \
   F(fiber_ui_near_tabs)             \
   F(fiber_ui_set_page_drawn)        \
   F(fiber_ui_keep_page)             \

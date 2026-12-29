@@ -13,6 +13,7 @@ scoped_refptr<CardPicture> CardPicture::Make(const SkBitmap& bitmap,
   auto picture = base::WrapRefCounted(new CardPicture());
   picture->size_ = size;
   picture->shape_ = static_cast<float>(bitmap.width()) / bitmap.height();
+  picture->bytes_ = bitmap.computeByteSize();
   picture->image_ = gfx::ImageSkia::CreateFrom1xBitmap(pixels);
   // Or it's only the sequence that made it that may draw it.
   picture->image_.MakeThreadSafe();

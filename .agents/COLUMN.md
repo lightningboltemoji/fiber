@@ -70,7 +70,10 @@ more. In a smaller one the list is over the page, as it always was.
   from then on, even if the user goes on before it has drawn: the page stays in
   the window, out of sight, until it has (`WindowUI::TakePicture()`), as one that's
   in no window doesn't draw on the Mac. The 64 nearest have a small picture ready,
-  so that no card is plain however fast they pass, and the next few a sharp one.
+  so that no card is plain however fast they pass. The next few have one with as
+  many pixels as the card, or it would be seen to sharpen as the page itself takes
+  over: 40 MB each on a 5K display, so there are at most 160 MB of them, and none
+  are made ready while an arrow's held down (`CardPictures`).
 - **The sidebar comes in with the page,** from beyond the window's edge and always
   as far from the card, in one piece and with nothing in it fading. It goes the
   same way, and turns around midway. The overlay's own way of coming, each part
@@ -156,7 +159,7 @@ go lands. It's the same view as ⌘S, passing through.
 | | Where | Does |
 |---|---|---|
 | `browser/` | `column/came_from.cc` | Where each tab was jumped to from, and what closing it goes to. `FiberBrowserWindow::UpdateUserTab()` tells it, and says how the pages move, once the tab strip has settled. |
-| | `column/page_pictures.cc` | A picture of each tab's page as it was last seen, as a JPEG, of about 200 KB in a window of 1784x1109, where a bitmap of all its pixels is 32 MB. |
+| | `column/page_pictures.cc` | A picture of each tab's page as it was last seen, as big as its card, as a JPEG: some hundreds of KB, where a bitmap is tens of MB. |
 | | `column/page_drawn.cc` | When a page that was just put in the window has drawn. |
 | | `window/window_ui.cc` | Keeps the pages that are being left until they've gone, and puts them all where the UI has them. |
 | | `column/card_pictures.cc` | The pictures of the cards that show or are near, ready to draw (`card_picture.h`). |

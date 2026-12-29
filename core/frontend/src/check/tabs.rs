@@ -964,7 +964,7 @@ pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let near = |host: &Host| host.rt.state.back.near(&host.rt.state.tabs, 64);
     checks.check(
         "wanting pictures of those near it",
-        near(host)[..5] == [13, 11, 12, 14, 15],
+        near(host)[..5] == [13, 14, 12, 15, 11],
         near(host),
     );
     checks.check("back, drawing stops", run(host, target, 3.), ());
@@ -1023,7 +1023,7 @@ pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let left = has(host, "tab-13") && has(host, "tab-18");
     checks.check("far down the list, what it left is seen going", left, ());
     run(host, target, 1.);
-    checks.check("and then those near that", near(host)[..4] == [18, 16, 17, 15], near(host));
+    checks.check("and then those near that", near(host)[..4] == [18, 17, 16, 15], near(host));
     // The pointer may be what has the UI work out where they end up.
     host.key(Key::Up, Mods::NONE);
     host.frame(target);

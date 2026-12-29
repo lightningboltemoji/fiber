@@ -527,6 +527,9 @@ typedef struct {
 size_t fiber_ui_cards(FiberUi*, FiberUiCard* cards, size_t capacity);
 // Then, the tab whose page is behind them all, or 0 for the one that was.
 int32_t fiber_ui_backdrop(FiberUi*);
+// How wide a page's card is, of the window's width. 0 for a window too small for
+// cards.
+float fiber_ui_card_share(FiberUi*);
 // Writes up to `capacity` of the tabs whose pictures are to be ready, the likeliest
 // to show first, and returns how many.
 size_t fiber_ui_near_tabs(FiberUi*, int32_t* tabs, size_t capacity);

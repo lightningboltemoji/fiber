@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -10,6 +11,7 @@
 #include "base/functional/callback.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/timer/timer.h"
 #include "fiber/browser/column/page_pictures.h"
 #include "ui/gfx/image/image.h"
 
@@ -17,9 +19,10 @@ namespace fiber {
 
 class CardPicture;
 
-// The pictures that a window's cards show now, or may next. A whole one is
-// megabytes once it can be drawn, so that's only for those that are about to.
-// More have a small one, for when the user goes past them quicker than that.
+// The pictures that a window's cards show now, or may next. A whole one is as
+// sharp as the page, and tens of megabytes once it can be drawn, so that's only
+// for those that are about to. More have a small one, for when the user goes
+// past them quicker than that.
 class CardPictures {
  public:
   // `changed` runs once there's a picture that there wasn't.
@@ -53,6 +56,10 @@ class CardPictures {
   using Pictures = std::map<int32_t, scoped_refptr<CardPicture>>;
 
   bool IsNear(int32_t tab, PictureSize size) const;
+  size_t MostWhole() const;
+  void FindWhole();
+  // Those that aren't near any more.
+  void LetGo();
   void Find(int32_t tab, PictureSize size);
   void DidFind(int32_t tab,
                PictureSize size,
@@ -64,6 +71,11 @@ class CardPictures {
   Pictures small_;
   // The last few, latest first.
   std::vector<Face> faces_;
+  // Those that are being made ready.
+  std::set<int32_t> finding_;
+  // What the last whole one took.
+  size_t whole_bytes_ = 0;
+  base::OneShotTimer passes_;
   base::WeakPtrFactory<CardPictures> weak_factory_{this};
 };
 

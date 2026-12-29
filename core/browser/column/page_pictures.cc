@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "base/functional/bind.h"
+#include "base/memory/ref_counted_memory.h"
 #include "base/memory/weak_ptr.h"
 #include "base/task/bind_post_task.h"
 #include "base/task/thread_pool.h"
@@ -26,6 +27,7 @@
 #include "third_party/skia/include/effects/SkImageFilters.h"
 #include "ui/gfx/codec/jpeg_codec.h"
 #include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/size_conversions.h"
 
 namespace fiber {
 
@@ -44,9 +46,12 @@ constexpr float kBackdropBlur = 5;
 // Of the page's own light.
 constexpr float kBackdropLight = 0.38;
 
+// Shared with whoever decompresses it, as a copy would take a while.
+using Jpeg = scoped_refptr<base::RefCountedBytes>;
+
 struct Taken {
-  std::vector<uint8_t> whole;
-  std::vector<uint8_t> small;
+  Jpeg whole;
+  Jpeg small;
   SkBitmap backdrop;
 };
 
@@ -55,7 +60,7 @@ class PagePicture : public content::WebContentsUserData<PagePicture>,
  public:
   ~PagePicture() override = default;
 
-  void Take(base::OnceClosure done);
+  void Take(float scale, base::OnceClosure done);
   const Taken& taken() const { return taken_; }
 
  private:
@@ -73,6 +78,7 @@ class PagePicture : public content::WebContentsUserData<PagePicture>,
   void Finish();
 
   Taken taken_;
+  float scale_ = 1;
   base::OnceClosure done_;
   // For the page to draw something, and then the rest.
   base::OneShotTimer wait_;
@@ -140,19 +146,21 @@ SkBitmap Shrink(const SkBitmap& picture) {
 
 Taken Compress(const SkBitmap& picture) {
   auto encode = [](const SkBitmap& picture) {
-    return gfx::JPEGCodec::Encode(picture, kQuality)
-        .value_or(std::vector<uint8_t>());
+    return base::MakeRefCounted<base::RefCountedBytes>(
+        gfx::JPEGCodec::Encode(picture, kQuality)
+            .value_or(std::vector<uint8_t>()));
   };
   return {.whole = encode(picture),
           .small = encode(Shrink(picture)),
           .backdrop = MakeBackdrop(picture)};
 }
 
-scoped_refptr<CardPicture> Decompress(const std::vector<uint8_t>& jpeg) {
-  return CardPicture::Make(gfx::JPEGCodec::Decode(jpeg));
+scoped_refptr<CardPicture> Decompress(Jpeg jpeg) {
+  return CardPicture::Make(gfx::JPEGCodec::Decode(jpeg->as_vector()));
 }
 
-void PagePicture::Take(base::OnceClosure done) {
+void PagePicture::Take(float scale, base::OnceClosure done) {
+  scale_ = scale;
   // Whoever asked before is as well served by the next.
   if (done_) {
     done = std::move(done_).Then(std::move(done));
@@ -179,11 +187,11 @@ void PagePicture::Copy() {
     Finish();
     return;
   }
-  // In points, which is sharp enough for a card. One that never comes isn't
-  // waited for.
+  // One that never comes isn't waited for.
   wait_.Start(FROM_HERE, kCopyingTime, this, &PagePicture::Finish);
   view->CopyFromSurface(
-      /*src_rect=*/gfx::Rect(), size, base::TimeDelta(),
+      /*src_rect=*/gfx::Rect(), gfx::ScaleToCeiledSize(size, scale_),
+      base::TimeDelta(),
       base::BindPostTaskToCurrentDefault(
           base::BindOnce(&PagePicture::DidCopy, weak_factory_.GetWeakPtr())));
 }
@@ -215,14 +223,16 @@ void PagePicture::Finish() {
 
 }  // namespace
 
-void TakePagePicture(content::WebContents* contents, base::OnceClosure done) {
+void TakePagePicture(content::WebContents* contents,
+                     float scale,
+                     base::OnceClosure done) {
   // The UI draws what's in Fiber's New Tab page.
   if (IsEmptyNewTabPage(contents)) {
     std::move(done).Run();
     return;
   }
   PagePicture::CreateForWebContents(contents);
-  PagePicture::FromWebContents(contents)->Take(std::move(done));
+  PagePicture::FromWebContents(contents)->Take(scale, std::move(done));
 }
 
 void GetPagePicture(content::WebContents* contents,
@@ -230,11 +240,11 @@ void GetPagePicture(content::WebContents* contents,
                     base::OnceCallback<void(scoped_refptr<CardPicture>)> done) {
   const PagePicture* page =
       contents ? PagePicture::FromWebContents(contents) : nullptr;
-  if (!page || page->taken().whole.empty()) {
+  if (!page || !page->taken().whole || !page->taken().whole->size()) {
     std::move(done).Run(nullptr);
     return;
   }
-  const std::vector<uint8_t>& jpeg =
+  const Jpeg& jpeg =
       size == PictureSize::kSmall ? page->taken().small : page->taken().whole;
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::TaskPriority::USER_BLOCKING},

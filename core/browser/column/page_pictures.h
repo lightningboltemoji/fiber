@@ -20,8 +20,10 @@ class CardPicture;
 // Takes one of the page as it is now, or if it has yet to draw anything, as
 // it's still loading, once it has. Then runs `done`, whether it could or not.
 // It's to stay in a window until then, though not in sight: on the Mac it
-// doesn't draw anywhere else.
-void TakePagePicture(content::WebContents* contents, base::OnceClosure done);
+// doesn't draw anywhere else. `scale` is how many pixels a point of it has.
+void TakePagePicture(content::WebContents* contents,
+                     float scale,
+                     base::OnceClosure done);
 
 // A small one is soon ready and takes little, for a card that's passing.
 enum class PictureSize { kSmall, kWhole };

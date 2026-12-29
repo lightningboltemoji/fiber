@@ -28,6 +28,8 @@ class CardPicture : public base::RefCountedThreadSafe<CardPicture> {
 
   // Empty for one that fills its card.
   const gfx::SizeF& size() const { return size_; }
+  // What it takes, as it's ready to be drawn.
+  size_t bytes() const { return bytes_; }
   // How much of it, across and down, fills a card that big without stretching.
   float ShownWidth(const gfx::SizeF& card) const;
   float ShownHeight(const gfx::SizeF& card) const;
@@ -47,6 +49,7 @@ class CardPicture : public base::RefCountedThreadSafe<CardPicture> {
   gfx::SizeF size_;
   // Its width by its height.
   float shape_ = 1;
+  size_t bytes_ = 0;
 #if BUILDFLAG(IS_MAC)
   gfx::ScopedIOSurface surface_;
 #else
