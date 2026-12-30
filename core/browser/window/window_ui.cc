@@ -912,6 +912,11 @@ void WindowUI::PlacePages() {
                                           : PagesView::Page::Place::kFront});
     }
   };
+  if (!GetPages().BoundsOf(contents_).IsEmpty()) {
+    // Until SetSplit() and SetPeeks(), those may be the last tab's. Out of the
+    // window for even that long, a page has to draw anew, and flashes.
+    add(contents_);
+  }
   add(card_page_.get());
   add(card_peek_.get());
   for (const auto& page : drawing_pages_) {
