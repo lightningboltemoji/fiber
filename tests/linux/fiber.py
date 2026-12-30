@@ -308,6 +308,7 @@ def go_prompts(pointer):
     key("w", "CTRL")
     time.sleep(1.4)
     shot("38-leave")
+    check("Fiber asks before a page is left", blue_button() is not None)
     key("Escape")
     time.sleep(0.4)
     check("a page can have you stay", pages() == ["ask", "first"], pages())

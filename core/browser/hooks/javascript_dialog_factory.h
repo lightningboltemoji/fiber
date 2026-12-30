@@ -27,7 +27,7 @@ base::WeakPtr<javascript_dialogs::TabModalDialogView> ShowJavaScriptDialog(
 
 // Makes Fiber's UI show the JavaScript dialogs Chrome shows app-modally, every
 // page's beforeunload prompt among them. Called by
-// ChromeBrowserMainParts::PreProfileInit(), on the Mac.
+// ChromeBrowserMainParts::PreProfileInit().
 void InstallAppModalDialogFactory();
 
 }  // namespace fiber

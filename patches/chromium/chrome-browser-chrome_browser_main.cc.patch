@@ -1,25 +1,30 @@
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index 4c1f15640f..fe38625d9b 100644
+index 4c1f15640f..bc055aefed 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
-@@ -235,6 +235,7 @@
- #include "chrome/browser/ui/cocoa/keystone_infobar_delegate.h"
- #include "chrome/browser/ui/tabs/tab_strip_model.h"
- #include "chrome/browser/ui/ui_features.h"
-+#include "fiber/browser/hooks/javascript_dialog_factory.h"
+@@ -242,6 +242,10 @@
+ #endif
+ #endif  // BUILDFLAG(IS_MAC)
  
- #if defined(ARCH_CPU_X86_64)
- #include "base/mac/mac_util.h"
-@@ -1606,12 +1607,8 @@ void ChromeBrowserMainParts::PreProfileInit() {
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++#include "fiber/browser/hooks/javascript_dialog_factory.h"
++#endif
++
+ #if (BUILDFLAG(IS_MAC) && defined(ARCH_CPU_X86_64)) || \
+     BUILDFLAG(CHROME_FOR_TESTING)
+ #include "base/logging.h"
+@@ -1605,13 +1609,9 @@ void ChromeBrowserMainParts::PreProfileInit() {
+   javascript_dialog_extensions_client::InstallClient();
  #endif
  
- #if BUILDFLAG(IS_MAC)
+-#if BUILDFLAG(IS_MAC)
 -  if (base::FeatureList::IsEnabled(features::kViewsJSAppModalDialog) ||
 -      headless::IsHeadlessMode()) {
 -    InstallChromeJavaScriptAppModalDialogViewFactory();
 -  } else {
 -    InstallChromeJavaScriptAppModalDialogViewCocoaFactory();
 -  }
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  // Fiber: Fiber's app-modal JavaScript dialogs, in place of Chrome's.
 +  fiber::InstallAppModalDialogFactory();
  #else

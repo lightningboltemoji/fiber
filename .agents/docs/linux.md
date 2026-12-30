@@ -27,7 +27,6 @@ Fiber builds for Linux, x64 and ARM, from the same `core/` and `patches/` as the
 - Drawing without the main thread waiting for the GPU: `fiber_ui_frame()` waits, which on a Radeon iGPU is most of 21 ms a frame.
 - A UI library without what it doesn't use of Rune.
 - A least window size that leaves room for the page beside docked DevTools.
-- Fiber's prompt for leaving a site. `ChromeBrowserMainParts::PreProfileInit()` installs Chrome's views dialog there, for `beforeunload` and other app-modal JavaScript dialogs.
 - The Share menu, which stands in for Chrome's sharing hub.
 - An Escape that a peek's page listens for but doesn't cancel being the page's: it closes the peek.
 
