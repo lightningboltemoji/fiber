@@ -4,10 +4,11 @@
 #import <AppKit/AppKit.h>
 
 // Moves a page evenly while it coasts after a flick. macOS says how far it has
-// gone in whole points, and not at every refresh of a 120 Hz display: some 113
-// times a second at first, then 60, and at the end 30 and 15. A page that goes
-// by that is seen to stop and start. This takes the events, and has the page
-// glide along the curve that they're on.
+// gone in whole points, and less often the slower it goes: at each refresh of a
+// 120 Hz display at first, then at every second, fourth and eighth. With some
+// displays it leaves out others too. A page that goes by that is seen to stop
+// and start. This takes the events, and has the page glide along the curve that
+// they're on.
 @interface FiberEvenMomentum : NSObject
 
 // The view that scrolls, which gets the events by -scrollWheel:.
