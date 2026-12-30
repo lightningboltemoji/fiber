@@ -321,6 +321,7 @@ void WindowUI::SetDevTools(content::WebContents* devtools,
   devtools_ = devtools ? devtools->GetWeakPtr() : nullptr;
   devtools_strategy_.CopyFrom(strategy);
   if (devtools) {
+    retiring_page_ = nullptr;
     DropLeftPages();
   }
   SetRoomForDevTools(devtools ? MinDevToolsSize(strategy.dock_side())
@@ -393,6 +394,12 @@ void WindowUI::WillClosePeek(int32_t tab_id, const SkBitmap& snapshot) {
 }
 
 void WindowUI::PlacePeek(const FiberUiPanel* card, float cover) {
+  if (card && !peek_ && devtools_) {
+    // DevTools have docked as it grew into a tab, and its page would be
+    // stretched over them.
+    card = nullptr;
+    cover = 0;
+  }
   if (!card && retiring_page_) {
     retiring_page_ = nullptr;
     PlacePages();

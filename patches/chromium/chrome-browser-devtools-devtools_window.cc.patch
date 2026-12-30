@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/devtools/devtools_window.cc b/chrome/browser/devtools/devtools_window.cc
-index e4b424d2f8..0a5b7b6431 100644
+index e4b424d2f8..fb1c4a112d 100644
 --- a/chrome/browser/devtools/devtools_window.cc
 +++ b/chrome/browser/devtools/devtools_window.cc
 @@ -103,6 +103,7 @@
@@ -19,11 +19,13 @@ index e4b424d2f8..0a5b7b6431 100644
      main_web_contents_->SetInitialFocus();
      inspected_window->Show();
      // On Aura, focusing once is not enough. Do it again.
-@@ -1520,7 +1523,10 @@ DevToolsWindow* DevToolsWindow::Create(
+@@ -1520,7 +1523,12 @@ DevToolsWindow* DevToolsWindow::Create(
  #endif  // BUILDFLAG(IS_MAC)
      DevtoolsUIController* devtools_ui_controller =
          browser ? DevtoolsUIController::From(browser) : nullptr;
 -    if (!devtools_ui_controller || !devtools_ui_controller->CanDockDevtools()) {
++    // Fiber: a peek has no room for DevTools.
++    fiber::WillOpenDevTools(browser, inspected_web_contents);
 +    // Fiber: Fiber's windows dock DevTools themselves.
 +    if (!fiber::CanDockDevTools(browser) &&
 +        (!devtools_ui_controller ||

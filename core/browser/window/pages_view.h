@@ -12,6 +12,7 @@
 #include "fiber/frontend/fiber_ui.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/rounded_corners_f.h"
 #include "ui/gfx/geometry/size.h"
 
 namespace content {
@@ -89,7 +90,7 @@ class PagesView {
   // From the back to the front, over the pages or under them.
   virtual void ShowCards(const std::vector<Card>& cards) = 0;
   // Rounds the corners of the page as it's shown, or for null as its place
-  // does.
+  // does. Those where it meets its DevTools stay square.
   virtual void Round(content::WebContents* contents, const float* radius) = 0;
   // Shows the page that far right of where it is, but not past its place.
   virtual void Slide(content::WebContents* contents, float x) = 0;
@@ -107,6 +108,10 @@ class PagesView {
   virtual float RadiusAt(Page::Place place) const = 0;
 
   const std::vector<Page>& pages() const { return pages_; }
+  // `radius` at each of the page's corners, but for those where it meets its
+  // DevTools.
+  gfx::RoundedCornersF CornersOf(content::WebContents* contents,
+                                 float radius) const;
   // Whether DevTools have it out of sight.
   bool IsHidden(content::WebContents* contents) const;
   // Places all of them, as when the size changes.

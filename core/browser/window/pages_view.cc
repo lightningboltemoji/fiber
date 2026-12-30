@@ -52,6 +52,24 @@ float PagesView::RadiusOf(content::WebContents* contents) const {
   return page != pages_.end() ? RadiusAt(page->place) : 0;
 }
 
+gfx::RoundedCornersF PagesView::CornersOf(content::WebContents* contents,
+                                          float radius) const {
+  auto devtools =
+      std::ranges::find(pages_, Page::Place::kDevTools, &Page::place);
+  if (contents != inspected_ || devtools == pages_.end()) {
+    return gfx::RoundedCornersF(radius);
+  }
+  const gfx::Rect page = BoundsOf(contents);
+  // DevTools go on under the page, so they have all of its place.
+  const gfx::Rect place = BoundsOf(devtools->contents);
+  const float left = page.x() == place.x() ? radius : 0;
+  const float right = page.right() == place.right() ? radius : 0;
+  const bool top = page.y() == place.y();
+  const bool bottom = page.bottom() == place.bottom();
+  return gfx::RoundedCornersF(top ? left : 0, top ? right : 0,
+                              bottom ? right : 0, bottom ? left : 0);
+}
+
 bool PagesView::IsHidden(content::WebContents* contents) const {
   return contents == inspected_ && strategy_.hide_inspected_contents();
 }
@@ -76,6 +94,7 @@ void PagesView::LayOut() {
   }
   for (size_t i = 0; i < pages_.size(); ++i) {
     PlacePage(pages_[i].contents, bounds_[i]);
+    Round(pages_[i].contents, nullptr);
   }
   delegate_->OnPagesPlaced();
 }

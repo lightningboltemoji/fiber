@@ -112,8 +112,6 @@ void PagesViewLinux::ShowPages() {
     if (shown != pages()) {
       return;
     }
-    view->holder()->SetNativeViewCornerRadii(
-        gfx::RoundedCornersF(RadiusAt(page.place)));
     view->SetVisible(!IsHidden(page.contents));
     if (page.leaves || page.place == Page::Place::kPeek ||
         page.place == Page::Place::kFront) {
@@ -193,8 +191,8 @@ void PagesViewLinux::Round(content::WebContents* contents,
   // They're scaled with the page.
   const float scale =
       view->holder()->native_view()->transform().To2dScale().x();
-  view->holder()->SetNativeViewCornerRadii(gfx::RoundedCornersF(
-      radius && scale > 0 ? *radius / scale : RadiusOf(contents)));
+  view->holder()->SetNativeViewCornerRadii(CornersOf(
+      contents, radius && scale > 0 ? *radius / scale : RadiusOf(contents)));
 }
 
 void PagesViewLinux::Slide(content::WebContents* contents, float x) {

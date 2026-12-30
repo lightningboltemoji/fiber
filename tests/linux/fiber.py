@@ -1185,6 +1185,22 @@ def go_devtools(pointer):
     check("DevTools dock under the page", shorter and len(windows()) == 1, heights["first"])
     time.sleep(1)
     shot("70-devtools")
+    (left, top), _ = window()["at"], window()["size"]
+    key("s", "CTRL")
+    time.sleep(0.8)
+    shot("70-devtools-card")
+    page = card()
+    x, y = page[0] - left, page[1] - top
+    bottom = y + page[3] * heights["first"] / whole
+    at = lambda x, y: pixel(round(x), round(y))
+    is_page = lambda color: color in [(0x11, 0x77, 0x44), (0x33, 0x66, 0xCC)]
+    # Its scroll bar is at the other one.
+    corner = at(x + 2, bottom - 3)
+    check("on its card, the page is square where it meets them", is_page(corner), corner)
+    corners = [at(x + across, y + 1) for across in (1, page[2] - 2)]
+    check("and round at the card's corners", not any(map(is_page, corners)), corners)
+    key("Escape")
+    time.sleep(0.6)
     key("i", "CTRL|SHIFT")
     check("and undock from it", until(lambda: heights["first"], whole) == whole, whole)
     time.sleep(0.5)
@@ -1287,6 +1303,27 @@ def go_peek(pointer):
     time.sleep(1)
     shot("76-peek-expanded")
     check("expanded, it fills the window", pixel(4, 300) == (255, 255, 255), pixel(4, 300))
+    key("w", "CTRL")
+    until(pages, both[:2])
+    time.sleep(0.6)
+    pointer.click(left + width * 0.3, top + height * 0.6)
+    until(title, "Words page")
+    time.sleep(1)
+    # Down through the first word of each line.
+    words = round(left) + 90, round(top), 30, round(height * 0.5)
+    strip, frames = motion.watch(words, 1.5, lambda: key("i", "CTRL|SHIFT"))
+    across, down, stride = strip.size
+    is_dark = lambda row: any(max(row[i : i + 3]) < 60 for i in range(0, across * 4, 4))
+    rows = lambda pixels: (pixels[y * stride : y * stride + across * 4] for y in range(down))
+    line = lambda pixels: max(map(len, "".join("x" if is_dark(row) else " " for row in rows(pixels)).split()), default=0)
+    lines = [line(pixels) for _, pixels in frames]
+    check("DevTools never stretch a peek's page", len(lines) > 9 and 0 < max(lines) <= lines[-1] + 2, lines)
+    shot("77-peek-devtools")
+    check("DevTools make it a tab", pixel(4, 300) == (255, 255, 255), pixel(4, 300))
+    check("and dock under it", pixel(4, -40) != (255, 255, 255) and len(windows()) == 1, pixel(4, -40))
+    key("i", "CTRL|SHIFT")
+    whole = until(lambda: pixel(4, 300) == pixel(4, -40) == (255, 255, 255), True)
+    check("which it still is without them", whole, (pixel(4, 300), pixel(4, -40)))
     key("w", "CTRL")
     until(pages, both[:2])
     key("w", "CTRL")

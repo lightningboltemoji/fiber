@@ -34,7 +34,7 @@ constexpr int kNewFrames = 2;
 // Returns whether it has to settle() there afterwards.
 - (BOOL)move:(NSRect)place ofSize:(NSSize)size;
 - (void)settle;
-- (void)round:(CGFloat)radius;
+- (void)round:(const gfx::RoundedCornersF&)corners;
 - (void)slide:(CGFloat)x;
 - (void)cover:(CGFloat)cover blur:(CGFloat)blur dimming:(CGFloat)dimming;
 // Leaves it as it was, for wherever it goes next.
@@ -136,10 +136,20 @@ constexpr int kNewFrames = 2;
   [CATransaction commit];
 }
 
-- (void)round:(CGFloat)radius {
+// Each is as round as the others, or square.
+- (void)round:(const gfx::RoundedCornersF&)corners {
+  // By the view's own coordinates, which go up.
+  CACornerMask rounded = 0;
+  rounded |= corners.upper_left() ? kCALayerMinXMaxYCorner : 0;
+  rounded |= corners.upper_right() ? kCALayerMaxXMaxYCorner : 0;
+  rounded |= corners.lower_right() ? kCALayerMaxXMinYCorner : 0;
+  rounded |= corners.lower_left() ? kCALayerMinXMinYCorner : 0;
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
-  _clip.layer.cornerRadius = radius;
+  _clip.layer.maskedCorners = rounded;
+  _clip.layer.cornerRadius =
+      std::max({corners.upper_left(), corners.upper_right(),
+                corners.lower_right(), corners.lower_left()});
   [CATransaction commit];
 }
 
@@ -341,7 +351,6 @@ void PagesViewMac::ShowPages() {
         pane.frame = container_.bounds;
         panes_[page.contents.get()] = pane;
       }
-      [pane round:RadiusAt(page.place)];
       pane.hidden = IsHidden(page.contents);
       // Moving a view that's in its place already would take its focus.
       if (container_.subviews.lastObject != pane &&
@@ -438,7 +447,8 @@ void PagesViewMac::Settle() {
 }
 
 void PagesViewMac::Round(content::WebContents* contents, const float* radius) {
-  [PaneFor(contents) round:radius ? *radius : RadiusOf(contents)];
+  [PaneFor(contents)
+      round:CornersOf(contents, radius ? *radius : RadiusOf(contents))];
 }
 
 void PagesViewMac::Slide(content::WebContents* contents, float x) {
