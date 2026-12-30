@@ -1,6 +1,7 @@
 #include "fiber/browser/window/pages_view_linux.h"
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <utility>
 
@@ -142,13 +143,23 @@ void PagesViewLinux::Transform(content::WebContents* contents,
   if (!view) {
     return;
   }
+  ui::Layer* layer = view->holder()->native_view()->layer();
   gfx::Transform transform;
   if (card && !view->bounds().IsEmpty()) {
+    float width = card->width, height = card->height;
+    if (layer->layer_blur() > 0) {
+      // In whole pixels: the blur goes on past an edge with the last of them,
+      // and one that's only partly covered would have the edge fade, by more or
+      // less with each frame.
+      const float scale = layer->device_scale_factor();
+      width = std::round(width * scale) / scale;
+      height = std::round(height * scale) / scale;
+    }
     transform.Translate(card->x - view->x(), card->y - view->y());
-    transform.Scale(card->width / view->width(), card->height / view->height());
+    transform.Scale(width / view->width(), height / view->height());
   }
   view->holder()->native_view()->SetTransform(transform);
-  view->holder()->native_view()->layer()->SetOpacity(card ? card->opacity : 1);
+  layer->SetOpacity(card ? card->opacity : 1);
 }
 
 void PagesViewLinux::SetBackdrop(const SkBitmap& picture) {

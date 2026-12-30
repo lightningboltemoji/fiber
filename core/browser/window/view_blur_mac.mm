@@ -37,6 +37,8 @@ NSString* const kRadiusKeyPath = @"filters.blur.inputRadius";
   if (!layer || _view.contentFilters.count == 0) {
     return;
   }
+  // Its window may have gone to another display.
+  layer.rasterizationScale = _view.window.backingScaleFactor ?: 1;
   NSNumber* from =
       [layer.presentationLayer ?: layer valueForKeyPath:kRadiusKeyPath];
   [CATransaction begin];
@@ -78,13 +80,18 @@ NSString* const kRadiusKeyPath = @"filters.blur.inputRadius";
   blur.name = @"blur";
   _view.layerUsesCoreImageFilters = YES;
   _view.contentFilters = @[ clamp, blur ];
+  // Blurs it as it is, rather than where it shows: unless its edges are on
+  // whole pixels there, the clamp extends the transparency past them, and
+  // they'd flash as the view moves.
+  _view.layer.shouldRasterize = YES;
 }
 
-// It costs an offscreen pass over the view every frame, so it's only on while
-// there's a blur.
+// It costs an offscreen pass over the view each time that changes, so it's only
+// on while there's a blur.
 - (void)removeFilter {
   [_view.layer removeAnimationForKey:@"blur"];
   _view.contentFilters = @[];
+  _view.layer.shouldRasterize = NO;
 }
 
 @end

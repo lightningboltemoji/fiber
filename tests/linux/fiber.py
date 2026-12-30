@@ -1239,6 +1239,11 @@ def go_peek(pointer):
         path = [edge[0] for edge in edges if edge]
         back = max((way * (a - b) for a, b in zip(path, path[1:])), default=99)
         check(f"{name}, its page never jumps the other way", len(path) > 20 and back <= 1, back)
+        # In the last pixels before its right edge.
+        reds = [[c[2] for c in zip(*[iter(pixels)] * 4) if c[2] > 0x5C and c[1] < 0x5C] for _, pixels in frames]
+        reds = [red for on_row in reds for red in on_row[-20:-2]]
+        faded = max(reds, default=99) - min(reds, default=0)
+        check(f"{name}, the page behind doesn't fade at its edge", faded <= 2, faded)
         time.sleep(0.5)
     open_tabs(2)
     shot("73-peek-in-tabs")
