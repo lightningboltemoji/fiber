@@ -44,21 +44,26 @@ class CardPictures {
   // Of a page that's now laid out as large as `page`. It's a soft one until
   // there's one of it like that, and null for a tab without any.
   scoped_refptr<CardPicture> Get(int32_t tab, const gfx::Size& page);
+  // Whether that's from before the tab was restored (see IsPictureSaved()).
+  bool IsSaved(int32_t tab) const;
   // The tab's page has been taken a picture of, or its peek's, or it has
   // another peek, or none.
   void Refresh(int32_t tab);
-  // For a page that there's no picture of: its icon and title, or if it has
-  // neither, as it's gone, those it last had. `key` is as the card's.
+  // For a page that there's no picture of, or only a saved one, `behind`: its
+  // icon and title, or if it has neither, as it's gone, those it last had.
+  // `key` is as the card's.
   scoped_refptr<CardPicture> GetFace(const std::string& key,
                                      const std::u16string& title,
                                      const gfx::Image& icon,
-                                     float scale);
+                                     float scale,
+                                     scoped_refptr<CardPicture> behind);
 
  private:
   struct Face {
     std::string key;
     std::u16string title;
     gfx::Image icon;
+    scoped_refptr<CardPicture> behind;
     scoped_refptr<CardPicture> picture;
   };
 

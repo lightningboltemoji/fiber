@@ -101,18 +101,19 @@ CGColorRef PlainColor() {
     [_soft addAnimation:fade forKey:@"opacity"];
   }
   _shown = card.picture;
-  if (_look != card.look) {
-    _look = card.look;
-    const bool fills = _look && _look->size().IsEmpty();
-    id contents = _look ? (__bridge id)_look->surface() : nil;
-    _picture.contents = fills ? contents : nil;
-    _face.contents = fills ? nil : contents;
+  const bool isNew = _look != card.look;
+  _look = card.look;
+  const fiber::CardPicture* filling = _look ? _look->filling() : nullptr;
+  if (isNew) {
+    _picture.contents = filling ? (__bridge id)filling->surface() : nil;
+    _face.contents =
+        _look && filling != _look.get() ? (__bridge id)_look->surface() : nil;
   }
-  if (_look && _look->size().IsEmpty()) {
+  if (filling) {
     // Its top left, for a card of another shape.
     const gfx::SizeF size(place.width, place.height);
     _picture.contentsRect =
-        CGRectMake(0, 0, _look->ShownWidth(size), _look->ShownHeight(size));
+        CGRectMake(0, 0, filling->ShownWidth(size), filling->ShownHeight(size));
   }
   if (_look && !_look->size().IsEmpty() && window.width > 0) {
     // As small as the page would be.

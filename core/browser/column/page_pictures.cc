@@ -5,9 +5,11 @@
 #include <utility>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/memory/ref_counted_memory.h"
 #include "base/memory/weak_ptr.h"
+#include "base/strings/string_view_util.h"
 #include "base/task/bind_post_task.h"
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
@@ -21,6 +23,7 @@
 #include "fiber/browser/column/card_picture.h"
 #include "fiber/browser/new_tab/new_tab_page.h"
 #include "fiber/browser/peek/peek_look.h"
+#include "fiber/browser/sessions/tab_extra_data.h"
 #include "third_party/skia/include/core/SkCanvas.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkColorFilter.h"
@@ -38,6 +41,9 @@ namespace fiber {
 
 namespace {
 
+// In a tab's session.
+constexpr char kSoftKey[] = "fiber_soft_picture";
+
 constexpr int kQuality = 85;
 // How long a page has to draw anything, and to then draw the rest of it.
 constexpr base::TimeDelta kDrawingTime = base::Seconds(15);
@@ -52,6 +58,8 @@ constexpr float kBackdropBlur = 5;
 constexpr float kSoftBlur = 2.5;
 // Of the page's own light.
 constexpr float kBackdropLight = 0.38;
+// Of a saved one's own, for its page's title to be read over it.
+constexpr float kSavedLight = 0.45;
 // A little darker than a card with no picture.
 constexpr SkColor kPlainBackdrop = SkColorSetRGB(0x1a, 0x1a, 0x1d);
 
@@ -64,11 +72,14 @@ constexpr SkColor kPlainPeek = SkColorSetRGB(0x2a, 0x2a, 0x2e);
 using Jpeg = scoped_refptr<base::RefCountedBytes>;
 
 struct Taken {
+  // Null, as is `small`, if it's only a saved one.
   Jpeg whole;
   Jpeg small;
   SkBitmap soft;
   SkBitmap backdrop;
   gfx::Size page;
+  // `soft`, as the tab's session has it: a JPEG.
+  std::string saved;
 };
 
 class PagePicture : public content::WebContentsUserData<PagePicture>,
@@ -77,7 +88,10 @@ class PagePicture : public content::WebContentsUserData<PagePicture>,
   ~PagePicture() override = default;
 
   void Take(float scale, base::OnceClosure done);
-  const Taken& taken() const { return taken_; }
+  const Taken& taken();
+  const std::string& saved() const { return taken_.saved; }
+  void Restore(std::string saved) { taken_ = {.saved = std::move(saved)}; }
+  void MoveTo(PagePicture& other) { other.taken_ = std::move(taken_); }
 
  private:
   friend WebContentsUserData;
@@ -199,12 +213,14 @@ Taken Compress(const SkBitmap& picture, const gfx::Size& page) {
         gfx::JPEGCodec::Encode(picture, kQuality)
             .value_or(std::vector<uint8_t>()));
   };
+  const SkBitmap soft = Soften(picture);
   return {.whole = encode(picture),
           .small = encode(Shrink(picture)),
-          .soft = Soften(picture),
+          .soft = soft,
           .backdrop = Blur(picture, kBlurredWidth, kBackdropBlur,
                            Darken(kBackdropLight)),
-          .page = page};
+          .page = page,
+          .saved = std::string(base::as_string_view(*encode(soft)))};
 }
 
 scoped_refptr<CardPicture> Decompress(Jpeg jpeg, const gfx::Size& page) {
@@ -230,6 +246,23 @@ scoped_refptr<CardPicture> DecompressBoth(Jpeg jpeg,
   const bool is_current = !peek || peek_page == GetPeekBounds(page).size();
   return CardPicture::MakeOfPage(both, is_current ? page : gfx::Size(),
                                  /*is_soft=*/false);
+}
+
+const Taken& PagePicture::taken() {
+  // A saved one is only decompressed once it's to be shown, as a whole
+  // session's are restored at once.
+  if (taken_.soft.drawsNothing() && !taken_.saved.empty()) {
+    const SkBitmap soft =
+        gfx::JPEGCodec::Decode(base::as_byte_span(taken_.saved));
+    if (soft.drawsNothing()) {
+      taken_.saved.clear();
+    } else {
+      taken_.soft = Blur(soft, soft.width(), /*blur=*/0, Darken(kSavedLight));
+      taken_.backdrop =
+          Blur(soft, soft.width(), kBackdropBlur, Darken(kBackdropLight));
+    }
+  }
+  return taken_;
 }
 
 void PagePicture::Take(float scale, base::OnceClosure done) {
@@ -285,6 +318,7 @@ void PagePicture::DidCopy(const gfx::Size& page,
 
 void PagePicture::Set(Taken taken) {
   taken_ = std::move(taken);
+  SaveTabExtraData(web_contents(), kSoftKey, taken_.saved);
   Finish();
 }
 
@@ -296,7 +330,7 @@ void PagePicture::Finish() {
 }
 
 const Taken* TakenOf(content::WebContents* contents) {
-  const PagePicture* page =
+  PagePicture* page =
       contents ? PagePicture::FromWebContents(contents) : nullptr;
   return page ? &page->taken() : nullptr;
 }
@@ -349,7 +383,7 @@ scoped_refptr<CardPicture> GetSoftPicture(content::WebContents* contents,
     return nullptr;
   }
   SkBitmap soft = page->soft;
-  if (peek && !soft.drawsNothing()) {
+  if (peek && !soft.drawsNothing() && !IsPictureSaved(contents)) {
     const Taken* over = TakenOf(peek);
     soft = Lay(over ? over->soft : SkBitmap(),
                Blur(soft, soft.width(), /*blur=*/0, DarkenUnderPeek()),
@@ -360,6 +394,11 @@ scoped_refptr<CardPicture> GetSoftPicture(content::WebContents* contents,
 
 SkBitmap Soften(const SkBitmap& picture) {
   return Blur(picture, kBlurredWidth, kSoftBlur, Darken(1));
+}
+
+bool IsPictureSaved(content::WebContents* contents) {
+  const Taken* page = TakenOf(contents);
+  return page && !page->whole && !page->saved.empty();
 }
 
 SkBitmap GetPageBackdrop(content::WebContents* contents) {
@@ -373,6 +412,31 @@ SkBitmap GetPlainBackdrop() {
   backdrop.eraseColor(kPlainBackdrop);
   backdrop.setImmutable();
   return backdrop;
+}
+
+void MovePagePicture(content::WebContents* from, content::WebContents* to) {
+  if (PagePicture* picture = PagePicture::FromWebContents(from)) {
+    PagePicture::CreateForWebContents(to);
+    picture->MoveTo(*PagePicture::FromWebContents(to));
+  }
+}
+
+void AddPictureExtraData(content::WebContents* contents,
+                         std::map<std::string, std::string>& extra_data) {
+  const PagePicture* picture = PagePicture::FromWebContents(contents);
+  if (picture && !picture->saved().empty()) {
+    extra_data[kSoftKey] = picture->saved();
+  }
+}
+
+void RestorePictureExtraData(
+    content::WebContents* contents,
+    const std::map<std::string, std::string>& extra_data) {
+  if (auto saved = extra_data.find(kSoftKey);
+      saved != extra_data.end() && !saved->second.empty()) {
+    PagePicture::CreateForWebContents(contents);
+    PagePicture::FromWebContents(contents)->Restore(saved->second);
+  }
 }
 
 }  // namespace fiber

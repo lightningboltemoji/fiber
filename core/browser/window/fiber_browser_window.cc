@@ -54,6 +54,7 @@
 #include "fiber/browser/column/came_from.h"
 #include "fiber/browser/column/card_picture.h"
 #include "fiber/browser/column/column_move.h"
+#include "fiber/browser/column/page_pictures.h"
 #include "fiber/browser/downloads/downloads_wait.h"
 #include "fiber/browser/extensions/extension_windows.h"
 #include "fiber/browser/new_tab/new_tab_page.h"
@@ -1659,6 +1660,11 @@ void FiberBrowserWindow::OnTabStripModelChanged(
         closed_index_ = removed.index;
       }
     }
+  }
+  if (change.type() == TabStripModelChange::kReplaced) {
+    // Discarding a tab can replace its contents.
+    MovePagePicture(change.GetReplace()->old_contents,
+                    change.GetReplace()->new_contents);
   }
   UpdateTabs();
   ScheduleSettle();

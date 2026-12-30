@@ -29,11 +29,19 @@ class CardPicture : public base::RefCountedThreadSafe<CardPicture> {
   static scoped_refptr<CardPicture> MakeOfPage(const SkBitmap& bitmap,
                                                const gfx::Size& page,
                                                bool is_soft);
+  // With a size of its own, in the middle of `behind`, if that isn't null.
+  static scoped_refptr<CardPicture> MakeOver(scoped_refptr<CardPicture> behind,
+                                             const SkBitmap& bitmap,
+                                             const gfx::SizeF& size);
   CardPicture(const CardPicture&) = delete;
   CardPicture& operator=(const CardPicture&) = delete;
 
   // Empty for one that fills its card.
   const gfx::SizeF& size() const { return size_; }
+  // What fills the card: this, or what's behind it, which may be null.
+  const CardPicture* filling() const {
+    return size_.IsEmpty() ? this : behind_.get();
+  }
   const gfx::Size& page() const { return page_; }
   bool is_soft() const { return is_soft_; }
   // What it takes, as it's ready to be drawn.
@@ -56,6 +64,7 @@ class CardPicture : public base::RefCountedThreadSafe<CardPicture> {
   ~CardPicture();
 
   gfx::SizeF size_;
+  scoped_refptr<CardPicture> behind_;
   gfx::Size page_;
   bool is_soft_ = false;
   // Its width by its height.

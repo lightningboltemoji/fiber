@@ -1005,8 +1005,12 @@ def check_unloaded(ours):
     striped = lambda: is_near((0x33, 0x66, 0xCC)) or is_near((0x11, 0x77, 0x44))
     open_tabs(3, 0)
     key("Up")
+    # Gray, as a plain card is, isn't as far from it.
+    colorful = lambda: max(middle()) - min(middle()) > 20
+    check("a tab that hasn't loaded has a blur of its page from before", until(colorful, True, 0.6), middle())
+    shot("109-saved")
     # Rested on, but not for as long as it takes.
-    time.sleep(0.9)
+    time.sleep(0.4)
     key("Up")
     check("a tab that hasn't loaded does as it's rested on", until(striped, True), middle())
     time.sleep(2.5)

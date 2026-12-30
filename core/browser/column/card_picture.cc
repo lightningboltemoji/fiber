@@ -1,6 +1,7 @@
 #include "fiber/browser/column/card_picture.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace fiber {
 
@@ -16,6 +17,18 @@ scoped_refptr<CardPicture> CardPicture::MakeOfPage(const SkBitmap& bitmap,
   if (picture) {
     picture->page_ = page;
     picture->is_soft_ = is_soft;
+  }
+  return picture;
+}
+
+// static
+scoped_refptr<CardPicture> CardPicture::MakeOver(
+    scoped_refptr<CardPicture> behind,
+    const SkBitmap& bitmap,
+    const gfx::SizeF& size) {
+  scoped_refptr<CardPicture> picture = Make(bitmap, size);
+  if (picture) {
+    picture->behind_ = std::move(behind);
   }
   return picture;
 }

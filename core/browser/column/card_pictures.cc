@@ -34,10 +34,12 @@ constexpr gfx::Size kFaceSize(640, 108);
 constexpr int kIconSize = 56;
 constexpr int kTitleHeight = 28;
 constexpr SkColor kTitleColor = SkColorSetA(SK_ColorWHITE, 0x99);
+constexpr SkColor kTitleOverPictureColor = SkColorSetA(SK_ColorWHITE, 0xE6);
 
 scoped_refptr<CardPicture> DrawFace(const std::u16string& title,
                                     const gfx::Image& icon,
-                                    float scale) {
+                                    float scale,
+                                    scoped_refptr<CardPicture> behind) {
   gfx::Canvas canvas(kFaceSize, scale, /*is_opaque=*/false);
   if (!icon.IsEmpty()) {
     const gfx::ImageSkia image = icon.AsImageSkia();
@@ -50,8 +52,10 @@ scoped_refptr<CardPicture> DrawFace(const std::u16string& title,
   canvas.DrawStringRectWithFlags(
       title,
       gfx::FontList().Derive(5, gfx::Font::NORMAL, gfx::Font::Weight::MEDIUM),
-      kTitleColor, text, gfx::Canvas::TEXT_ALIGN_CENTER);
-  return CardPicture::Make(canvas.GetBitmap(), gfx::SizeF(kFaceSize));
+      behind ? kTitleOverPictureColor : kTitleColor, text,
+      gfx::Canvas::TEXT_ALIGN_CENTER);
+  return CardPicture::MakeOver(std::move(behind), canvas.GetBitmap(),
+                               gfx::SizeF(kFaceSize));
 }
 
 // Of tens of megabytes each, which takes a while.
@@ -144,6 +148,11 @@ scoped_refptr<CardPicture> CardPictures::Get(int32_t tab,
   return soft->second;
 }
 
+bool CardPictures::IsSaved(int32_t tab) const {
+  tabs::TabInterface* it = tabs::TabHandle(tab).Get();
+  return it && IsPictureSaved(it->GetContents());
+}
+
 void CardPictures::Refresh(int32_t tab) {
   soft_.erase(tab);
   for (PictureSize size : {PictureSize::kSmall, PictureSize::kWhole}) {
@@ -153,22 +162,25 @@ void CardPictures::Refresh(int32_t tab) {
   }
 }
 
-scoped_refptr<CardPicture> CardPictures::GetFace(const std::string& key,
-                                                 const std::u16string& title,
-                                                 const gfx::Image& icon,
-                                                 float scale) {
+scoped_refptr<CardPicture> CardPictures::GetFace(
+    const std::string& key,
+    const std::u16string& title,
+    const gfx::Image& icon,
+    float scale,
+    scoped_refptr<CardPicture> behind) {
   auto last = std::ranges::find(faces_, key, &Face::key);
   const bool is_known = last != faces_.end();
   if (is_known && ((title.empty() && icon.IsEmpty()) ||
-                   (last->title == title && last->icon == icon))) {
+                   (last->title == title && last->icon == icon &&
+                    last->behind == behind))) {
     std::rotate(faces_.begin(), last, last + 1);
     return faces_.front().picture;
   }
   if (is_known) {
     faces_.erase(last);
   }
-  faces_.insert(faces_.begin(),
-                Face{key, title, icon, DrawFace(title, icon, scale)});
+  faces_.insert(faces_.begin(), Face{key, title, icon, behind,
+                                     DrawFace(title, icon, scale, behind)});
   if (faces_.size() > kMostFaces) {
     faces_.pop_back();
   }

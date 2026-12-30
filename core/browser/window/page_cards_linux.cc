@@ -76,18 +76,21 @@ void PaintLook(scoped_refptr<CardPicture> look,
   if (!look) {
     return;
   }
-  const gfx::ImageSkia& image = look->image();
-  gfx::Rect to(size);
-  gfx::Size from = image.size();
-  if (!look->size().IsEmpty()) {
-    to.ClampToCenteredSize(gfx::ToRoundedSize(look->size()));
-  } else {
+  if (const CardPicture* filling = look->filling()) {
     // Its top left, for a card of another shape.
-    from = gfx::ScaleToFlooredSize(from, look->ShownWidth(gfx::SizeF(size)),
-                                   look->ShownHeight(gfx::SizeF(size)));
+    const gfx::Size from = gfx::ScaleToFlooredSize(
+        filling->image().size(), filling->ShownWidth(gfx::SizeF(size)),
+        filling->ShownHeight(gfx::SizeF(size)));
+    canvas->DrawImageInt(filling->image(), 0, 0, from.width(), from.height(), 0,
+                         0, size.width(), size.height(), /*filter=*/true);
   }
-  canvas->DrawImageInt(image, 0, 0, from.width(), from.height(), to.x(), to.y(),
-                       to.width(), to.height(), /*filter=*/true);
+  if (!look->size().IsEmpty()) {
+    const gfx::ImageSkia& image = look->image();
+    gfx::Rect to(size);
+    to.ClampToCenteredSize(gfx::ToRoundedSize(look->size()));
+    canvas->DrawImageInt(image, 0, 0, image.width(), image.height(), to.x(),
+                         to.y(), to.width(), to.height(), /*filter=*/true);
+  }
 }
 
 void PaintEdge(float radius, gfx::Canvas* canvas, const gfx::Size& size) {

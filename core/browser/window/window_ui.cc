@@ -736,12 +736,12 @@ void WindowUI::ShowCards(base::span<const FiberUiCard> cards) {
       const std::string_view key(card.key);
       look = key == "closed" ? closed_picture_
                              : pictures_->Get(card.tab, GetPages().GetSize());
-      if (!look && key != "closed") {
+      if (key != "closed" && (!look || pictures_->IsSaved(card.tab))) {
         FrameLog::Other other(overlay_->frame_log(), "faces");
         const auto [title, icon] = overlay_->GetFace(card);
         look = pictures_->GetFace(
             std::string(base::RemovePrefix(key, "dropped-").value_or(key)),
-            title, icon, overlay_->surface().GetScale());
+            title, icon, overlay_->surface().GetScale(), std::move(look));
       }
     }
     shown.push_back({card.key, card.place, card.picture, card.dimming,
