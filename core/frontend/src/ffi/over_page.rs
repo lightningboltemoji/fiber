@@ -15,6 +15,7 @@ use crate::{
     prompt::{Button, Content, Field, Role, Topic},
     rect::Rect,
     stand_in::{Crash, StandIn},
+    swipe::Look,
     ui::{Keyboard, Ui},
 };
 
@@ -447,20 +448,50 @@ pub extern "C" fn fiber_ui_begin_swipe(ui: &mut FiberUi, back: bool) -> bool {
     held
 }
 
+#[repr(C)]
+pub struct FiberUiBytes {
+    data: *const u8,
+    size: usize,
+}
+
+#[repr(C)]
+pub struct FiberUiSwipePage {
+    strips: *const FiberUiBytes,
+    strip_count: usize,
+    strip_height: u32,
+    pixel_height: u32,
+    blur: *const u8,
+    blur_width: u32,
+    blur_height: u32,
+    width: f32,
+    height: f32,
+}
+
 /// # Safety
-/// As `picture`.
+/// `before` and `after` are null or have everything `fiber_ui.h` says they have.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn fiber_ui_set_swipe_picture(
+pub unsafe extern "C" fn fiber_ui_set_swipe_pages(
     ui: &mut FiberUi,
-    pixels: *const u8,
-    width: u32,
-    height: u32,
-    page_width: f32,
-    page_height: f32,
+    before: *const FiberUiSwipePage,
+    after: *const FiberUiSwipePage,
 ) {
-    let picture = unsafe { picture(pixels, width, height) };
-    let picture = picture.map(|pixels| (pixels, (page_width, page_height)));
-    ui.host.update(|ui| ui.swipe.set_picture(picture));
+    let look = |page: *const FiberUiSwipePage| {
+        let page = unsafe { page.as_ref() }?;
+        let strips = unsafe { items(page.strips, page.strip_count) }.iter();
+        Some(Look {
+            strips: strips.map(|strip| unsafe { items(strip.data, strip.size) }).collect(),
+            strip_height: page.strip_height,
+            pixel_height: page.pixel_height,
+            blur: unsafe { picture(page.blur, page.blur_width, page.blur_height) },
+            size: (page.width, page.height),
+        })
+    };
+    let (before, after) = (look(before), look(after));
+    let swipe = &mut ui.host.rt.state.swipe;
+    swipe.set_pages(before, after);
+    if swipe.is_shown() {
+        ui.host.update(|_| ());
+    }
 }
 
 #[unsafe(no_mangle)]

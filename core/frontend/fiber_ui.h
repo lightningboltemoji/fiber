@@ -454,14 +454,30 @@ bool fiber_ui_peek(FiberUi*, FiberUiPanel* card, float* cover);
 // that they lifted.
 void fiber_ui_fingers_moved(FiberUi*, float x);
 void fiber_ui_fingers_lifted(FiberUi*);
-// What they're doing is a swipe to the page before this one, or after.
-// FIBER_UI_SWIPED says what comes of it. Returns false if they've lifted already.
+typedef struct {
+  const uint8_t* data;
+  size_t size;
+} FiberUiBytes;
+// What a page looks like.
+typedef struct {
+  // JPEGs of it from its top down, each `strip_height` pixels high but the last,
+  // of `pixel_height`.
+  const FiberUiBytes* strips;
+  size_t strip_count;
+  uint32_t strip_height, pixel_height;
+  // BGRA pixels of a blur of it, for until those can be drawn.
+  const uint8_t* blur;
+  uint32_t blur_width, blur_height;
+  // The page's size, in points.
+  float width, height;
+} FiberUiSwipePage;
+// The pages before and after this one, which a swipe could go to next, or null.
+// They're soon ready to be drawn, on threads of the UI's.
+void fiber_ui_set_swipe_pages(FiberUi*, const FiberUiSwipePage* before,
+                              const FiberUiSwipePage* after);
+// What they're doing is a swipe to one of those. FIBER_UI_SWIPED says what comes
+// of it. Returns false if they've lifted already.
 bool fiber_ui_begin_swipe(FiberUi*, bool back);
-// What the page it goes to looks like, for the swipe that's begun: BGRA pixels,
-// or none, and how large that page is, in points. A sharper one may follow.
-void fiber_ui_set_swipe_picture(FiberUi*, const uint8_t* pixels, uint32_t width,
-                                uint32_t height, float page_width,
-                                float page_height);
 // The page it went to shows, which the picture is over until then. One that
 // hasn't landed goes at once.
 void fiber_ui_end_swipe(FiberUi*);

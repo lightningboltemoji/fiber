@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -28,6 +29,7 @@
 #include "fiber/browser/overlay/overlay_tab_index.h"
 #include "fiber/browser/overlay/overlay_tabs.h"
 #include "fiber/browser/overlay/ui_library.h"
+#include "fiber/browser/swipe/page_snapshots.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/base/clipboard/clipboard.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
@@ -155,6 +157,38 @@ class Picture {
 
  private:
   SkBitmap bitmap_;
+};
+
+// A snapshot, and what it points to.
+class SwipePage {
+ public:
+  explicit SwipePage(const PageSnapshot* snapshot)
+      : blur_(snapshot ? snapshot->blur : SkBitmap()) {
+    if (!snapshot) {
+      return;
+    }
+    for (const std::vector<uint8_t>& strip : snapshot->strips) {
+      strips_.push_back({strip.data(), strip.size()});
+    }
+    page_ = {
+        .strips = strips_.data(),
+        .strip_count = strips_.size(),
+        .strip_height = static_cast<uint32_t>(snapshot->strip_height),
+        .pixel_height = static_cast<uint32_t>(snapshot->pixel_height),
+        .blur = blur_.pixels(),
+        .blur_width = static_cast<uint32_t>(blur_.width()),
+        .blur_height = static_cast<uint32_t>(blur_.height()),
+        .width = static_cast<float>(snapshot->page.width()),
+        .height = static_cast<float>(snapshot->page.height()),
+    };
+  }
+
+  const FiberUiSwipePage* page() const { return page_ ? &*page_ : nullptr; }
+
+ private:
+  const Picture blur_;
+  std::vector<FiberUiBytes> strips_;
+  std::optional<FiberUiSwipePage> page_;
 };
 
 FiberUiRect ToUiRect(const gfx::Rect& rect) {
@@ -724,14 +758,17 @@ void UiOverlay::BeginSwipe(bool back) {
   }
 }
 
-void UiOverlay::SetSwipePicture(const SkBitmap& bitmap, const gfx::Size& page) {
-  if (ui_) {
-    FrameLog::Other other(frame_log(), "swipe pictures");
-    const Picture picture(bitmap);
-    Lib()->fiber_ui_set_swipe_picture(ui_, picture.pixels(), picture.width(),
-                                      picture.height(), page.width(),
-                                      page.height());
+void UiOverlay::SetSwipePages(scoped_refptr<const PageSnapshot> before,
+                              scoped_refptr<const PageSnapshot> after) {
+  if (!ui_ || (before == before_ && after == after_)) {
+    return;
   }
+  FrameLog::Other other(frame_log(), "swipe pages");
+  before_ = std::move(before);
+  after_ = std::move(after);
+  const SwipePage before_page(before_.get());
+  const SwipePage after_page(after_.get());
+  Lib()->fiber_ui_set_swipe_pages(ui_, before_page.page(), after_page.page());
 }
 
 void UiOverlay::MoveColumn(const ColumnMove& move, const gfx::Rect& area) {

@@ -48,7 +48,7 @@ The UI is one picture over the pages, so what's behind a panel is the browser's 
 
 `Cargo.toml` pins it to a commit: it has no releases, and takes issues rather than pull requests. What it does that its docs or names don't say:
 
-- Most of it is left out by its features: its window, tools, media and image formats. What one changes doesn't always show in its name: without `embedded-sans` the UI is in San Francisco rather than Inter, and typing is three times as slow. After changing them compare the checks' pictures and timings, and `make size`.
+- Most of it is left out by its features: its window, tools, media and image formats, but for JPEG, which the pages that a swipe goes to come as (`swipe.rs`). What one changes doesn't always show in its name: without `embedded-sans` the UI is in San Francisco rather than Inter, and typing is three times as slow. After changing them compare the checks' pictures and timings, and `make size`.
 - It springs every change of place, size and color, and fades what comes and goes, unless told not to. What has to keep up with something the browser moves needs that, or it trails behind.
 - But it applies what a drag's moves change at once, unless the handler asks (`tx.animated()`, as `tabs::drag::draggable()` does). Then what the pointer holds has to be told not to spring, and what changes shape while it's held is worked out for each frame from where the pointer is (`Carried`).
 - It knows an element without a key by its place among its siblings. What comes after something that comes and goes needs one, or it's taken for whatever was in its place.

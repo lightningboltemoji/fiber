@@ -429,7 +429,7 @@ impl Host {
 
     /// Runs what's due. `next_wake` is when it next has to be called, if nothing else happens.
     pub fn tick(&mut self) {
-        if self.rt.state.palette.receive() {
+        if self.rt.state.palette.receive() | self.rt.state.swipe.receive() {
             self.update(|_| ());
         }
         if self.next_wake(false).is_none_or(|wait| wait > 0.) {

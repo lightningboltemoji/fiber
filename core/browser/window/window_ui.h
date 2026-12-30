@@ -9,7 +9,6 @@
 #include <utility>
 #include <vector>
 
-#include "base/cancelable_callback.h"
 #include "base/containers/span.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
@@ -59,7 +58,6 @@ class FiberDownloads;
 class FiberExtensionsToolbar;
 class FiberLocationBar;
 class HistorySwipeNavigation;
-struct PageSnapshot;
 class OmniboxUI;
 class TabIndexSource;
 struct PinState;
@@ -283,6 +281,10 @@ class WindowUI : public ui::BaseWindow,
   void FinishHistorySwipe(bool landed);
   // Gets what a swipe could go to next ready.
   void ReadyHistorySwipe();
+  void SetSwipePages();
+  // The one window that has them, as they're tens of megabytes each: the one
+  // used last. Then it's `next`, if there is one.
+  static WindowUI* WindowWithSwipePages(WindowUI* next = nullptr);
   // Those that the window shows for the active tab.
   std::vector<PagesView::Page> GetShownPages() const;
   // Takes a picture of the page, for its card, and keeps it in the window until
@@ -344,7 +346,6 @@ class WindowUI : public ui::BaseWindow,
   // other, and which way. Once it lands, the last waits for the page to show.
   base::WeakPtr<content::WebContents> swiped_;
   bool swipes_back_ = false;
-  base::CancelableOnceCallback<void(const PageSnapshot&)> sharpen_swipe_;
   std::unique_ptr<HistorySwipeNavigation> swipe_navigation_;
   // The page a peek was over, until the peek, expanded, has grown over it.
   base::WeakPtr<content::WebContents> retiring_page_;

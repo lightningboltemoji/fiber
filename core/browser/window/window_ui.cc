@@ -6,6 +6,7 @@
 #include "base/barrier_closure.h"
 #include "base/containers/fixed_flat_map.h"
 #include "base/functional/bind.h"
+#include "base/no_destructor.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
@@ -97,7 +98,6 @@ void WindowUI::DestroyUi() {
   extensions_toolbar_.reset();
   downloads_.reset();
   swipe_navigation_.reset();
-  sharpen_swipe_.Cancel();
   location_bar_.reset();
   omnibox_ui_.reset();
   overlay_.reset();
@@ -179,15 +179,9 @@ bool WindowUI::BeginHistorySwipe(content::WebContents* contents, bool back) {
   swipe_navigation_.reset();
   swiped_ = contents->GetWeakPtr();
   swipes_back_ = back;
+  // Though its window isn't the active one.
+  SetSwipePages();
   overlay_->BeginSwipe(back);
-  sharpen_swipe_.Reset(base::BindOnce(
-      [](WindowUI* ui, const PageSnapshot& snapshot) {
-        ui->overlay_->SetSwipePicture(snapshot.picture, snapshot.page);
-      },
-      base::Unretained(this)));
-  const PageSnapshot snapshot =
-      PageSnapshotAtOffset(contents, back ? -1 : 1, sharpen_swipe_.callback());
-  overlay_->SetSwipePicture(snapshot.picture, snapshot.page);
   return true;
 }
 
@@ -219,14 +213,34 @@ void WindowUI::FinishHistorySwipe(bool landed) {
 }
 
 void WindowUI::ReadyHistorySwipe() {
-  if (contents_ && IsActive()) {
-    ReadyPageSnapshots(contents_);
+  if (contents_ && (IsActive() || WindowWithSwipePages() == this)) {
+    SetSwipePages();
   }
+}
+
+// static
+WindowUI* WindowUI::WindowWithSwipePages(WindowUI* next) {
+  static base::NoDestructor<base::WeakPtr<WindowUI>> window;
+  WindowUI* const last = window->get();
+  if (next) {
+    *window = next->weak_factory_.GetWeakPtr();
+  }
+  return last;
+}
+
+void WindowUI::SetSwipePages() {
+  if (WindowUI* last = WindowWithSwipePages(this);
+      last && last != this && last->overlay_) {
+    last->overlay_->SetSwipePages(nullptr, nullptr);
+  }
+  overlay_->SetSwipePages(PageSnapshotAtOffset(contents_, -1),
+                          PageSnapshotAtOffset(contents_, 1));
 }
 
 void WindowUI::WillNavigate(content::WebContents* contents) {
   // The page being left, for a swipe back or forward to it.
-  CapturePageSnapshot(contents);
+  CapturePageSnapshot(contents, base::BindOnce(&WindowUI::ReadyHistorySwipe,
+                                               weak_factory_.GetWeakPtr()));
 }
 
 void WindowUI::DidNavigate() {

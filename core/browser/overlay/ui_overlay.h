@@ -50,6 +50,7 @@ class OverlayTabIndex;
 class OverlayTabs;
 class PagesView;
 struct MenuItem;
+struct PageSnapshot;
 struct PromptContent;
 
 // Fiber's UI over a window: gives what's drawn in Rust (fiber_ui.h) what Chrome
@@ -149,8 +150,10 @@ class UiOverlay {
   // A swipe to another page, by the fingers that are on the touchpad.
   // FIBER_UI_SWIPED says what comes of it.
   void BeginSwipe(bool back);
-  // Of the page it goes to, all of which `picture` is of, if there is one.
-  void SetSwipePicture(const SkBitmap& picture, const gfx::Size& page);
+  // The pages before and after this one, which a swipe could go to next, or
+  // null. The UI gets them ready to be drawn.
+  void SetSwipePages(scoped_refptr<const PageSnapshot> before,
+                     scoped_refptr<const PageSnapshot> after);
   // The page it landed on shows, or it's over anyway.
   void EndSwipe();
   // `area` shows other pages than before, which are on their way there. `how`
@@ -369,6 +372,8 @@ class UiOverlay {
   // And likewise for a swipe, and whether fingers still have it.
   bool placed_swipe_ = false;
   bool holds_swipe_ = false;
+  scoped_refptr<const PageSnapshot> before_;
+  scoped_refptr<const PageSnapshot> after_;
   // Likewise for the column.
   bool placed_column_ = false;
   // The tab whose page is behind the cards, or 0 for none yet, while there are

@@ -69,6 +69,8 @@ impl FiberUi {
         let waker = Waker::new(wake, data);
         let palette_waker = waker.clone();
         host.rt.state.palette.wake = Arc::new(move || palette_waker.wake_in(Some(0.)));
+        let swipe_waker = waker.clone();
+        host.rt.state.swipe.wake = Arc::new(move || swipe_waker.wake_in(Some(0.)));
         let (waiting_waker, waits) = (waker.clone(), Cell::new(false));
         host.on_wait = Box::new(move |wait| {
             // It needn't hear again that there's nothing to wait for, which is mostly so.
