@@ -105,6 +105,7 @@ source_set("browser") {
     "hooks/resource_bundle_delegate.cc",
     "hooks/resource_bundle_delegate.h",
     "hooks/sad_tab.h",
+    "hooks/shortcut_text.h",
     "hooks/tab_extra_data.h",
     "hooks/tab_strip_selection.h",
     "hooks/web_ui_configs.cc",
