@@ -14,6 +14,7 @@
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/image/image_skia.h"
+#include "ui/gfx/text_elider.h"
 
 namespace fiber {
 
@@ -49,11 +50,13 @@ scoped_refptr<CardPicture> DrawFace(const std::u16string& title,
   }
   const gfx::Rect text(0, kFaceSize.height() - kTitleHeight, kFaceSize.width(),
                        kTitleHeight);
+  const gfx::FontList fonts =
+      gfx::FontList().Derive(5, gfx::Font::NORMAL, gfx::Font::Weight::MEDIUM);
+  // Or on Linux one that's too long fades out at both ends.
   canvas.DrawStringRectWithFlags(
-      title,
-      gfx::FontList().Derive(5, gfx::Font::NORMAL, gfx::Font::Weight::MEDIUM),
+      gfx::ElideText(title, fonts, text.width(), gfx::ELIDE_TAIL), fonts,
       behind ? kTitleOverPictureColor : kTitleColor, text,
-      gfx::Canvas::TEXT_ALIGN_CENTER);
+      gfx::Canvas::TEXT_ALIGN_CENTER | gfx::Canvas::NO_ELLIPSIS);
   return CardPicture::MakeOver(std::move(behind), canvas.GetBitmap(),
                                gfx::SizeF(kFaceSize));
 }
