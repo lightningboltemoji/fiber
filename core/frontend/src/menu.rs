@@ -98,11 +98,17 @@ impl Menu {
 
     /// The keys Rune's kit gives the menu's panel and its submenus.
     pub fn panel_keys(&self) -> impl Iterator<Item = String> {
-        let submenu = |(index, entry): (usize, &Entry)| {
-            matches!(entry, Entry::Items(..)).then(|| format!("{KEY}-item{index}-sub-menu"))
-        };
-        let submenus: Vec<String> = self.entries.iter().enumerate().filter_map(submenu).collect();
-        std::iter::once(format!("{KEY}-menu")).chain(submenus)
+        fn collect(key: &str, entries: &[Entry], keys: &mut Vec<String>) {
+            keys.push(format!("{key}-menu"));
+            for (index, entry) in shown(entries).enumerate() {
+                if let Entry::Items(_, entries) = entry {
+                    collect(&format!("{key}-item{index}-sub"), entries, keys);
+                }
+            }
+        }
+        let mut keys = vec![];
+        collect(KEY, &self.entries, &mut keys);
+        keys.into_iter()
     }
 
     pub fn labels(&self) -> Vec<&str> {
@@ -124,9 +130,13 @@ fn kit() -> Kit {
     kit
 }
 
-fn kit_items(entries: &[Entry]) -> impl Iterator<Item = MenuEntry> {
+fn shown(entries: &[Entry]) -> impl Iterator<Item = &Entry> {
     let is_hidden = |entry: &&Entry| matches!(entry, Entry::Choice(Choice { hidden: true, .. }));
-    entries.iter().filter(move |entry| !is_hidden(entry)).map(kit_item)
+    entries.iter().filter(move |entry| !is_hidden(entry))
+}
+
+fn kit_items(entries: &[Entry]) -> impl Iterator<Item = MenuEntry> {
+    shown(entries).map(kit_item)
 }
 
 fn kit_item(entry: &Entry) -> MenuEntry {

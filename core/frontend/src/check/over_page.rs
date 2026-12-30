@@ -415,6 +415,29 @@ pub fn check_page_menu(host: &mut Host, target: &Offscreen, checks: &mut Checks)
     checks.check("one in a submenu", got == [Event::Chosen(5), Event::Closed], got);
 
     host.pointer_move(900., 600.);
+    let within = Entry::Items("Within".into(), vec![choice(8, "Innermost", true)]);
+    let outer = Entry::Items("Extension".into(), vec![choice(7, "First", true), within]);
+    host.show_menu((300., 200.), vec![choice(1, "Hides", true), choice(2, "Stays", true), outer]);
+    host.update(|ui| {
+        ui.menu.update(Choice { id: 1, hidden: true, ..Choice::default() });
+    });
+    run(host, target, 0.5);
+    for key in ["menu-item1", "menu-item1-sub-item1"] {
+        let on = center(host, key);
+        host.pointer_move(on.0, on.1);
+        run(host, target, 0.6);
+    }
+    save(host, "49-page-submenus");
+    checks.check("submenus are glass too", host.glass().len() == 3, host.glass().len());
+    let on = center(host, "menu-item1-sub-item1-sub-item0");
+    checks.check("a right-click on one is the menu's", host.right_button(true, on.0, on.1), ());
+    host.right_button(false, on.0, on.1);
+    checks.check("and it stays", host.rt.state.menu.is_open(), ());
+    click(host, "menu-item1-sub-item1-sub-item0");
+    let got = told(host);
+    checks.check("one in a submenu's submenu", got == [Event::Chosen(8), Event::Closed], got);
+
+    host.pointer_move(900., 600.);
     show(host, (300., 200.));
     host.key(Key::Down, Mods::NONE);
     host.key(Key::Enter, Mods::NONE);
