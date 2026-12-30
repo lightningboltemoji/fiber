@@ -28,7 +28,6 @@ Fiber builds for Linux, x64 and ARM, from the same `core/` and `patches/` as the
 - A UI library without what it doesn't use of Rune.
 - A least window size that leaves room for the page beside docked DevTools.
 - The Share menu, which stands in for Chrome's sharing hub.
-- An Escape that a peek's page listens for but doesn't cancel being the page's: it closes the peek.
 
 Touchpads, input methods and screen readers have only been tried with stand-ins from `tests/linux/`, HDR has never been looked at, and the ARM build has never been run.
 

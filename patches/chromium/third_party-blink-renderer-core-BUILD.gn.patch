@@ -1,12 +1,12 @@
 diff --git a/third_party/blink/renderer/core/BUILD.gn b/third_party/blink/renderer/core/BUILD.gn
-index 675d962c27..7d7106b51f 100644
+index 675d962c27..09765721e7 100644
 --- a/third_party/blink/renderer/core/BUILD.gn
 +++ b/third_party/blink/renderer/core/BUILD.gn
 @@ -314,6 +314,14 @@ component("core") {
        rebase_path(blink_core_sources_image_replacement, "", "image_replacement")
    sources += rebase_path(blink_core_sources_imagebitmap, "", "imagebitmap")
    sources += rebase_path(blink_core_sources_input, "", "input")
-+  if (is_mac) {
++  if (is_mac || is_linux) {
 +    # Fiber: a key a page listens for is the page's (see
 +    # //fiber/renderer/page_keys.h).
 +    sources += [

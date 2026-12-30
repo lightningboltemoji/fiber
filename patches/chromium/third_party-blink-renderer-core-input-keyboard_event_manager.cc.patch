@@ -1,12 +1,12 @@
 diff --git a/third_party/blink/renderer/core/input/keyboard_event_manager.cc b/third_party/blink/renderer/core/input/keyboard_event_manager.cc
-index f81137f173..24fad5c1e8 100644
+index f81137f173..3c68f2af3d 100644
 --- a/third_party/blink/renderer/core/input/keyboard_event_manager.cc
 +++ b/third_party/blink/renderer/core/input/keyboard_event_manager.cc
 @@ -48,6 +48,10 @@
  #import <Carbon/Carbon.h>
  #endif
  
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +#include "fiber/renderer/page_keys.h"
 +#endif
 +
@@ -17,7 +17,7 @@ index f81137f173..24fad5c1e8 100644
          node->UpdateHadKeyboardEvent(*event);
        }
  
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +      // Fiber: before its listeners run (see fiber/renderer/page_keys.h).
 +      const bool fiber_is_page_key = fiber::IsPageKey(initial_key_event, *node);
 +#endif
@@ -29,7 +29,7 @@ index f81137f173..24fad5c1e8 100644
  
        // kRawKeyDown doesn't trigger `keypress`es, so we end the logic here.
        if (initial_key_event.GetType() != WebInputEvent::Type::kKeyDown) {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +        // Fiber: the page's, though no listener cancelled it.
 +        if (fiber_is_page_key) {
 +          return WebInputEventResult::kHandledApplication;

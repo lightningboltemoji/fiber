@@ -24,4 +24,4 @@ View › Key Passthrough, or the palette, gives the active tab's page and its De
 
 ## Escape in a peek
 
-Escape goes to a peek's page before it closes the peek. Blink reports whether the page used it (`renderer/page_keys.h`): Blink's own use, such as closing a `<dialog>`, counts, and so does a keydown listener on its way, whether or not it calls `preventDefault()`. On Linux a listener counts only if it does, since that patch is compiled only for the Mac. One the page doesn't use closes the peek. One it does leaves the peek, and the window says another Escape closes it, as it says for ⌘W on a lone New Tab page (`notice.rs`).
+Escape goes to a peek's page before it closes the peek. Blink reports whether the page used it (`renderer/page_keys.h`): Blink's own use, such as closing a `<dialog>`, counts, and so does a keydown listener on its way, whether or not it calls `preventDefault()`. One the page doesn't use closes the peek. One it does leaves the peek, and the window says another Escape closes it, as it says for ⌘W on a lone New Tab page (`notice.rs`).
