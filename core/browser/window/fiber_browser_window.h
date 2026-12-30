@@ -303,6 +303,8 @@ class FiberBrowserWindow : public BrowserWindow,
   void DidStopLoading() override;
   void DidStartNavigation(
       content::NavigationHandle* navigation_handle) override;
+  void DidFinishNavigation(
+      content::NavigationHandle* navigation_handle) override;
   void BeforeUnloadFired(bool proceed) override;
 
  protected:

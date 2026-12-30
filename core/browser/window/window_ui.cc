@@ -97,6 +97,7 @@ void WindowUI::DestroyUi() {
   extensions_toolbar_.reset();
   downloads_.reset();
   swipe_navigation_.reset();
+  sharpen_swipe_.Cancel();
   location_bar_.reset();
   omnibox_ui_.reset();
   overlay_.reset();
@@ -178,7 +179,15 @@ bool WindowUI::BeginHistorySwipe(content::WebContents* contents, bool back) {
   swipe_navigation_.reset();
   swiped_ = contents->GetWeakPtr();
   swipes_back_ = back;
-  overlay_->BeginSwipe(back, PageSnapshotAtOffset(contents, back ? -1 : 1));
+  overlay_->BeginSwipe(back);
+  sharpen_swipe_.Reset(base::BindOnce(
+      [](WindowUI* ui, const PageSnapshot& snapshot) {
+        ui->overlay_->SetSwipePicture(snapshot.picture, snapshot.page);
+      },
+      base::Unretained(this)));
+  const PageSnapshot snapshot =
+      PageSnapshotAtOffset(contents, back ? -1 : 1, sharpen_swipe_.callback());
+  overlay_->SetSwipePicture(snapshot.picture, snapshot.page);
   return true;
 }
 
@@ -204,12 +213,28 @@ void WindowUI::FinishHistorySwipe(bool landed) {
   content::NavigationController& controller = contents->GetController();
   if (swipes_back_ ? controller.CanGoBack() : controller.CanGoForward()) {
     swipes_back_ ? controller.GoBack() : controller.GoForward();
+    // Before the page has come, which may take longer than the next swipe.
+    ReadyHistorySwipe();
+  }
+}
+
+void WindowUI::ReadyHistorySwipe() {
+  if (contents_ && IsActive()) {
+    ReadyPageSnapshots(contents_);
   }
 }
 
 void WindowUI::WillNavigate(content::WebContents* contents) {
   // The page being left, for a swipe back or forward to it.
   CapturePageSnapshot(contents);
+}
+
+void WindowUI::DidNavigate() {
+  ReadyHistorySwipe();
+}
+
+void WindowUI::DidActivate() {
+  ReadyHistorySwipe();
 }
 
 void WindowUI::SetContents(content::WebContents* contents) {
@@ -240,6 +265,9 @@ void WindowUI::SetContents(content::WebContents* contents) {
     KeepLeftPages(contents);
   }
   contents_ = contents;
+  if (changed) {
+    ReadyHistorySwipe();
+  }
   if (std::optional<PeekState> peek = PeekStateOf(contents)) {
     // Or its page would be as large as the window until SetPeeks().
     peek_ = peek;

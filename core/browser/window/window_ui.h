@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/cancelable_callback.h"
 #include "base/containers/span.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
@@ -58,6 +59,7 @@ class FiberDownloads;
 class FiberExtensionsToolbar;
 class FiberLocationBar;
 class HistorySwipeNavigation;
+struct PageSnapshot;
 class OmniboxUI;
 class TabIndexSource;
 struct PinState;
@@ -147,6 +149,10 @@ class WindowUI : public ui::BaseWindow,
   void DidOpenTab(tabs::TabInterface* tab, tabs::TabInterface* opener);
   // The active tab's page is about to change.
   void WillNavigate(content::WebContents* contents);
+  // It has, or it stays as it is after all.
+  void DidNavigate();
+  // The user is in this window, and was in another.
+  void DidActivate();
   // The user has gone to the active tab's page from another tab's. If it's an
   // empty new tab, `from` is the tab that it goes back to, or else 0.
   void DidGoToPage(const ColumnMove& move, int32_t from);
@@ -275,6 +281,8 @@ class WindowUI : public ui::BaseWindow,
   bool ShowsPeek() const { return peek_ && shows_controls_; }
   void SendSplit();
   void FinishHistorySwipe(bool landed);
+  // Gets what a swipe could go to next ready.
+  void ReadyHistorySwipe();
   // Those that the window shows for the active tab.
   std::vector<PagesView::Page> GetShownPages() const;
   // Takes a picture of the page, for its card, and keeps it in the window until
@@ -336,6 +344,7 @@ class WindowUI : public ui::BaseWindow,
   // other, and which way. Once it lands, the last waits for the page to show.
   base::WeakPtr<content::WebContents> swiped_;
   bool swipes_back_ = false;
+  base::CancelableOnceCallback<void(const PageSnapshot&)> sharpen_swipe_;
   std::unique_ptr<HistorySwipeNavigation> swipe_navigation_;
   // The page a peek was over, until the peek, expanded, has grown over it.
   base::WeakPtr<content::WebContents> retiring_page_;

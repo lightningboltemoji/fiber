@@ -718,11 +718,19 @@ void UiOverlay::SetPeekSnapshot(const SkBitmap& snapshot) {
   }
 }
 
-void UiOverlay::BeginSwipe(bool back, const SkBitmap& bitmap) {
+void UiOverlay::BeginSwipe(bool back) {
   if (ui_) {
+    holds_swipe_ = Lib()->fiber_ui_begin_swipe(ui_, back);
+  }
+}
+
+void UiOverlay::SetSwipePicture(const SkBitmap& bitmap, const gfx::Size& page) {
+  if (ui_) {
+    FrameLog::Other other(frame_log(), "swipe pictures");
     const Picture picture(bitmap);
-    holds_swipe_ = Lib()->fiber_ui_begin_swipe(
-        ui_, back, picture.pixels(), picture.width(), picture.height());
+    Lib()->fiber_ui_set_swipe_picture(ui_, picture.pixels(), picture.width(),
+                                      picture.height(), page.width(),
+                                      page.height());
   }
 }
 

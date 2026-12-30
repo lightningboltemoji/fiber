@@ -109,6 +109,7 @@ struct UiLibrary {
   F(fiber_ui_set_peek_snapshot)     \
   F(fiber_ui_peek)                  \
   F(fiber_ui_begin_swipe)           \
+  F(fiber_ui_set_swipe_picture)     \
   F(fiber_ui_fingers_moved)         \
   F(fiber_ui_fingers_lifted)        \
   F(fiber_ui_end_swipe)             \

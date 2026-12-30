@@ -43,7 +43,7 @@ enum Phase {
 
 struct Swiping {
     back: bool,
-    /// With its size, in points.
+    /// With the page's size, in points.
     picture: Option<(Pixels, (f32, f32))>,
     phase: Phase,
     /// How far along it is, from 0 to 1.
@@ -72,12 +72,19 @@ pub struct Swipe {
 impl Swipe {
     /// Returns whether the fingers are still there. The page may take longer to say that it has no
     /// use for them.
-    pub fn begin(&mut self, back: bool, picture: Option<(Pixels, (f32, f32))>) -> bool {
-        self.swiping = Some(Swiping { back, picture, phase: Phase::Held, progress: 0. });
+    pub fn begin(&mut self, back: bool) -> bool {
+        self.swiping = Some(Swiping { back, picture: None, phase: Phase::Held, progress: 0. });
         if let Some(speed) = self.lifted {
             self.let_go(speed);
         }
         self.lifted.is_none()
+    }
+
+    /// Of the page it goes to, and that page's size, in points.
+    pub fn set_picture(&mut self, picture: Option<(Pixels, (f32, f32))>) {
+        if let Some(swiping) = &mut self.swiping {
+            swiping.picture = picture;
+        }
     }
 
     fn held(&mut self) -> Option<&mut Swiping> {
@@ -251,7 +258,7 @@ mod tests {
 
     fn swipe(path: &[f32]) -> (bool, f64) {
         let mut swipe = Swipe::default();
-        swipe.begin(false, None);
+        swipe.begin(false);
         fingers(&mut swipe, path);
         settle(&mut swipe)
     }
@@ -275,13 +282,13 @@ mod tests {
             swipe.now = 5.;
             fingers(&mut swipe, path);
             swipe.now += 0.2;
-            assert!(!swipe.begin(false, None), "they're gone");
+            assert!(!swipe.begin(false), "they're gone");
             assert!(settle(&mut swipe).0, "{path:?}");
         }
         let mut swipe = Swipe::default();
         fingers(&mut swipe, &[0.14; 2]);
         swipe.move_by(0.01);
-        assert!(swipe.begin(true, None), "they're back");
+        assert!(swipe.begin(true), "they're back");
     }
 
     #[test]
@@ -295,7 +302,7 @@ mod tests {
     #[test]
     fn covers_the_page_until_it_shows() {
         let mut swipe = Swipe::default();
-        swipe.begin(false, None);
+        swipe.begin(false);
         swipe.move_by(-1.);
         assert_eq!(swipe.offset(), -PARALLAX);
         swipe.now += 1.;

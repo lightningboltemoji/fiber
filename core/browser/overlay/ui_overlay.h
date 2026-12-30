@@ -146,9 +146,11 @@ class UiOverlay {
                const gfx::Rect& page,
                const gfx::Rect& card);
   void SetPeekSnapshot(const SkBitmap& snapshot);
-  // A swipe to another page, which `picture` is of, if there is one, by the
-  // fingers that are on the touchpad. FIBER_UI_SWIPED says what comes of it.
-  void BeginSwipe(bool back, const SkBitmap& picture);
+  // A swipe to another page, by the fingers that are on the touchpad.
+  // FIBER_UI_SWIPED says what comes of it.
+  void BeginSwipe(bool back);
+  // Of the page it goes to, all of which `picture` is of, if there is one.
+  void SetSwipePicture(const SkBitmap& picture, const gfx::Size& page);
   // The page it landed on shows, or it's over anyway.
   void EndSwipe();
   // `area` shows other pages than before, which are on their way there. `how`

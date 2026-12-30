@@ -454,11 +454,14 @@ bool fiber_ui_peek(FiberUi*, FiberUiPanel* card, float* cover);
 // that they lifted.
 void fiber_ui_fingers_moved(FiberUi*, float x);
 void fiber_ui_fingers_lifted(FiberUi*);
-// What they're doing is a swipe to the page before this one, or after, and what
-// that looks like: BGRA pixels, or none. FIBER_UI_SWIPED says what comes of it.
-// Returns false if they've lifted already.
-bool fiber_ui_begin_swipe(FiberUi*, bool back, const uint8_t* pixels,
-                          uint32_t width, uint32_t height);
+// What they're doing is a swipe to the page before this one, or after.
+// FIBER_UI_SWIPED says what comes of it. Returns false if they've lifted already.
+bool fiber_ui_begin_swipe(FiberUi*, bool back);
+// What the page it goes to looks like, for the swipe that's begun: BGRA pixels,
+// or none, and how large that page is, in points. A sharper one may follow.
+void fiber_ui_set_swipe_picture(FiberUi*, const uint8_t* pixels, uint32_t width,
+                                uint32_t height, float page_width,
+                                float page_height);
 // The page it went to shows, which the picture is over until then. One that
 // hasn't landed goes at once.
 void fiber_ui_end_swipe(FiberUi*);

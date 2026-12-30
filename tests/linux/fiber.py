@@ -923,6 +923,25 @@ def go_swipe(pointer):
     time.sleep(0.5)
     pointer.fingers(-0.3 * across, 0, 2)
     check("a flick that's over before its page hears of it does", until(title, "Third page") == "Third page", title())
+
+    names = ["ant", "bee", "cat", "dog", "elk", "fox", "gnu", "hen"]
+    for name in names:
+        key("l", "CTRL")
+        time.sleep(0.4)
+        type_text(f"127.0.0.1:{PORT}/{name}")
+        key("Return")
+        until(title, f"{name.capitalize()} page")
+        time.sleep(0.4)
+    # Its stripes are green and blue, which a blur of it, or the window's own color, isn't.
+    row, blues = f"{left},{top + height * 3 // 4} {width // 4}x1", []
+    for name in reversed(names[:-1]):
+        pointer.fingers(-0.45 * across, 0, 12, lift=False)
+        data = subprocess.check_output(["grim", "-s", "1", "-g", row, "-t", "ppm", "-"])
+        blue = data[-3 * (width // 4) :][2::3]
+        blues.append(max(blue) - min(blue))
+        pointer.fingers(-0.25 * across, 0, 4)
+        until(title, f"{name.capitalize()} page")
+    check("each page back is as it was left, however far", title() == "Ant page" and min(blues) > 100, (title(), blues))
     key("w", "CTRL")
     until(pages, ["first"])
 

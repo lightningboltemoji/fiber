@@ -440,21 +440,27 @@ unsafe fn picture(pixels: *const u8, width: u32, height: u32) -> Option<Pixels> 
     (!pixels.is_empty()).then(|| Pixels::from_rgba(width, height, pixels))
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_begin_swipe(ui: &mut FiberUi, back: bool) -> bool {
+    let mut held = false;
+    ui.host.update(|ui| held = ui.swipe.begin(back));
+    held
+}
+
 /// # Safety
 /// As `picture`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn fiber_ui_begin_swipe(
+pub unsafe extern "C" fn fiber_ui_set_swipe_picture(
     ui: &mut FiberUi,
-    back: bool,
     pixels: *const u8,
     width: u32,
     height: u32,
-) -> bool {
-    let size = (width as f32 / ui.scale, height as f32 / ui.scale);
-    let picture = unsafe { picture(pixels, width, height) }.map(|pixels| (pixels, size));
-    let mut held = false;
-    ui.host.update(|ui| held = ui.swipe.begin(back, picture));
-    held
+    page_width: f32,
+    page_height: f32,
+) {
+    let picture = unsafe { picture(pixels, width, height) };
+    let picture = picture.map(|pixels| (pixels, (page_width, page_height)));
+    ui.host.update(|ui| ui.swipe.set_picture(picture));
 }
 
 #[unsafe(no_mangle)]

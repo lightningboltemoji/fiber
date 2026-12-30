@@ -945,6 +945,7 @@ void FiberBrowserWindow::OnWindowActivationChanged(bool active) {
   }
   if (active) {
     BrowserActiveStateManager::From(browser_)->DidBecomeActive();
+    ui_->DidActivate();
   } else {
     BrowserActiveStateManager::From(browser_)->DidBecomeInactive();
   }
@@ -1760,6 +1761,13 @@ void FiberBrowserWindow::DidStartNavigation(
     content::NavigationHandle* navigation_handle) {
   if (navigation_handle->IsInPrimaryMainFrame()) {
     ui_->WillNavigate(web_contents());
+  }
+}
+
+void FiberBrowserWindow::DidFinishNavigation(
+    content::NavigationHandle* navigation_handle) {
+  if (navigation_handle->IsInPrimaryMainFrame()) {
+    ui_->DidNavigate();
   }
 }
 

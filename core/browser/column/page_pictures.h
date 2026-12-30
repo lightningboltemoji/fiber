@@ -39,7 +39,10 @@ void GetPagePicture(content::WebContents* contents,
 // How large the page was laid out as the tab's was taken. Empty without one.
 gfx::Size GetPicturedSize(content::WebContents* contents);
 
-// The tab's, tiny and blurred, which is ready at once. Null without one.
+// Of a whole page's picture, tiny and blurred. Takes a while for a large one.
+SkBitmap Soften(const SkBitmap& picture);
+
+// The tab's, softened, which is ready at once. Null without one.
 scoped_refptr<CardPicture> GetSoftPicture(content::WebContents* contents,
                                           content::WebContents* peek);
 

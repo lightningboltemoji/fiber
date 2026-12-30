@@ -201,7 +201,7 @@ Taken Compress(const SkBitmap& picture, const gfx::Size& page) {
   };
   return {.whole = encode(picture),
           .small = encode(Shrink(picture)),
-          .soft = Blur(picture, kBlurredWidth, kSoftBlur, Darken(1)),
+          .soft = Soften(picture),
           .backdrop = Blur(picture, kBlurredWidth, kBackdropBlur,
                            Darken(kBackdropLight)),
           .page = page};
@@ -356,6 +356,10 @@ scoped_refptr<CardPicture> GetSoftPicture(content::WebContents* contents,
                page->page, gfx::Size(soft.width(), soft.height()));
   }
   return CardPicture::MakeOfPage(soft, page->page, /*is_soft=*/true);
+}
+
+SkBitmap Soften(const SkBitmap& picture) {
+  return Blur(picture, kBlurredWidth, kSoftBlur, Darken(1));
 }
 
 SkBitmap GetPageBackdrop(content::WebContents* contents) {
