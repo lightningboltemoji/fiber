@@ -4,6 +4,7 @@
 
 #include "base/apple/scoped_cftyperef.h"
 #include "content/public/browser/web_contents.h"
+#import "fiber/browser/scroll/even_momentum.h"
 #include "fiber/browser/window/fiber_browser_window.h"
 #include "fiber/browser/window/window_ui.h"
 #include "third_party/blink/public/common/input/web_gesture_event.h"
@@ -47,6 +48,7 @@ NSEvent* Cancelled(NSEvent* event) {
   NSSize _scrollDelta;
   // The gesture can't become a swipe.
   BOOL _ruledOut;
+  FiberEvenMomentum* _momentum;
 }
 
 @synthesize delegate = _delegate;
@@ -54,6 +56,8 @@ NSEvent* Cancelled(NSEvent* event) {
 - (instancetype)initWithDelegate:(id<HistorySwiperDelegate>)delegate {
   if ((self = [super init])) {
     _delegate = delegate;
+    _momentum = [[FiberEvenMomentum alloc]
+        initWithView:[delegate viewThatWantsHistoryOverlay]];
   }
   return self;
 }
@@ -61,6 +65,9 @@ NSEvent* Cancelled(NSEvent* event) {
 - (BOOL)handleEvent:(NSEvent*)event {
   if (event.type != NSEventTypeScrollWheel) {
     return NO;
+  }
+  if ([_momentum handleEvent:event]) {
+    return YES;
   }
   if (event.phase == NSEventPhaseBegan) {
     _scrollDelta = NSZeroSize;

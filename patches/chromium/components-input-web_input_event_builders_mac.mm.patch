@@ -1,0 +1,21 @@
+diff --git a/components/input/web_input_event_builders_mac.mm b/components/input/web_input_event_builders_mac.mm
+index 670e1447af..00b687ccad 100644
+--- a/components/input/web_input_event_builders_mac.mm
++++ b/components/input/web_input_event_builders_mac.mm
+@@ -39,6 +39,7 @@
+ #include "base/notimplemented.h"
+ #include "base/strings/string_util.h"
+ #include "base/time/time.h"
++#include "fiber/browser/hooks/scroll_fractions.h"
+ #include "third_party/blink/public/common/input/web_input_event.h"
+ #include "ui/events/base_event_utils.h"
+ #include "ui/events/blink/blink_event_util.h"
+@@ -603,6 +604,8 @@ blink::WebMouseWheelEvent WebMouseWheelEventBuilder::Build(
+         cg_event, kCGScrollWheelEventPointDeltaAxis2);
+     result.delta_y = CGEventGetIntegerValueField(
+         cg_event, kCGScrollWheelEventPointDeltaAxis1);
++    // Fiber: a page that coasts moves by parts of a point.
++    fiber::GetScrollFractions(cg_event, &result.delta_x, &result.delta_y);
+     result.wheel_ticks_x = result.delta_x / ui::kScrollbarPixelsPerCocoaTick;
+     result.wheel_ticks_y = result.delta_y / ui::kScrollbarPixelsPerCocoaTick;
+   } else {
