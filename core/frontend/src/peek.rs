@@ -31,7 +31,7 @@ const EDGE_INSET: f32 = 3.;
 
 pub const CLOSE_KEY: &str = "peek-close";
 pub const EXPAND_KEY: &str = "peek-expand";
-const CARD_KEY: &str = "peek-card";
+pub const CARD_KEY: &str = "peek-card";
 const COVER_KEY: &str = "peek-cover";
 
 /// What the user did with the peek's tab.
@@ -239,6 +239,8 @@ pub fn view(peek: &Peek, window: (f32, f32)) -> El {
         ]
     });
     let all = el().key("peek").absolute(0., 0.).size(window.0, window.1);
-    let all = if peek.at_once { all.instant_entrances() } else { all };
+    // This is all on the active tab's page, so on its way out it would be over the next one's.
+    let all =
+        if peek.at_once { all.instant_entrances().child_exit(Transition::none()) } else { all };
     all.children(backdrop.into_iter().chain(leaving).chain(card).chain(buttons))
 }

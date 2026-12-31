@@ -608,7 +608,7 @@ pub fn check_stand_ins(host: &mut Host, target: &Offscreen, checks: &mut Checks)
 
 pub fn check_peek(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     use fiber_ui::{
-        peek::{CLOSE_KEY, EXPAND_KEY, Event, How},
+        peek::{CARD_KEY, CLOSE_KEY, EXPAND_KEY, Event, How},
         rect::Rect,
     };
     let page = Rect { x: 0., y: 0., w: 1280., h: 800. };
@@ -644,8 +644,10 @@ pub fn check_peek(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     checks.check("a click beside it, and its buttons", got == expected, got);
 
     set(host, None, How::AtOnce);
-    run(host, target, 0.05);
+    host.frame(target);
     checks.check("it goes at once with its tab", place(host).is_none(), place(host));
+    let left = [CLOSE_KEY, EXPAND_KEY, CARD_KEY].map(|key| host.rect(key));
+    checks.check("and leaves nothing over the next one's page", left == [None; 3], left);
     run(host, target, 1.);
     set(host, Some(21), How::AtOnce);
     host.frame(target);
