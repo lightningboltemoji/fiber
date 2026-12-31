@@ -83,11 +83,12 @@ class UiOverlay {
     // with the latter gone. See fiber_ui_column().
     virtual void PlaceColumn(const FiberUiPanel* front,
                              const FiberUiPanel* left) = 0;
-    // Puts what the window shows of the active tab, and of the one that
-    // ShowPageOf() was last called for, in these, or for null, where they
-    // belong, without the latter. See fiber_ui_back().
+    // Puts what the window shows of the active tab, of the one that
+    // ShowPageOf() was last called for, and on the right of a split, in these,
+    // or for null, where they belong, without the second. See fiber_ui_back().
     virtual void PlaceBack(const FiberUiPanel* active,
-                           const FiberUiPanel* shown) = 0;
+                           const FiberUiPanel* shown,
+                           const FiberUiPanel* split) = 0;
     // Draws these, or none, with the pages. See fiber_ui_cards().
     virtual void ShowCards(base::span<const FiberUiCard> cards) = 0;
     // The tabs whose pictures the next ones may be of, or none, and of those

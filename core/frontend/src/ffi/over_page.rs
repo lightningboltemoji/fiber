@@ -591,6 +591,7 @@ pub extern "C" fn fiber_ui_back(
     ui: &mut FiberUi,
     active: &mut FiberUiPanel,
     shown: &mut FiberUiPanel,
+    split: &mut FiberUiPanel,
 ) -> bool {
     let back = &ui.host.known().back;
     let places = back.places();
@@ -602,7 +603,7 @@ pub extern "C" fn fiber_ui_back(
         None => FiberUiPanel::new([0.; 4], 0., 0.),
     };
     if let Some([first, second]) = places {
-        (*active, *shown) = (panel(first), panel(second));
+        (*active, *shown, *split) = (panel(first), panel(second), panel(back.split_place()));
     }
     places.is_some()
 }

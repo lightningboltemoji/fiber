@@ -778,6 +778,154 @@ pub fn check_split(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     save(host, "24-full-bar");
 }
 
+/// The cards of a window with a split, whose right page stays as they go by.
+pub fn check_split_cards(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::{
+        column::Placed,
+        page::GRIP_KEY,
+        rect::Rect,
+        stand_in::StandIn,
+        tabs::{Event, Item, Pin, Split},
+    };
+    const GAP: Rect = Rect { x: 635., y: 0., w: 10., h: 800. };
+    let of_window = |rect: Rect, from: f32, to: f32| Rect {
+        x: rect.x + rect.w * from / 1280.,
+        w: rect.w * (to - from) / 1280.,
+        ..rect
+    };
+    let is_at = |sheet: Option<Rect>, rect: Rect| {
+        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+        sheet.is_some_and(|it| near(it.x, rect.x) && near(it.w, rect.w) && near(it.y, rect.y))
+    };
+    let sheet = |host: &Host, key: &str| {
+        back::sheets(&host.rt.state.back).into_iter().find(|sheet| sheet.key == key)
+    };
+    let place = |host: &Host, key: &str| sheet(host, key).map(|sheet| sheet.placed.rect);
+    let right = |host: &Host| host.rt.state.back.split_place().map(|placed| placed.rect);
+    let active = |host: &Host| host.rt.state.back.places().and_then(|[active, _]| active);
+    let grip = |host: &Host| host.rt.presented(GRIP_KEY);
+    host.update(|ui| {
+        ui.omnibar.open = false;
+        ui.show(Front::Nothing);
+        sample::tabs(ui, 9);
+        ui.tabs.tabs.iter_mut().for_each(|tab| tab.loading = false);
+        let pin = |index: usize| Pin { id: format!("p{index}"), ..Pin::default() };
+        ui.tabs.set_pins((0..3).map(pin).collect());
+        ui.tabs.set_split(Some(Split { left: 13, right: 15 }));
+        ui.page.gap = GAP;
+    });
+    run(host, target, 1.);
+    let (at_rest, opacity) = grip(host).unwrap_or_default();
+    let in_gap = at_rest[0] > GAP.x && at_rest[0] + at_rest[2] < GAP.right() && opacity == 1.;
+    checks.check("the grip is in the gap", in_gap, (at_rest, opacity));
+
+    // Wherever the gap is, for as long as it shows.
+    let follows = |host: &mut Host, front: Front| {
+        host.update(|ui| ui.show(front));
+        let (mut most, mut seen) = (0_f32, 0);
+        let start = Instant::now();
+        while start.elapsed().as_secs_f64() < 0.8 {
+            host.frame(target);
+            let Some((grip, _)) = grip(host).filter(|(_, opacity)| *opacity > 0.) else {
+                continue;
+            };
+            let window = right(host).unwrap_or(Rect { x: 0., y: 0., w: 1280., h: 800. });
+            let gap = of_window(window, GAP.x, GAP.right());
+            most = most.max((grip[0] + grip[2] / 2. - gap.x - gap.w / 2.).abs());
+            seen += usize::from(window.w < 1279.);
+        }
+        (most < 1. && seen > 0, most, seen)
+    };
+    let how = follows(host, Front::Tabs);
+    checks.check("which it stays in as the window steps back", how.0, how);
+    let gone = grip(host).is_none_or(|(_, opacity)| opacity == 0.);
+    checks.check("until it's gone", gone, grip(host));
+    checks.check("back, drawing stops", run(host, target, 3.), ());
+
+    let card = active(host).map(|placed: Placed| placed.rect).unwrap_or_default();
+    let (left_side, right_side) = (of_window(card, 0., 635.), of_window(card, 645., 1280.));
+    let sides = (place(host, "tab-13"), place(host, "split"));
+    let is_so = is_at(sides.0, left_side) && is_at(sides.1, right_side);
+    checks.check("the card is of the two sides", is_so, (sides, card));
+    let next = place(host, "tab-14");
+    let is_left = next.is_some_and(|it| it.x == left_side.x && it.w == left_side.w);
+    checks.check("and the next one of only the left", is_left, next);
+
+    let stays = |host: &Host| right(host) == Some(card) && is_at(place(host, "split"), right_side);
+    host.key(Key::Down, Mods::NONE);
+    run(host, target, 0.1);
+    let rolled = active(host).is_some_and(|placed| placed.rect.y < card.y);
+    checks.check("going to that, the left rolls up", rolled, active(host));
+    checks.check("and the right stays", stays(host), right(host));
+    run(host, target, 1.);
+    let there = is_at(place(host, "tab-14"), left_side) && stays(host);
+    checks.check("for the next to be beside it", there, place(host, "tab-14"));
+    let on = (right_side.x + 40., 400.);
+    host.pointer_down(on.0, on.1);
+    host.pointer_up(on.0, on.1);
+    let got = tab_events(host);
+    checks.check("a click on the right goes to those two", got == [Event::Select(14)], got);
+
+    // What the UI draws on either page goes with that.
+    let on_pages = |host: &Host| {
+        let back = &host.rt.state.back;
+        [back.page_place(), back.beside_place()].map(|place| place.map(|(rect, _)| rect.y))
+    };
+    host.update(|ui| {
+        ui.beside = (Rect { x: 645., w: 635., ..GAP }, StandIn::NewTab);
+        ui.tabs.show(&Item::Tab(13));
+    });
+    run(host, target, 1.);
+    host.key(Key::Down, Mods::NONE);
+    run(host, target, 0.1);
+    let has_gone = |y: Option<f32>| y.is_some_and(|y| y < card.y);
+    let [here, beside] = on_pages(host);
+    let is_so = has_gone(here) && beside == Some(card.y);
+    checks.check("a new tab on the right stays too", is_so, (here, beside));
+    host.update(|ui| {
+        let tabs = std::mem::take(&mut ui.tabs.tabs);
+        ui.tabs.set_tabs(tabs, Some(15));
+    });
+    host.catch_up();
+    let [here, beside] = on_pages(host);
+    let is_so = here == Some(card.y) && has_gone(beside);
+    checks.check("as it does when it's active", is_so, (here, beside));
+    host.update(|ui| {
+        ui.beside = <_>::default();
+        let tabs = std::mem::take(&mut ui.tabs.tabs);
+        ui.tabs.set_tabs(tabs, Some(13));
+    });
+    run(host, target, 1.);
+
+    host.update(|ui| ui.tabs.selected = Some(Item::Pin("p1".into())));
+    run(host, target, 1.);
+    host.key(Key::Right, Mods::NONE);
+    run(host, target, 0.12);
+    let comes = sheet(host, "pin-p2");
+    let is_under = comes.as_ref().is_some_and(|it| it.is_behind && it.picture == 1.);
+    let on_way = comes.as_ref().is_some_and(|it| it.placed.rect.right() > right_side.x);
+    checks.check("a pin comes from under the right page", is_under && on_way, comes);
+    checks.check("which stays", stays(host), right(host));
+    run(host, target, 1.);
+    let comes = sheet(host, "pin-p2");
+    let is_there = comes.as_ref().is_some_and(|it| !it.is_behind);
+    checks.check("and is beside it then", is_there && is_at(place(host, "pin-p2"), left_side), ());
+    let shown: Vec<_> = back::sheets(&host.rt.state.back)
+        .into_iter()
+        .filter(|sheet| sheet.opacity > 0. && sheet.key.starts_with("pin-"))
+        .map(|sheet| sheet.key)
+        .collect();
+    checks.check("with no other in sight", shown == ["pin-p2"], shown);
+
+    host.update(|ui| ui.tabs.show(&Item::Tab(13)));
+    run(host, target, 1.);
+    save(host, "22-split-cards");
+    let how = follows(host, Front::Nothing);
+    checks.check("landing, the grip comes back in the gap", how.0, how);
+    let back_there = grip(host) == Some((at_rest, 1.));
+    checks.check("to where it was", back_there, grip(host));
+}
+
 /// Which windows have a card.
 pub fn check_sizes(_: &mut Host, _: &Offscreen, checks: &mut Checks) {
     use fiber_ui::tabs::layout::card;

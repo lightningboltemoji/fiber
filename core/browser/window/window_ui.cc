@@ -55,8 +55,8 @@ namespace {
 constexpr size_t kMostDrawingPages = 6;
 // After a page on a card last changed, as it loads.
 constexpr base::TimeDelta kLookDelay = base::Milliseconds(300);
-// After others were last in sight, as with an arrow held down, or the window
-// was last another size.
+// After others were last in sight, as with an arrow held down, or were last
+// another size.
 constexpr base::TimeDelta kFreshenDelay = base::Milliseconds(60);
 
 // The palette's, but for the one that isn't Chrome's.
@@ -256,7 +256,7 @@ void WindowUI::SetContents(content::WebContents* contents) {
   if (changed) {
     if (contents_) {
       // As the user last saw it.
-      TakePicture(contents_);
+      TakePicture(GetCardContents());
     }
     if (!contents) {
       drawing_pages_.clear();
@@ -265,9 +265,9 @@ void WindowUI::SetContents(content::WebContents* contents) {
       SetCardPage(nullptr);
     }
     // Both are on show as the window goes through the tabs used lately.
-    if (contents_ && contents && overlay_->HoldsTabs() &&
-        overlay_->StepsBack()) {
-      SetCardPage(contents_);
+    if (contents_ && contents && contents != GetCardContents() &&
+        overlay_->HoldsTabs() && overlay_->StepsBack()) {
+      SetCardPage(GetCardContents());
       if (tabs::TabInterface* left =
               tabs::TabInterface::MaybeGetFromContents(card_page_.get())) {
         overlay_->KeepPage(left->GetHandle().raw_value());
@@ -544,7 +544,8 @@ void WindowUI::PlaceAsPartOf(const gfx::Rect& from,
 }
 
 void WindowUI::PlaceBack(const FiberUiPanel* active,
-                         const FiberUiPanel* shown) {
+                         const FiberUiPanel* shown,
+                         const FiberUiPanel* split) {
   std::vector<PagesView::Page> pages = GetShownPages();
   if (contents_ && devtools_) {
     pages.push_back({devtools_.get(), PagesView::Page::Place::kDevTools});
@@ -562,7 +563,15 @@ void WindowUI::PlaceBack(const FiberUiPanel* active,
     }
     PlaceAsPartOf(gfx::Rect(GetPages().GetSize()), *window, contents);
   };
+  // With its DevTools, if it has them.
+  const bool is_right_active =
+      ShowsSplit() && split_->right->GetContents() == contents_;
   for (const PagesView::Page& page : pages) {
+    if (page.place == PagesView::Page::Place::kRight ||
+        (page.place == PagesView::Page::Place::kDevTools && is_right_active)) {
+      place(page.contents, split);
+      continue;
+    }
     // A peek's page goes with its own card, which is drawn on this one, once
     // the UI has heard of it.
     if (page.place != PagesView::Page::Place::kPeek || !active ||
@@ -605,7 +614,7 @@ void WindowUI::ShowPageOf(int32_t tab_id) {
 
 void WindowUI::DidChangeTab(content::WebContents* contents) {
   if (overlay_->StepsBack() &&
-      (contents == contents_ || IsCardPage(contents))) {
+      (contents == GetCardContents() || IsCardPage(contents))) {
     LookAnew(contents);
   }
 }
@@ -617,7 +626,7 @@ void WindowUI::LookAnew(content::WebContents* contents) {
                            base::WeakPtr<content::WebContents> contents) {
                           // One that was left had its picture taken then.
                           if (ui && contents && ui->overlay_->StepsBack() &&
-                              (contents.get() == ui->contents_ ||
+                              (contents.get() == ui->GetCardContents() ||
                                ui->IsCardPage(contents.get()))) {
                             ui->TakePicture(contents.get());
                           }
@@ -690,7 +699,7 @@ void WindowUI::SetNearTabs(base::span<const int32_t> tabs,
                            base::span<const int32_t> in_sight) {
   pictures_->SetNear(tabs);
   if (std::ranges::equal(in_sight, in_sight_) &&
-      freshened_at_ == GetPages().GetSize()) {
+      freshened_at_ == GetPages().GetPageSize()) {
     return;
   }
   in_sight_.assign(in_sight.begin(), in_sight.end());
@@ -703,7 +712,7 @@ void WindowUI::SetNearTabs(base::span<const int32_t> tabs,
 }
 
 void WindowUI::FreshenPictures() {
-  const gfx::Size size = GetPages().GetSize();
+  const gfx::Size size = GetPages().GetPageSize();
   if (std::exchange(freshened_at_, size) != size) {
     freshened_.clear();
   }
@@ -750,19 +759,20 @@ void WindowUI::FreshenPictures() {
 }
 
 void WindowUI::ShowCards(base::span<const FiberUiCard> cards) {
+  const gfx::Size size = GetPages().GetPageSize();
   std::vector<PagesView::Card> shown;
   for (const FiberUiCard& card : cards) {
     scoped_refptr<CardPicture> look;
     if (card.picture > 0) {
       const std::string_view key(card.key);
-      look = key == "closed" ? closed_picture_
-                             : pictures_->Get(card.tab, GetPages().GetSize());
+      look = key == "closed" ? closed_picture_ : pictures_->Get(card.tab, size);
       if (key != "closed" && (!look || pictures_->IsSaved(card.tab))) {
         FrameLog::Other other(overlay_->frame_log(), "faces");
         const auto [title, icon] = overlay_->GetFace(card);
         look = pictures_->GetFace(
             std::string(base::RemovePrefix(key, "dropped-").value_or(key)),
-            title, icon, overlay_->surface().GetScale(), std::move(look));
+            title, icon, size.width(), overlay_->surface().GetScale(),
+            std::move(look));
       }
     }
     shown.push_back({card.key, card.place, card.picture, card.dimming,
@@ -890,6 +900,10 @@ std::vector<PagesView::Page> WindowUI::GetShownPages() const {
     }
   }
   return pages;
+}
+
+content::WebContents* WindowUI::GetCardContents() const {
+  return ShowsSplit() ? split_->left->GetContents() : contents_.get();
 }
 
 void WindowUI::PlacePages() {
@@ -1311,8 +1325,9 @@ void WindowUI::DidShowTabs() {
   if (overlay_->StepsBack()) {
     DropLeftPages();
   }
-  if (contents_) {
-    TakePicture(contents_);
+  // A split's right one too, which has a card of its own if they're separated.
+  for (const PagesView::Page& page : GetShownPages()) {
+    TakePictureOfOnly(page.contents);
   }
   overlay_->TellNearTabs();
   FreshenPictures();

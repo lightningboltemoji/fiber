@@ -31,6 +31,9 @@ namespace {
 
 constexpr SkColor kPlainColor = SkColorSetRGB(0x22, 0x22, 0x26);
 constexpr int kShadowBlur = 40;
+// A card's place is in whole points, so its shape isn't quite the same as it
+// gets smaller, by up to this much of its width.
+constexpr int kRounding = 4;
 // How long a soft picture takes to go, for what's sharp.
 constexpr base::TimeDelta kFocusTime = base::Milliseconds(200);
 
@@ -139,8 +142,8 @@ class PageCardsLinux::Card : public views::View {
     picture_->SetPaint(base::BindRepeating(&PaintLook, nullptr));
   }
 
-  // It's as big as the window's pages, or only half as wide, and scaled, so
-  // that nothing is painted again as it moves.
+  // It's as big as the window's pages, or only a split's side of them, and
+  // scaled, so that nothing is painted again as it moves.
   void Show(const PagesView::Card& card, const gfx::Size& window) {
     const FiberUiPanel& place = card.place;
     if (place.width <= 0 || place.height <= 0 || window.IsEmpty()) {
@@ -148,13 +151,15 @@ class PageCardsLinux::Card : public views::View {
       return;
     }
     SetVisible(true);
-    const bool is_whole =
-        place.width / place.height > 0.9f * window.width() / window.height();
-    const float height = window.height();
-    const gfx::Size natural(
-        is_whole ? window.width()
-                 : base::ClampRound(place.width * height / place.height),
-        window.height());
+    int width =
+        std::min(base::ClampRound(place.width * window.height() / place.height),
+                 window.width());
+    for (int same : {size().width(), window.width()}) {
+      if (std::abs(width - same) <= kRounding) {
+        width = same;
+      }
+    }
+    const gfx::Size natural(width, window.height());
     const float across = place.width / natural.width();
     const float down = place.height / natural.height();
     if (size() != natural) {

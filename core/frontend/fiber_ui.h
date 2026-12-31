@@ -518,8 +518,14 @@ bool fiber_ui_column(FiberUi*, FiberUiPanel* front, FiberUiPanel* left);
 
 // Where the page's card was last drawn as the window steps back from it, and that
 // of the tab FIBER_UI_SHOW_PAGE asked for, with an opacity of 0 for out of sight.
-// Returns false if the window isn't back from its page.
-bool fiber_ui_back(FiberUi*, FiberUiPanel* active, FiberUiPanel* shown);
+// Each is where all of the window goes, whatever part of it the page has, and a
+// split's right page goes by `split` instead of its tab's, as it stays beside
+// whichever card is in the middle. Returns false if the window isn't back from
+// its page.
+bool fiber_ui_back(FiberUi*,
+                   FiberUiPanel* active,
+                   FiberUiPanel* shown,
+                   FiberUiPanel* split);
 
 // What the browser draws of a page that isn't there, or over one that is.
 typedef struct {

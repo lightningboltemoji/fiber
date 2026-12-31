@@ -39,7 +39,8 @@ class PagesView {
 
   struct Page {
     // DevTools go under the page they're for, which they leave room for. One in
-    // front is as big as the whole, over the rest.
+    // front is another tab's, over the rest and as big as it is once that's
+    // active: as the whole, or with a split as its left.
     enum class Place { kWhole, kLeft, kRight, kPeek, kFront, kDevTools };
     raw_ptr<content::WebContents> contents;
     Place place;
@@ -77,6 +78,9 @@ class PagesView {
   gfx::Rect BoundsOf(content::WebContents* contents) const;
   // How round its corners are there.
   float RadiusOf(content::WebContents* contents) const;
+  // How large any tab's page is with that active, but for a peek's or a split's
+  // right one.
+  gfx::Size GetPageSize() const;
   // The gap between a split's pages, empty without one.
   gfx::Rect GetSplitGap() const;
   virtual gfx::Size GetSize() const = 0;
@@ -125,6 +129,9 @@ class PagesView {
   void ReleaseSplitGap();
 
  private:
+  bool HasSplit() const;
+  // Has one in front be where a split's left is, if there's one.
+  Page::Place Resolve(Page::Place place) const;
   gfx::Rect BoundsAt(Page::Place place) const;
   int SplitRoom() const;
   int LeftWidth() const;

@@ -235,7 +235,9 @@ class WindowUI : public ui::BaseWindow,
   void PlacePeek(const FiberUiPanel* card, float cover) final;
   void PlaceSwipe(float x) final;
   void PlaceColumn(const FiberUiPanel* front, const FiberUiPanel* left) final;
-  void PlaceBack(const FiberUiPanel* active, const FiberUiPanel* shown) final;
+  void PlaceBack(const FiberUiPanel* active,
+                 const FiberUiPanel* shown,
+                 const FiberUiPanel* split) final;
   void ShowCards(base::span<const FiberUiCard> cards) final;
   void SetNearTabs(base::span<const int32_t> tabs,
                    base::span<const int32_t> in_sight) final;
@@ -287,13 +289,16 @@ class WindowUI : public ui::BaseWindow,
   static WindowUI* WindowWithSwipePages(WindowUI* next = nullptr);
   // Those that the window shows for the active tab.
   std::vector<PagesView::Page> GetShownPages() const;
+  // Of those, the one that the active tab's card is of: a split's left, though
+  // its right may be the one that's active.
+  content::WebContents* GetCardContents() const;
   // Takes a picture of the page, for its card, and keeps it in the window until
   // then. For a peek's or its lower tab's, that's both, as their card has both.
   void TakePicture(content::WebContents* contents);
   void TakePictureOfOnly(content::WebContents* contents);
   void DidTakePicture(base::WeakPtr<content::WebContents> page, int32_t tab);
-  // Takes new ones of the pages whose cards are in sight, if the window was
-  // another size as theirs were taken, and so has them laid out differently.
+  // Takes new ones of the pages whose cards are in sight, if they were another
+  // size as theirs were taken, and so are to be laid out differently.
   void FreshenPictures();
   void PutOutOfSight(content::WebContents* contents);
   // Puts the page where it is in `from` as all of that goes to `to`.

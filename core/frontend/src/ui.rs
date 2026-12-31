@@ -101,6 +101,7 @@ pub struct Ui {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Along {
     on_page: Option<(Option<(f32, f32, f32)>, bool, (f32, f32))>,
+    beside: Option<Option<(f32, f32, f32)>>,
     falls: Option<(f32, f32)>,
     near: f32,
     is_back: bool,
@@ -110,7 +111,7 @@ pub struct Along {
 
 impl Along {
     pub fn is_on_page(&self) -> bool {
-        self.on_page.is_some() || self.falls.is_some()
+        self.on_page.is_some() || self.beside.is_some() || self.falls.is_some()
     }
 }
 
@@ -174,13 +175,14 @@ impl Ui {
     /// What of it is drawn by where the pages are, so that it's only drawn again if that changes,
     /// and not whenever they move.
     pub fn along(&self) -> Along {
-        let has_on_page = self.peek.shows_anything()
-            || self.omnibar.is_seen()
-            || self.stand_in != StandIn::None
-            || self.beside.1 != StandIn::None;
-        let place = self.back.page_place().map(|(rect, scale)| (rect.x, rect.y, scale));
+        let has_on_page =
+            self.peek.shows_anything() || self.omnibar.is_seen() || self.stand_in != StandIn::None;
+        let has_beside = self.beside.1 != StandIn::None;
+        let at = |place: Option<(Rect, f32)>| place.map(|(rect, scale)| (rect.x, rect.y, scale));
+        let place = at(self.back.page_place());
         Along {
             on_page: has_on_page.then(|| (place, self.back.is_shown(), self.column.offset())),
+            beside: has_beside.then(|| at(self.back.beside_place())),
             falls: self.column.draws().then(|| self.column.offset()),
             near: self.near(),
             is_back: self.back.is_shown(),
@@ -257,7 +259,7 @@ impl Ui {
     pub fn settle(&mut self) -> bool {
         // The browser doesn't blur glass under glass, so prompts wait while these are up.
         self.prompts.set_covered(self.is_covered());
-        let steps = self.back.follow(&mut self.tabs);
+        let steps = self.back.follow(&mut self.tabs, self.page.gap);
         let prompt = self.prompts.shown();
         if std::mem::replace(&mut self.prompt, prompt) != prompt || !self.find.open {
             self.keyboard =
@@ -414,6 +416,24 @@ fn on_page(ui: &Ui, key: impl Into<String>, (x, y): (f32, f32), scale: f32) -> E
         .transition(Transition::none())
 }
 
+/// What's in place of the split's other page, which goes where that does.
+fn beside(ui: &Ui) -> El {
+    let (rect, scale) = ui.back.beside_place().unwrap_or((ui.whole().rect, 1.));
+    on_page(ui, "beside", (rect.x, rect.y), scale).opacity(ui.back.beside_opacity()).children(
+        (!ui.profiles.open).then(|| stand_in::beside(&ui.beside.1, ui.beside.0)).flatten(),
+    )
+}
+
+/// The grip in a split's gap. It goes with that as the window steps back, and is soon gone, as the
+/// gap can't be dragged from there.
+fn grip(ui: &Ui) -> El {
+    let rect = ui.back.split_place().unwrap_or(ui.whole()).rect;
+    let is_covered = ui.omnibar.open || ui.palette.open || ui.profiles.open;
+    on_page(ui, "on-gap", (rect.x, rect.y), rect.w / ui.size.0.max(1.))
+        .opacity(ui.near())
+        .children(page::grip(&ui.page).filter(|_| !is_covered))
+}
+
 /// What dims the page under the omnibar or the palette, and the omnibar. The palette is of all the
 /// tabs, so that stays as the pages go.
 fn omnibar(ui: &Ui) -> (El, El) {
@@ -485,9 +505,6 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
                     .then(|| stand_in::view(&ui.stand_in, ui.page.place().0, ui.page.place().1))
                     .flatten(),
             ),
-        )
-        .children(
-            (!ui.profiles.open).then(|| stand_in::beside(&ui.beside.1, ui.beside.0)).flatten(),
         );
     // Rune knows what has no key by its place among the others, and what's here comes and goes.
     let over_page = place(el(), page)
@@ -501,9 +518,10 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
         .h_full()
         .children(swipe::view(&ui.swipe, ui.page.place()))
         .children(column::view(&ui.column))
+        .child(beside(ui))
         .child(on_page)
         .children(under)
-        .children((!ui.is_covered()).then(|| page::grip(&ui.page)).flatten())
+        .child(grip(ui))
         .child(
             el().key("near")
                 .absolute(0., 0.)

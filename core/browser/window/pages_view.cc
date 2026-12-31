@@ -49,7 +49,11 @@ gfx::Rect PagesView::BoundsOf(content::WebContents* contents) const {
 
 float PagesView::RadiusOf(content::WebContents* contents) const {
   auto page = std::ranges::find(pages_, contents, &Page::contents);
-  return page != pages_.end() ? RadiusAt(page->place) : 0;
+  return page != pages_.end() ? RadiusAt(Resolve(page->place)) : 0;
+}
+
+gfx::Size PagesView::GetPageSize() const {
+  return BoundsAt(Page::Place::kFront).size();
 }
 
 gfx::RoundedCornersF PagesView::CornersOf(content::WebContents* contents,
@@ -99,9 +103,18 @@ void PagesView::LayOut() {
   delegate_->OnPagesPlaced();
 }
 
+bool PagesView::HasSplit() const {
+  return std::ranges::contains(pages_, Page::Place::kRight, &Page::place);
+}
+
+PagesView::Page::Place PagesView::Resolve(Page::Place place) const {
+  return place == Page::Place::kFront && HasSplit() ? Page::Place::kLeft
+                                                    : place;
+}
+
 gfx::Rect PagesView::BoundsAt(Page::Place place) const {
   gfx::Rect bounds(GetSize());
-  switch (place) {
+  switch (Resolve(place)) {
     case Page::Place::kWhole:
     case Page::Place::kFront:
     case Page::Place::kDevTools:
@@ -130,9 +143,8 @@ int PagesView::LeftWidth() const {
 }
 
 gfx::Rect PagesView::GetSplitGap() const {
-  return std::ranges::contains(pages_, Page::Place::kLeft, &Page::place)
-             ? gfx::Rect(LeftWidth(), 0, kSplitGap, GetSize().height())
-             : gfx::Rect();
+  return HasSplit() ? gfx::Rect(LeftWidth(), 0, kSplitGap, GetSize().height())
+                    : gfx::Rect();
 }
 
 void PagesView::PressSplitGap(int x, bool is_double_click) {

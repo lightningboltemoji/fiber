@@ -1,7 +1,8 @@
 //! Stepping back from the page, which becomes a card in the column, of the row that's selected in
 //! the list beside it. In a window with no room for one, the card is all of the window, and fades
 //! into what's behind it. The browser has the active tab's page, and that of the row the user rests
-//! on; the rest are pictures.
+//! on; the rest are pictures. With a split, the cards are of its left side only, and its right page
+//! stays beside the one it's at.
 
 use std::collections::VecDeque;
 
@@ -104,6 +105,10 @@ pub struct Back {
     /// Tabs whose pages are to show, though they aren't active.
     pub events: VecDeque<i32>,
     size: (f32, f32),
+    /// Between a split's pages, in the window. Empty without one.
+    gap: Rect,
+    /// Whether the split's right page is the active tab's.
+    is_right_active: bool,
     /// Whether it's back, or on its way there.
     is_back: bool,
     /// How far back it is, from 0 to 1.
@@ -144,6 +149,8 @@ impl Default for Back {
             still: false,
             events: VecDeque::new(),
             size: (0., 0.),
+            gap: Rect::default(),
+            is_right_active: false,
             is_back: false,
             step: Track::at(STEP, 0.),
             is_gentle: false,
@@ -242,9 +249,11 @@ impl Back {
         (self.at, self.asked, self.is_drawn, self.is_gentle) = (0, None, false, false);
     }
 
-    /// Keeps up with the tabs. Returns whether that changed anything.
-    pub fn follow(&mut self, tabs: &mut Tabs) -> bool {
-        self.size = tabs.size;
+    /// Keeps up with the tabs, and the gap between a split's pages. Returns whether that changed
+    /// anything.
+    pub fn follow(&mut self, tabs: &mut Tabs, gap: Rect) -> bool {
+        (self.size, self.gap) = (tabs.size, gap);
+        self.is_right_active = tabs.split.is_some_and(|split| tabs.active == Some(split.right));
         tabs.remember_pin();
         if !tabs.open {
             let was_back = std::mem::take(&mut self.is_back);
@@ -509,8 +518,23 @@ impl Back {
 
     /// From a pin's card to that of the next in its row.
     fn pitch_across(&self) -> f32 {
-        let share = self.share();
-        mix(self.size.0, self.card_rect().w, share) + mix(GAP, CARD_GAP, share)
+        self.left_side(self.middle()).w + mix(GAP, CARD_GAP, self.share())
+    }
+
+    fn has_split(&self) -> bool {
+        self.gap.w > 0.
+    }
+
+    /// The part of a card that's its own tab's, which with a split is the left.
+    fn left_side(&self, card: Rect) -> Rect {
+        let share = if self.has_split() { self.gap.x / self.size.0.max(1.) } else { 1. };
+        Rect { w: card.w * share, ..card }
+    }
+
+    /// And the part that's the split's right page's.
+    fn right_side(&self, card: Rect) -> Rect {
+        let from = card.w * self.gap.right() / self.size.0.max(1.);
+        Rect { x: card.x + from, w: card.w - from, ..card }
     }
 
     fn rolls_or_slides(&self) -> bool {
@@ -521,12 +545,17 @@ impl Back {
         mix(self.size.1, self.card_rect().h, self.share())
     }
 
-    /// Where the card that many after the one it's at is, but for how far the pins are across.
-    fn slot(&self, places: f32) -> Rect {
+    /// Where the card that it's at ends up, as far back as it is.
+    fn middle(&self) -> Rect {
         let (share, card) = (self.share(), self.card_rect());
         // All of it by the one share, or it would sway as it shrinks.
         let (x, w) = (mix(0., card.x, share), mix(self.size.0, card.w, share));
-        let h = self.card_height();
+        Rect { x, y: mix(0., card.y, share), w, h: self.card_height() }
+    }
+
+    /// Where the card that many after the one it's at is, but for how far the pins are across.
+    fn slot(&self, places: f32) -> Rect {
+        let middle = self.middle();
         let rolls = match self.rolls {
             Some(true) => places >= 0.,
             Some(false) => places <= 0.,
@@ -534,8 +563,7 @@ impl Back {
         };
         let roll = if rolls { self.roll.sample(self.now).0 } else { 0. };
         // The way that's left shrinks with what it's on.
-        let y = mix(0., card.y, share) + places * self.pitch() + roll;
-        Rect { x, y, w, h }
+        Rect { y: middle.y + places * self.pitch() + roll, ..middle }
     }
 
     /// The cards in sight. The pins go across together, over a list that stays.
@@ -576,15 +604,22 @@ impl Back {
 
     /// How far a card is from the middle, in cards.
     fn away(&self, rect: Rect) -> f32 {
-        let middle = self.slot(0.);
-        let down = (rect.y - (middle.y - self.roll.sample(self.now).0)) / self.pitch();
+        let middle = self.middle();
+        let down = (rect.y - middle.y) / self.pitch();
         down.abs().max(((rect.x - middle.x) / self.pitch_across()).abs())
     }
 
+    /// Whether the card is going across under a split's right page. Pages are over what's behind
+    /// them, but not in any order themselves, so it's a picture for as long as that takes.
+    fn goes_under(&self, card: &Card) -> bool {
+        self.has_split() && card.is_pin() && self.slide.is_moving()
+    }
+
     /// How much of a card there shows. Going across, it's gone by the time that it would be all
-    /// under the sidebar, which it would show through.
+    /// under the sidebar, which it would show through, or past a split's right page.
     pub fn opacity(&self, rect: Rect) -> f32 {
-        let under = (self.slot(0.).x - rect.x) / self.pitch_across();
+        let left = (self.middle().x - rect.x) / self.pitch_across();
+        let under = if self.has_split() { left.abs() } else { left };
         (1. - smooth(0., GONE, under)) * self.presence()
     }
 
@@ -593,18 +628,19 @@ impl Back {
     }
 
     /// Where the browser puts all that the window shows of the active tab, and of the one that the
-    /// user rests on, if they're in sight.
+    /// user rests on, if they're in sight, but for a split's right page.
     pub fn places(&self) -> Option<[Option<Placed>; 2]> {
         if !self.is_shown() {
             return None;
         }
         let seen = self.seen();
         let placed = |seen: &Seen| Placed { rect: seen.rect, radius: self.radius() };
-        let of = |tab: Option<i32>| seen.iter().find(|seen| seen.card.tab == tab).map(placed);
+        let seen = || seen.iter().filter(|seen| !self.goes_under(seen.card));
+        let of = |tab: Option<i32>| seen().find(|seen| seen.card.tab == tab).map(placed);
         // Landing, it's what was picked, which may only be open now.
         let active = match self.is_back {
             true => self.active.and_then(|active| of(Some(active))),
-            false => seen.iter().find(|seen| seen.is_shown).map(placed),
+            false => seen().find(|seen| seen.is_shown).map(placed),
         };
         // The page that was asked for may be of the card it left, which is seen going.
         let landed = self.cards.get(self.at).filter(|_| !self.is_back).and_then(|card| card.tab);
@@ -613,16 +649,42 @@ impl Back {
         Some([active, asked.and_then(|tab| of(Some(tab)))])
     }
 
+    /// And where all of the window would be for a split's right page to be where that goes, which is
+    /// beside whichever card it's at.
+    pub fn split_place(&self) -> Option<Placed> {
+        let is_there = self.is_shown() && self.has_split();
+        is_there.then(|| Placed { rect: self.middle(), radius: self.radius() })
+    }
+
     /// Where what's on the active tab's page goes, and how much smaller than it is.
     pub fn page_place(&self) -> Option<(Rect, f32)> {
-        let [active, _] = self.places()?;
-        let rect = active.map(|placed| placed.rect)?;
-        Some((rect, rect.w / self.size.0.max(1.)))
+        self.side_place(self.is_right_active)
+    }
+
+    /// The same for what's on the split's other page.
+    pub fn beside_place(&self) -> Option<(Rect, f32)> {
+        self.side_place(!self.is_right_active)
+    }
+
+    fn side_place(&self, is_right: bool) -> Option<(Rect, f32)> {
+        let placed = match self.split_place().filter(|_| is_right) {
+            Some(placed) => placed,
+            None => self.places()?[0]?,
+        };
+        Some((placed.rect, placed.rect.w / self.size.0.max(1.)))
     }
 
     /// And how much of it shows.
     pub fn page_opacity(&self) -> f32 {
-        match self.page_place() {
+        self.opacity_at(self.page_place())
+    }
+
+    pub fn beside_opacity(&self) -> f32 {
+        self.opacity_at(self.beside_place())
+    }
+
+    fn opacity_at(&self, place: Option<(Rect, f32)>) -> f32 {
+        match place {
             Some((rect, _)) => self.opacity(rect),
             None if self.is_shown() => 0.,
             None => 1.,
@@ -640,6 +702,9 @@ impl Back {
 
     /// Whether the browser has the card's page, and it can be seen.
     fn is_live(&self, card: &Card, is_shown: bool) -> bool {
+        if self.goes_under(card) {
+            return false;
+        }
         if !self.is_back && is_shown {
             return self.cover.is_none();
         }
@@ -677,6 +742,7 @@ pub fn sheets(back: &Back) -> Vec<Sheet> {
     let dropped = back.dropped.as_ref().map(|Dropped { card, from, since }| {
         let gone = ((back.now - since) / DROP).clamp(0., 1.) as f32;
         let gone = 1. - (1. - gone) * (1. - gone);
+        let from = back.left_side(*from);
         let (w, h) = (from.w * mix(1., DROPPED, gone), from.h * mix(1., DROPPED, gone));
         let rect = Rect { x: from.x + (from.w - w) / 2., y: from.y + (from.h - h) / 2., w, h };
         Sheet {
@@ -689,8 +755,11 @@ pub fn sheets(back: &Back) -> Vec<Sheet> {
         }
     });
     let cards = back.seen().into_iter().map(|Seen { card, is_shown, rect }| {
+        let is_behind = back.goes_under(card);
         let uncovered = match back.cover.and_then(|cover| cover.drawn) {
-            Some(drawn) if is_shown => ((back.now - drawn) / UNCOVER).clamp(0., 1.) as f32,
+            Some(drawn) if is_shown && !is_behind => {
+                ((back.now - drawn) / UNCOVER).clamp(0., 1.) as f32
+            }
             _ => 0.,
         };
         Sheet {
@@ -699,14 +768,24 @@ pub fn sheets(back: &Back) -> Vec<Sheet> {
             dimming: back.dimming(back.away(rect)),
             edge: EDGE * share,
             opacity: back.opacity(rect),
-            ..Sheet::new(key(&card.item), Placed { rect, radius: back.radius() })
+            is_behind,
+            ..Sheet::new(
+                key(&card.item),
+                Placed { rect: back.left_side(rect), radius: back.radius() },
+            )
         }
     });
-    dropped.into_iter().chain(cards).collect()
+    let right = back.split_place().filter(|_| back.presence() > 0.).map(|placed| Sheet {
+        edge: EDGE * share,
+        opacity: back.presence(),
+        ..Sheet::new("split", Placed { rect: back.right_side(placed.rect), ..placed })
+    });
+    dropped.into_iter().chain(cards).chain(right).collect()
 }
 
-/// What the pointer has of the cards, over what closes the tabs: each goes to its page. They're
-/// where the cards are going, as the UI doesn't draw again while those roll.
+/// What the pointer has of the cards, over what closes the tabs: each goes to its page, and a
+/// split's right one to that of the card it's beside. They're where the cards are going, as the UI
+/// doesn't draw again while those roll.
 pub fn targets(back: &Back) -> Vec<El> {
     if !back.is_back || !back.has_card() {
         return vec![];
@@ -716,7 +795,8 @@ pub fn targets(back: &Back) -> Vec<El> {
     near.map(|index| {
         let (it, places) = (&back.cards[index], index as f32 - back.at as f32);
         let item = it.item.clone();
-        place(el(), Rect { y: card.y + places * pitch, ..card })
+        let rect = if index == back.at { card } else { back.left_side(card) };
+        place(el(), Rect { y: card.y + places * pitch, ..rect })
             .key(format!("target-{}", key(&it.item)))
             .label(it.title.as_str())
             .fill(Color::TRANSPARENT)

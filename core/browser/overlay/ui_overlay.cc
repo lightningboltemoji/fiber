@@ -1290,10 +1290,10 @@ void UiOverlay::PlaceCards() {
   if (std::exchange(shows_cards_, count > 0) || count > 0) {
     delegate_->ShowCards(base::span(cards).first(count));
   }
-  FiberUiPanel active, shown;
-  if (!Lib()->fiber_ui_back(ui_, &active, &shown)) {
+  FiberUiPanel active, shown, split;
+  if (!Lib()->fiber_ui_back(ui_, &active, &shown, &split)) {
     if (std::exchange(backdrop_, std::nullopt)) {
-      delegate_->PlaceBack(nullptr, nullptr);
+      delegate_->PlaceBack(nullptr, nullptr, nullptr);
     }
     return;
   }
@@ -1304,7 +1304,7 @@ void UiOverlay::PlaceCards() {
   if (backdrop && std::exchange(backdrop_, backdrop) != backdrop) {
     delegate_->SetBackdropOf(backdrop);
   }
-  delegate_->PlaceBack(&active, &shown);
+  delegate_->PlaceBack(&active, &shown, &split);
 }
 
 std::pair<std::u16string, gfx::Image> UiOverlay::GetFace(

@@ -51,10 +51,11 @@ class CardPictures {
   void Refresh(int32_t tab);
   // For a page that there's no picture of, or only a saved one, `behind`: its
   // icon and title, or if it has neither, as it's gone, those it last had.
-  // `key` is as the card's.
+  // `key` is as the card's, and the page is `width` wide.
   scoped_refptr<CardPicture> GetFace(const std::string& key,
                                      const std::u16string& title,
                                      const gfx::Image& icon,
+                                     int width,
                                      float scale,
                                      scoped_refptr<CardPicture> behind);
 
@@ -63,6 +64,7 @@ class CardPictures {
     std::string key;
     std::u16string title;
     gfx::Image icon;
+    int width;
     scoped_refptr<CardPicture> behind;
     scoped_refptr<CardPicture> picture;
   };

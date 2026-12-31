@@ -115,9 +115,9 @@ CGColorRef PlainColor() {
     _picture.contentsRect =
         CGRectMake(0, 0, filling->ShownWidth(size), filling->ShownHeight(size));
   }
-  if (_look && !_look->size().IsEmpty() && window.width > 0) {
-    // As small as the page would be.
-    const CGFloat scale = place.width / window.width;
+  if (_look && !_look->size().IsEmpty() && window.height > 0) {
+    // As small as the page would be, which may be only a split's side.
+    const CGFloat scale = place.height / window.height;
     const CGSize face = CGSizeMake(_look->size().width() * scale,
                                    _look->size().height() * scale);
     _face.frame = CGRectMake((bounds.size.width - face.width) / 2,

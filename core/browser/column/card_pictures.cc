@@ -32,6 +32,8 @@ constexpr base::TimeDelta kPassing = base::Milliseconds(60);
 constexpr size_t kMostFaces = 12;
 
 constexpr gfx::Size kFaceSize(640, 108);
+// The least beside it, on a card of a split's side.
+constexpr int kFaceMargin = 24;
 constexpr int kIconSize = 56;
 constexpr int kTitleHeight = 28;
 constexpr SkColor kTitleColor = SkColorSetA(SK_ColorWHITE, 0x99);
@@ -39,16 +41,20 @@ constexpr SkColor kTitleOverPictureColor = SkColorSetA(SK_ColorWHITE, 0xE6);
 
 scoped_refptr<CardPicture> DrawFace(const std::u16string& title,
                                     const gfx::Image& icon,
+                                    int width,
                                     float scale,
                                     scoped_refptr<CardPicture> behind) {
-  gfx::Canvas canvas(kFaceSize, scale, /*is_opaque=*/false);
+  const gfx::Size size(
+      std::clamp(width - 2 * kFaceMargin, kIconSize, kFaceSize.width()),
+      kFaceSize.height());
+  gfx::Canvas canvas(size, scale, /*is_opaque=*/false);
   if (!icon.IsEmpty()) {
     const gfx::ImageSkia image = icon.AsImageSkia();
     canvas.DrawImageInt(image, 0, 0, image.width(), image.height(),
-                        (kFaceSize.width() - kIconSize) / 2, 0, kIconSize,
-                        kIconSize, /*filter=*/true);
+                        (size.width() - kIconSize) / 2, 0, kIconSize, kIconSize,
+                        /*filter=*/true);
   }
-  const gfx::Rect text(0, kFaceSize.height() - kTitleHeight, kFaceSize.width(),
+  const gfx::Rect text(0, size.height() - kTitleHeight, size.width(),
                        kTitleHeight);
   const gfx::FontList fonts =
       gfx::FontList().Derive(5, gfx::Font::NORMAL, gfx::Font::Weight::MEDIUM);
@@ -58,7 +64,7 @@ scoped_refptr<CardPicture> DrawFace(const std::u16string& title,
       behind ? kTitleOverPictureColor : kTitleColor, text,
       gfx::Canvas::TEXT_ALIGN_CENTER | gfx::Canvas::NO_ELLIPSIS);
   return CardPicture::MakeOver(std::move(behind), canvas.GetBitmap(),
-                               gfx::SizeF(kFaceSize));
+                               gfx::SizeF(size));
 }
 
 // Of tens of megabytes each, which takes a while.
@@ -169,21 +175,23 @@ scoped_refptr<CardPicture> CardPictures::GetFace(
     const std::string& key,
     const std::u16string& title,
     const gfx::Image& icon,
+    int width,
     float scale,
     scoped_refptr<CardPicture> behind) {
   auto last = std::ranges::find(faces_, key, &Face::key);
   const bool is_known = last != faces_.end();
   if (is_known && ((title.empty() && icon.IsEmpty()) ||
                    (last->title == title && last->icon == icon &&
-                    last->behind == behind))) {
+                    last->width == width && last->behind == behind))) {
     std::rotate(faces_.begin(), last, last + 1);
     return faces_.front().picture;
   }
   if (is_known) {
     faces_.erase(last);
   }
-  faces_.insert(faces_.begin(), Face{key, title, icon, behind,
-                                     DrawFace(title, icon, scale, behind)});
+  faces_.insert(faces_.begin(),
+                Face{key, title, icon, width, behind,
+                     DrawFace(title, icon, width, scale, behind)});
   if (faces_.size() > kMostFaces) {
     faces_.pop_back();
   }
