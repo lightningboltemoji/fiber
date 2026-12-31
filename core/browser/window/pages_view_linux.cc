@@ -11,6 +11,7 @@
 #include "fiber/browser/window/page_cards_linux.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/aura/window.h"
+#include "ui/aura/window_occlusion_tracker.h"
 #include "ui/base/cursor/cursor.h"
 #include "ui/base/cursor/mojom/cursor_type.mojom-shared.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -82,6 +83,17 @@ PagesViewLinux::PagesViewLinux(Delegate* delegate) : PagesView(delegate) {
 }
 
 PagesViewLinux::~PagesViewLinux() = default;
+
+void PagesViewLinux::SetPages(
+    std::vector<Page> pages,
+    double split_ratio,
+    content::WebContents* inspected,
+    const DevToolsContentsResizingStrategy& strategy) {
+  // Each is as large as the window until it's put on its card, which would hide
+  // those it's over, and have them draw anew.
+  aura::WindowOcclusionTracker::ScopedPause pause;
+  PagesView::SetPages(std::move(pages), split_ratio, inspected, strategy);
+}
 
 gfx::Size PagesViewLinux::GetSize() const {
   return size();
@@ -225,6 +237,8 @@ void PagesViewLinux::Cover(content::WebContents* contents, float cover) {
 }
 
 void PagesViewLinux::Layout(PassKey) {
+  // As in SetPages().
+  aura::WindowOcclusionTracker::ScopedPause pause;
   backdrop_->SetBoundsRect(GetLocalBounds());
   last_backdrop_->SetBoundsRect(GetLocalBounds());
   LayOut();

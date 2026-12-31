@@ -58,6 +58,7 @@ The page becomes a card, with those before and after it above and below, and the
 - **What's behind a live page** is a tiny, blurred, dark picture of it, stretched (`PagesView::SetBackdrop()`). It's plain behind a page with no picture.
 - **A tab that closes takes its page with it,** so its picture is taken first, and the tab closes once that's there or 250 ms have gone by. Any other page that's left is live until it has gone.
 - **A page is never clear.** Chromium doesn't have a visible window with no opacity, so one that's out of sight is put below the window. As a page is hidden, it mustn't have views' focus, or views gives it to the next page as Tab does, which selects what's in a field there (`PagesViewLinux::ShowPages()`).
+- **The page that's landed on is in the window all along,** from its card on. Chromium drops what it has drawn of one that's taken out, or on Linux covered by another, for however short a time, and it flashes as it draws anew (`WindowUI::PlacePages()`, `PagesViewLinux::SetPages()`).
 - **Views lays the pages out when it likes,** which puts each back in its place, so they're put on their cards again at once whenever that happens (`WindowUI::OnPagesPlaced()`). Left for the next frame, it's a flash.
 
 On the Mac:

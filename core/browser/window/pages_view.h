@@ -70,10 +70,10 @@ class PagesView {
   virtual ~PagesView();
 
   // `inspected` is the one that DevTools are for, if any of them is that.
-  void SetPages(std::vector<Page> pages,
-                double split_ratio,
-                content::WebContents* inspected,
-                const DevToolsContentsResizingStrategy& strategy);
+  virtual void SetPages(std::vector<Page> pages,
+                        double split_ratio,
+                        content::WebContents* inspected,
+                        const DevToolsContentsResizingStrategy& strategy);
   gfx::Rect BoundsOf(content::WebContents* contents) const;
   // How round its corners are there.
   float RadiusOf(content::WebContents* contents) const;

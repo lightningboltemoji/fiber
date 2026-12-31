@@ -31,7 +31,7 @@ from input_method import InputMethod
 from keyboard import Keyboard
 from pointer import MIDDLE, RIGHT, Pointer
 from portal import Portal
-from web_pages import PORT, heights, let_go, serve, widths
+from web_pages import PORT, heights, let_go, serve, shown, widths
 
 # By name, in the order they run.
 parts = {}
@@ -1254,9 +1254,15 @@ def go_peek(pointer):
     key("2", "CTRL")
     check("going back to its tab shows it", until(title, "Words page") == "Words page", title())
     time.sleep(0.4)
-    key("1", "CTRL")
+    open_tabs(2)
+    key("Up")
+    # For its page to be on the card.
+    time.sleep(1)
+    before = shown["first"]
+    key("Return")
     until(title, "hix")
     time.sleep(0.8)
+    check("a page that's on its card stays there as it's landed on", shown["first"] == before, shown["first"] - before)
     key("s", "CTRL")
     time.sleep(0.8)
     page = card()

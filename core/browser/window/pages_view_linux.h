@@ -23,6 +23,10 @@ class PagesViewLinux : public PagesView, public views::View {
   ~PagesViewLinux() override;
 
   // PagesView:
+  void SetPages(std::vector<Page> pages,
+                double split_ratio,
+                content::WebContents* inspected,
+                const DevToolsContentsResizingStrategy& strategy) override;
   gfx::Size GetSize() const override;
   void Transform(content::WebContents* contents,
                  const FiberUiPanel* card) override;

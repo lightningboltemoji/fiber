@@ -1,20 +1,22 @@
 """The pages the tests open, and what they tell of themselves."""
 
 import base64
+import collections
 import http.server
 import threading
 import time
 
 PORT = 8123
 # The field puts what's typed in the title, so the page's keys can be checked, and the page tells
-# how big it is.
+# how big it is, and each time that it's shown.
 PAGE = """<!doctype html><title>{0} page</title>
 <style>body {{ font: 40px sans-serif; margin: 0; height: 100vh; color: white;
   background: repeating-linear-gradient(45deg, #174, #174 60px, #36c 60px, #36c 120px) }}
   input {{ font: inherit }}</style>
 <h1>{0} page</h1><input autofocus oninput="document.title = value">
 <p><a href="/second" {1}>second</a>
-<script>(onresize = () => fetch("/width" + location.pathname + "/" + innerWidth + "x" + innerHeight))()</script>
+<script>(onresize = () => fetch("/width" + location.pathname + "/" + innerWidth + "x" + innerHeight))()
+document.onvisibilitychange = () => document.hidden || fetch("/shown" + location.pathname)</script>
 """
 # Each key has the page ask something, and the title says what the answer was.
 ASK = """<!doctype html><title>Ask page</title>
@@ -132,6 +134,8 @@ requestAnimationFrame(function frame(time) {
 SECRET = "Basic " + base64.b64encode(b"ada:love lace").decode()
 # By page, as each says.
 widths, heights = {}, {}
+# How many times each was.
+shown = collections.Counter()
 # Until when a slow file stops halfway.
 let_go = threading.Event()
 
@@ -168,6 +172,9 @@ class Pages(http.server.BaseHTTPRequestHandler):
         if name.startswith("width/"):
             page, width = name.split("/")[-2:]
             widths[page], heights[page] = map(int, width.split("x"))
+            name = "favicon"
+        if name.startswith("shown/"):
+            shown[name.removeprefix("shown/")] += 1
             name = "favicon"
         if name == "secret" and self.headers.get("Authorization") != SECRET:
             self.send_response(401)
