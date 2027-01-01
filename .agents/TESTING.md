@@ -52,6 +52,7 @@ A Tart VM, driven with the `tart-vm` skill, where keystrokes and clicks are safe
 
 - Launch with `drive launch` or `open -n -a`, or clicks don't bring the app forward.
 - Dark appearance is `SLSSetAppearanceThemeLegacy` from SkyLight; `defaults write -g AppleInterfaceStyle` doesn't reach the window server.
+- **An app's web login** needs a build that's signed (`make app`), since macOS goes by its entitlements, and made the VM's default browser, as the only copy LaunchServices has registered. Any small app that starts an `ASWebAuthenticationSession` will do. macOS runs one login at a time, so one left open holds up the next, and says what it does with each in `log show --predicate 'subsystem == "com.apple.Safari" AND category == "AuthenticationSession"'`. Try it with Fiber running and not.
 - To try a fix without a build, inject the same hook as a dylib with `open --env DYLD_INSERT_LIBRARIES=…`.
 
 ## On Linux

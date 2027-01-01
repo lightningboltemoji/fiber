@@ -1,5 +1,6 @@
 #include "fiber/browser/hooks/startup_window.h"
 
+#import <AuthenticationServices/AuthenticationServices.h>
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 
@@ -76,6 +77,20 @@ NSRect StartupFrame() {
       NSHeight(area) - 2 * kDefaultInset);
 }
 
+// Runs `task` once AppKit has finished launching, and told everyone so.
+void RunOnceLaunched(void (*task)()) {
+  __block id<NSObject> observer = [NSNotificationCenter.defaultCenter
+      addObserverForName:NSApplicationDidFinishLaunchingNotification
+                  object:nil
+                   queue:nil
+              usingBlock:^(NSNotification*) {
+                [NSNotificationCenter.defaultCenter removeObserver:observer];
+                observer = nil;
+                base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+                    FROM_HERE, base::BindOnce(task));
+              }];
+}
+
 void FinishStartupWindow() {
   FiberWindow* window = g_startup_window;
   g_startup_window = nil;
@@ -93,7 +108,20 @@ void FinishStartupWindow() {
 }  // namespace
 
 void ShowStartupWindow() {
-  if (!ShouldShow(*base::CommandLine::ForCurrentProcess())) {
+  base::CommandLine& command_line = *base::CommandLine::ForCurrentProcess();
+  if (!ShouldShow(command_line)) {
+    return;
+  }
+  if (ASWebAuthenticationSessionWebBrowserSessionManager.sharedManager
+          .wasLaunchedByAuthenticationServices) {
+    // For an app's web login, which has a window of its own. The user's come
+    // once they open Fiber themselves.
+    command_line.AppendSwitch(switches::kNoStartupWindow);
+    // Or it would be there when Fiber restarts itself, as for an update.
+    RunOnceLaunched([] {
+      base::CommandLine::ForCurrentProcess()->RemoveSwitch(
+          switches::kNoStartupWindow);
+    });
     return;
   }
   FiberWindow* window = [FiberWindow windowWithFrame:StartupFrame()
@@ -108,17 +136,8 @@ void ShowStartupWindow() {
 
   // Links from other apps are Apple events, which arrive as AppKit finishes
   // launching; AppController opens them in place of the New Tab page when it's
-  // told it has, after this observer.
-  __block id<NSObject> observer = [NSNotificationCenter.defaultCenter
-      addObserverForName:NSApplicationDidFinishLaunchingNotification
-                  object:nil
-                   queue:nil
-              usingBlock:^(NSNotification*) {
-                [NSNotificationCenter.defaultCenter removeObserver:observer];
-                observer = nil;
-                base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-                    FROM_HERE, base::BindOnce(&FinishStartupWindow));
-              }];
+  // told it has, which is after this is done with the window.
+  RunOnceLaunched(&FinishStartupWindow);
 }
 
 void RememberStartupWindowFrame(NSRect frame) {
