@@ -1180,6 +1180,12 @@ PinnedToolbarActions* FiberBrowserWindow::GetPinnedToolbarActions() {
 }
 
 void FiberBrowserWindow::SetFocusToLocationBar(bool is_user_initiated) {
+  // A popup that starts blank, such as an app's web login (AuthSessionRequest),
+  // asks for this, but is only ever for the page that's coming.
+  if (!is_user_initiated &&
+      browser_->GetType() == BrowserWindowInterface::TYPE_POPUP) {
+    return;
+  }
   GetLocationBar()->FocusLocation(is_user_initiated,
                                   /*clear_focus_if_failed=*/false);
 }
