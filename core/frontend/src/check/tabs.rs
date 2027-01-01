@@ -4,7 +4,7 @@ use std::{cell::Cell, rc::Rc};
 
 use fiber_ui::{
     column::back,
-    host::{FORMAT, Host},
+    host::{FINGERS, FORMAT, Host},
     page::STATUS_KEYS,
     sample,
 };
@@ -1604,6 +1604,101 @@ pub fn check_pins(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     checks.check("far along, nothing between them is seen", is_so, seen);
     run(host, target, 1.);
     host.update(|ui| ui.show(Front::Nothing));
+    run(host, target, 1.);
+    check_scrolling(host, target, checks);
+}
+
+/// Scrolling over the cards, by fingers and by a wheel, through the list and the pins over it.
+fn check_scrolling(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::tabs::{Item, Pin, Split};
+    use rune::GesturePhase;
+    const AT: (f32, f32) = (800., 400.);
+    open_tabs(host, target, 40);
+    let pin = |index: usize| Pin { id: format!("p{index}"), ..Pin::default() };
+    host.update(|ui| {
+        ui.tabs.tabs.iter_mut().for_each(|tab| tab.loading = false);
+        // Two rows, and the second isn't full.
+        ui.tabs.set_pins((0..10).map(pin).collect());
+        ui.tabs.selected = Some(Item::Pin("p1".into()));
+    });
+    run(host, target, 1.);
+    host.update(|ui| ui.tabs.selected = Some(Item::Tab(1)));
+    run(host, target, 1.);
+    let selected = |host: &Host| host.rt.state.tabs.selected.clone();
+    let is_on = |host: &Host, index: usize| selected(host) == Some(Item::Pin(format!("p{index}")));
+    // That many cards right and down, as far as fingers have to go for them on each platform, in
+    // steps that are too short to be one.
+    let swipe = |host: &mut Host, right: f32, down: f32| {
+        let step = |cards: f32| -cards * 71. / FINGERS / 4.;
+        host.scroll(AT.0, AT.1, (0., 0.), Some(GesturePhase::Began));
+        for _ in 0..4 {
+            host.scroll(AT.0, AT.1, (step(right), step(down)), Some(GesturePhase::Moved));
+        }
+        host.scroll(AT.0, AT.1, (0., 0.), Some(GesturePhase::Ended));
+    };
+    swipe(host, 0., -1.);
+    checks.check("fingers go up to the pin they left", is_on(host, 1), selected(host));
+    swipe(host, 1., 0.);
+    checks.check("along its row", is_on(host, 2), selected(host));
+    swipe(host, 0.4, -1.);
+    checks.check("up to the one over it, if not quite straight", is_on(host, 9), selected(host));
+    swipe(host, 1., 0.);
+    checks.check("no further than the row goes", is_on(host, 9), selected(host));
+    swipe(host, 0., -1.);
+    checks.check("nor the rows", is_on(host, 9), selected(host));
+    swipe(host, 0., 1.);
+    swipe(host, 9., 0.);
+    checks.check("nor on to the row over it", is_on(host, 6), selected(host));
+    run(host, target, 1.);
+    save(host, "76-pins-scrolled");
+    swipe(host, -9., 0.);
+    checks.check("nor out of them sideways", is_on(host, 0), selected(host));
+    swipe(host, 0., 1.);
+    checks.check("down is back to the list", selected(host) == Some(Item::Tab(1)), selected(host));
+    swipe(host, 1., 0.3);
+    checks.check("where there's no sideways", selected(host) == Some(Item::Tab(1)), selected(host));
+
+    host.scroll(AT.0, AT.1, (0., 53.), None);
+    checks.check("a wheel goes into the pins too", is_on(host, 0), selected(host));
+    host.scroll(AT.0, AT.1, (-53., 1.), None);
+    checks.check("and along them", is_on(host, 1), selected(host));
+
+    let is_in_sight = |host: &Host, tab: i32| {
+        let [_, top, _, height] = host.rect("tab-panel").unwrap();
+        let row = host.rect(&format!("tab-{tab}"));
+        row.is_some_and(|[_, y, _, h]| y >= top && y + h <= top + height)
+    };
+    let last = host.rt.state.tabs.rows().last().and_then(|row| row.tab).unwrap().id;
+    swipe(host, 0., 50.);
+    run(host, target, 1.);
+    checks.check("down to the last tab", selected(host) == Some(Item::Tab(last)), selected(host));
+    checks.check("which the list scrolls to", is_in_sight(host, last), host.rect("tab-panel"));
+    save(host, "77-list-scrolled");
+    swipe(host, 0., -50.);
+    run(host, target, 1.);
+    checks.check("and up to the last pins", is_on(host, 8), selected(host));
+    swipe(host, 0., 2.);
+    run(host, target, 1.);
+    checks.check("with the list back at its top", is_in_sight(host, 1), host.rect("tab-1"));
+
+    // The split's spot isn't a card, but one's there as it's selected.
+    host.update(|ui| {
+        ui.tabs.set_split(Some(Split { left: 12, right: 13 }));
+        ui.tabs.active = Some(13);
+        ui.tabs.selected = Some(Item::Spot);
+    });
+    swipe(host, 0., -1.);
+    checks.check(
+        "from the split's spot, to those by its left",
+        selected(host) == Some(Item::Tab(11)),
+        selected(host),
+    );
+    swipe(host, 0., 50.);
+    checks.check("and never to it", selected(host) != Some(Item::Spot), selected(host));
+    host.update(|ui| {
+        ui.tabs.set_split(None);
+        ui.show(Front::Nothing);
+    });
     run(host, target, 1.);
 }
 

@@ -136,14 +136,19 @@ impl Ui {
             self.passed = true;
             return true;
         }
+        self.reveal_tab(tx);
+        // Now rather than once Rune has worked out the key, as that would be twice the work.
+        self.settle();
+        true
+    }
+
+    /// Scrolls the list to the tab that's selected, if that's yet to be in sight.
+    pub fn reveal_tab(&mut self, tx: &mut Tx) {
         if std::mem::take(&mut self.tabs.reveal)
             && let Some(item) = &self.tabs.selected
         {
             tx.scroll_into_view(tabs::key(item));
         }
-        // Now rather than once Rune has worked out the key, as that would be twice the work.
-        self.settle();
-        true
     }
 
     /// Whether the key only goes from one of the tabs to the next.

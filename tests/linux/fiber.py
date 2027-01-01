@@ -788,6 +788,27 @@ def go_pins(pointer):
     key("Escape")
     time.sleep(0.6)
     check("and Escape goes back", title() == "hix", title())
+
+    def swipe(*ways):
+        """Over the cards, each of them as far as a card, and goes to where that gets."""
+        key("s", "CTRL")
+        time.sleep(0.6)
+        x, y, across, down = card()
+        pointer.move(x + across / 2, y + down / 2)
+        for way in ways:
+            pointer.fingers(*(35 * by for by in way))
+            time.sleep(0.4)
+        shot(f"115-swiped-{len(ways)}")
+        key("Return")
+        time.sleep(0.5)
+        return title()
+
+    swiped = swipe((0, -1), (-1, 0))
+    check("two fingers go up into the pins, and along them", swiped == "Pin-one page", swiped)
+    swiped = swipe((-1, 0), (1, 0), (1, 0))
+    check("as far as they go", swiped == "Pin-two page", swiped)
+    swiped = swipe((0, 1))
+    check("and back down to the tabs", swiped == "hix", swiped)
     for name in ("pin-one", "pin-two"):
         close_page(name)
     until(pages, ["first"])

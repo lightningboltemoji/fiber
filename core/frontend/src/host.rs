@@ -645,9 +645,9 @@ impl Host {
         self.update(|ui| ui.tabs.set_alt(held));
     }
 
-    /// In points, `dy` below 0 for down the list. `phase` is for fingers, whose end the list coasts
-    /// from, and none for a wheel.
-    pub fn scroll(&mut self, x: f32, y: f32, (_, dy): (f32, f32), phase: Option<GesturePhase>) {
+    /// In points, `dx` and `dy` below 0 for to the right and down the list. `phase` is for fingers,
+    /// whose end the list coasts from, and none for a wheel.
+    pub fn scroll(&mut self, x: f32, y: f32, (dx, dy): (f32, f32), phase: Option<GesturePhase>) {
         self.advance();
         if let Some(phase) = phase
             && self.is_over_edge(x, y)
@@ -667,9 +667,10 @@ impl Host {
             if phase == Some(GesturePhase::Began) {
                 self.rt.state.tabs.stop_cards();
             }
-            let down = if phase.is_some() { -dy * FINGERS } else { -dy };
-            self.rt.state.tabs.scroll_cards(down, phase.is_none());
-            self.rt.invalidate();
+            let share = if phase.is_some() { FINGERS } else { 1. };
+            if self.rt.state.tabs.scroll_cards((-dx * share, -dy * share), phase.is_none()) {
+                self.rt.update(Ui::reveal_tab);
+            }
             self.step();
             return;
         }

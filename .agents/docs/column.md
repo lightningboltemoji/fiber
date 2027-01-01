@@ -38,6 +38,7 @@ The page becomes a card, with those before and after it above and below, and the
 - **Every part moves by one share of the way,** place and size alike, so each point of the page goes in a straight line. The sidebar comes in with the page as one piece, always as far from the card.
 - **The keys win over a pointer that isn't moving,** as pages moving under it have the browser say that it did.
 - **The address and the extensions over the list are the card's.** Using an extension with another tab's card up goes to that tab first.
+- **Scrolling over the cards goes where the arrows do,** up from the list into the pins and sideways along a row of them. But it stops at the end of a row, where an arrow goes on to the next, doesn't change shelves, and never gets to the split's spot, which has no card.
 - **Along the pins, only they move,** all rows together, over the first tab's card, which stays. Up from the list goes to the row right over it, in line with the pin the user was last on.
 - **With no room for a card** (one under 300×220, as in a window less than 720 wide) the page itself is the card: it gets a little smaller and fades, and the list is over what's behind it. The keys, ⌘S and ⌃Tab do the same as with cards. Resting on a row loads nothing there.
 

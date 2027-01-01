@@ -166,8 +166,8 @@ pub struct Tabs {
     pub selected: Option<Item>,
     /// The one that was picked, as the overlay is about to close for it.
     pub picked: Option<Item>,
-    /// How far the cards have been scrolled toward the next.
-    card_scroll: f32,
+    /// How far right and down the cards have been scrolled toward the next.
+    card_scroll: (f32, f32),
     /// While the user holds the key that goes through the recent ones.
     pub held: Option<Held>,
     /// The row whose close button the pointer is near, and whether it's on it.
@@ -565,31 +565,52 @@ impl Tabs {
         Some(self.tabs.iter().filter(later).count())
     }
 
-    /// Rolls the cards by scrolling over them: a notch of a wheel is a card, and so is as far as
-    /// `CARD_SCROLL` for fingers.
-    pub fn scroll_cards(&mut self, down: f32, is_wheel: bool) {
+    /// Goes to other cards by scrolling over them: a notch of a wheel is a card, and so is as far
+    /// as `CARD_SCROLL` for fingers. Returns whether it got to another.
+    pub fn scroll_cards(&mut self, (right, down): (f32, f32), is_wheel: bool) -> bool {
         const CARD_SCROLL: f32 = 70.;
         // How far a notch scrolls. On Linux a wheel that turns more finely sends parts of one.
         // AppKit speeds wheels up, so on the Mac however little it says is a whole one.
         const NOTCH: f32 = if cfg!(target_os = "macos") { 0.01 } else { 53. };
-        let turns = (down / NOTCH).clamp(-1., 1.);
-        if is_wheel && turns * self.card_scroll < 0. {
-            self.card_scroll = 0.;
-        }
-        self.card_scroll += if is_wheel { turns * CARD_SCROLL } else { down };
-        while self.card_scroll.abs() >= CARD_SCROLL {
-            let by = self.card_scroll.signum();
-            self.card_scroll -= by * CARD_SCROLL;
-            let rows = self.rows();
-            let at = rows.iter().position(|row| self.is_selected(&row.item));
-            let next = at.map_or(Some(0), |at| at.checked_add_signed(by as isize));
-            let next = next.and_then(|next| rows.get(next)).map(|row| row.item.clone());
+        let turned = |by: f32| (by / NOTCH).clamp(-1., 1.) * CARD_SCROLL;
+        let (right, down) = match is_wheel {
+            true if right.abs() > down.abs() => (turned(right), 0.),
+            true => (0., turned(down)),
+            false => (right, down),
+        };
+        let (x, y) = self.card_scroll;
+        let turns_back = is_wheel && (right * x < 0. || down * y < 0.);
+        self.card_scroll = if turns_back { (right, down) } else { (x + right, y + down) };
+        let before = self.selected.clone();
+        loop {
+            let (x, y) = self.card_scroll;
+            let is_across = x.abs() > y.abs();
+            let scrolled = if is_across { x } else { y };
+            if scrolled.abs() < CARD_SCROLL {
+                break;
+            }
+            let by = scrolled.signum();
+            let rest = scrolled - by * CARD_SCROLL;
+            // Fingers don't go quite straight, and how far they strayed isn't the start of another.
+            self.card_scroll = if is_across { (rest, 0.) } else { (0., rest) };
+            let by = if is_across { (by as isize, 0) } else { (0, -by as isize) };
+            let next = self.on_card().and_then(|card| self.card_beside(&card, by));
             self.select(next);
         }
+        self.selected != before
     }
 
     pub fn stop_cards(&mut self) {
-        self.card_scroll = 0.;
+        self.card_scroll = (0., 0.);
+    }
+
+    /// Where scrolling goes from a card: as the arrows do, but not sideways from the end of a row
+    /// of pins on to the next row, which would roll the cards up or down.
+    fn card_beside(&self, card: &Item, by: (isize, isize)) -> Option<Item> {
+        let next = self.beside(card, by)?;
+        let leaves_row = by.0 != 0
+            && !self.way_between_pins(self.pin_at(card)?, self.pin_at(&next)?).is_sideways();
+        (!leaves_row).then_some(next)
     }
 
     pub fn show(&mut self, item: &Item) {
@@ -822,9 +843,22 @@ impl Tabs {
         [typed, deleted, self.finished_until].into_iter().flatten().min_by(f64::total_cmp)
     }
 
-    /// Through the pins as a grid whose rows rise from the list, then the list as a column with the
-    /// split's spot under it.
-    fn step(&mut self, (across, up): (isize, isize)) {
+    /// Through the pins and the list, and then the split's spot, which is under it.
+    fn step(&mut self, by: (isize, isize)) {
+        let last_row = || self.rows().last().map(|row| row.item.clone());
+        let spot = || self.split.filter(|_| by == (0, -1)).map(|_| Item::Spot);
+        let next = match &self.selected {
+            Some(Item::Spot) if by == (0, 1) => last_row().or_else(|| self.beside(&Item::Spot, by)),
+            Some(Item::Spot) => None,
+            Some(item) => self.beside(item, by).or_else(spot),
+            None => self.initial_selection(),
+        };
+        self.select(next);
+    }
+
+    /// What's that far across and up from an item, in the pins as a grid whose rows rise from the
+    /// list, and the list as a column. One that's in neither is right over the list.
+    fn beside(&self, item: &Item, (across, up): (isize, isize)) -> Option<Item> {
         let rows = self.rows();
         let columns = self.layout().columns as isize;
         let row = |index: isize| {
@@ -832,37 +866,27 @@ impl Tabs {
             rows.get(index).map(|row| row.item.clone())
         };
         let pin = |index: isize| {
-            usize::try_from(index)
-                .ok()
-                .and_then(|index| self.pins.get(index))
-                .map(|pin| Item::Pin(pin.id.clone()))
+            let index = usize::try_from(index).ok()?;
+            self.pins.get(index).map(|pin| Item::Pin(pin.id.clone()))
         };
         let last = self.pins.len() as isize - 1;
-        let next = match &self.selected {
-            Some(Item::Pin(id)) => {
-                let index = self.pins.iter().position(|pin| pin.id == *id).unwrap_or(0) as isize;
-                match (across, up) {
-                    (0, 1) if index / columns == last / columns => None,
-                    (0, 1) => pin((index + columns).min(last)),
-                    (0, _) if index < columns => row(0).or(self.split.map(|_| Item::Spot)),
-                    (0, _) => pin(index - columns),
-                    _ => pin(index + across),
-                }
-            }
-            Some(Item::Spot) if up == 1 && !rows.is_empty() => row(rows.len() as isize - 1),
-            Some(Item::Spot) if up == 1 => pin(self.pin_over_list().unwrap_or(0) as isize),
-            Some(Item::Spot) => None,
-            Some(item) => {
-                let index = rows.iter().position(|row| row.item == *item).unwrap_or(0) as isize;
-                match up {
-                    0 => None,
-                    1 if index == 0 => pin(self.pin_over_list().unwrap_or(0) as isize),
-                    _ => row(index - up).or(self.split.map(|_| Item::Spot)),
-                }
-            }
-            None => self.initial_selection(),
-        };
-        self.select(next);
+        if let Some(index) = self.pin_at(item) {
+            let index = index as isize;
+            return match (across, up) {
+                (0, 1) if index / columns == last / columns => None,
+                (0, 1) => pin((index + columns).min(last)),
+                (0, _) if index < columns => row(0),
+                (0, _) => pin(index - columns),
+                _ => pin(index + across),
+            };
+        }
+        let index =
+            rows.iter().position(|row| row.item == *item).map_or(-1, |index| index as isize);
+        match up {
+            0 => None,
+            1 if index <= 0 => pin(self.pin_over_list()? as isize),
+            _ => row(index - up),
+        }
     }
 
     fn step_through(&mut self, by: isize) {
