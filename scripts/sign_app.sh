@@ -17,6 +17,7 @@ CERTIFICATE=589a75fc37f9b45e69b1b20e15b92119c397b0da
 
 VERSION=0.29.0
 RCODESIGN="$ROOT/rcodesign/$VERSION/rcodesign"
+ENTITLEMENTS="$ROOT/core/branding/Fiber.entitlements"
 
 fail() { echo "error: $*" >&2; exit 1; }
 
@@ -76,7 +77,8 @@ fi
 # What rcodesign says is only of use if it fails.
 sign() {
   local log
-  log="$("$RCODESIGN" sign --timestamp-url none "$@" "$APP" 2>&1)" || { echo "$log" >&2; exit 1; }
+  log="$("$RCODESIGN" sign --timestamp-url none \
+    --entitlements-xml-file "$ENTITLEMENTS" "$@" "$APP" 2>&1)" || { echo "$log" >&2; exit 1; }
 }
 
 if [[ -n "$pem" ]]; then

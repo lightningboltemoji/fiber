@@ -184,7 +184,7 @@ ZIP_NAME ?= $(APP_NAME)-$$($(BUNDLE_VERSION))$(VERSION_SUFFIX).zip
 ifeq ($(HOST),Linux)
 RELEASE := $(OUT)
 COPY    := cp -a
-SIGN    := scripts/sign_app.sh
+SIGN    := scripts/sign_app.sh $(BUNDLE)
 ARCHIVE  = (cd $(DIST) && zip -qry "$(CURDIR)/$$zip" $(notdir $(BUNDLE)))
 SHA256  := sha256sum
 
@@ -198,7 +198,12 @@ ifeq ($(origin CODESIGN_IDENTITY),undefined)
 endif
 RELEASE := Release
 COPY    := ditto
-SIGN     = codesign --force --deep --timestamp=none --sign "$(CODESIGN_IDENTITY)"
+CODESIGN = codesign --force --timestamp=none --sign "$(CODESIGN_IDENTITY)"
+# Twice, since with `--deep` all that's nested in the app would get its entitlements too.
+define SIGN
+$(CODESIGN) --deep $(BUNDLE)
+$(CODESIGN) --entitlements core/branding/Fiber.entitlements $(BUNDLE)
+endef
 ARCHIVE  = ditto -c -k --keepParent $(BUNDLE) "$$zip"
 SHA256  := shasum -a 256
 
@@ -225,7 +230,7 @@ app:
 
 # On its own for CI, which builds the bundle in another job.
 sign:
-	$(SIGN) $(BUNDLE)
+	$(SIGN)
 	@echo "signed $(BUNDLE), version $$($(BUNDLE_VERSION))"
 
 print-bundle-version:

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- macOS gives an app's web login (ASWebAuthenticationSession), such as a VPN's, to the default
+	     browser, but not to one without this: nothing opens, and the app is left waiting. It needs no
+	     provisioning profile, where the `application-identifier` that macOS takes in its place does:
+	     without one, macOS kills the app as it starts. -->
+	<key>com.apple.application-identifier</key>
+	<string>zip.tanner.fiber</string>
+</dict>
+</plist>
