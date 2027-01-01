@@ -1,0 +1,35 @@
+diff --git a/chrome/browser/ui/webui/certificate_viewer/certificate_viewer_webui.cc b/chrome/browser/ui/webui/certificate_viewer/certificate_viewer_webui.cc
+index f17a0ac22c..db8eb57730 100644
+--- a/chrome/browser/ui/webui/certificate_viewer/certificate_viewer_webui.cc
++++ b/chrome/browser/ui/webui/certificate_viewer/certificate_viewer_webui.cc
+@@ -26,6 +26,7 @@
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/time/time.h"
+ #include "base/values.h"
++#include "build/build_config.h"
+ #include "chrome/browser/certificate_viewer.h"
+ #include "chrome/browser/platform_util.h"
+ #include "chrome/browser/ui/certificate_dialogs.h"
+@@ -38,6 +39,7 @@
+ #include "content/public/browser/host_zoom_map.h"
+ #include "content/public/browser/web_contents.h"
+ #include "crypto/crypto_buildflags.h"
++#include "fiber/browser/hooks/browser_window_factory.h"
+ #include "net/base/ip_address.h"
+ #include "net/cert/x509_certificate.h"
+ #include "net/cert/x509_util.h"
+@@ -438,6 +440,14 @@ CertificateViewerDialog* CertificateViewerDialog::ShowConstrained(
+     return nullptr;
+   }
+ 
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++  // Fiber: Fiber windows can't host views dialogs, and have nothing in its
++  // place.
++  if (fiber::IsInFiberWindow(web_contents)) {
++    return nullptr;
++  }
++#endif
++
+   CertificateViewerDialog* dialog_ptr = new CertificateViewerDialog(
+       entrypoint, std::move(certs), std::move(cert_metadata),
+       std::move(modifications_callback));
