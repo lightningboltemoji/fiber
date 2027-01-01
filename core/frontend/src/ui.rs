@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use rune::{Anim, Cx, El, Key, KeyEvent, Mods, TextEdit, Transition, Tx, el};
 
 use crate::{
+    address_bar::{self, AddressBar},
     bubbles::{self, Bubbles},
     column::{
         self, Column, Placed,
@@ -61,6 +62,7 @@ pub enum Front {
 #[derive(Default)]
 pub struct Ui {
     pub size: (f32, f32),
+    pub address_bar: AddressBar,
     pub page: Page,
     pub peek: Peek,
     pub swipe: Swipe,
@@ -165,11 +167,16 @@ impl Ui {
             || self.notices.shows_anything()
             || self.edge.is_shown()
             || self.passthrough.is_shown()
+            || self.has_address_bar()
             || self.bubbles.shows_anything()
             || self.page.shows_anything()
             || self.prompts.shows_anything()
             || self.menu.is_open()
             || self.popup.is_some()
+    }
+
+    fn has_address_bar(&self) -> bool {
+        self.address_bar.height > 0. && !self.is_alone
     }
 
     /// What of it is drawn by where the pages are, so that it's only drawn again if that changes,
@@ -532,6 +539,7 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
                 .children(page::view(&ui.page))
                 .child(over_page),
         )
+        .children(ui.has_address_bar().then(|| address_bar::view(&ui.address_bar, ui.size.0)))
         .child(dimming)
         .children(over)
         .child(omnibar)

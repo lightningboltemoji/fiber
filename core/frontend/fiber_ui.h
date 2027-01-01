@@ -180,6 +180,13 @@ bool fiber_ui_shows_anything(FiberUi*);
 // Where the active tab's page is, and its corners' radius.
 void fiber_ui_set_page(FiberUi*, float x, float y, float width, float height,
                        float radius);
+// A bar across the window's top, over where the page is rather than on it, with
+// the page's address: its host, whose end always shows, and the `rest`, after
+// what's wrong with the connection, or an empty string. It starts `start` in, by
+// the window's controls. Without one, `height` is 0.
+void fiber_ui_set_address_bar(FiberUi*, float height, float start,
+                              const char* host, const char* rest,
+                              const char* warning);
 void fiber_ui_set_loading(FiberUi*, bool loading, float progress);
 // A link's URL, or how a load is going. It goes a moment after it's empty, and at
 // once if it's null.

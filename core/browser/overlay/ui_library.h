@@ -46,6 +46,7 @@ struct UiLibrary {
   F(fiber_ui_show)                  \
   F(fiber_ui_shows_anything)        \
   F(fiber_ui_set_page)              \
+  F(fiber_ui_set_address_bar)       \
   F(fiber_ui_set_loading)           \
   F(fiber_ui_set_status)            \
   F(fiber_ui_point_at_page)         \

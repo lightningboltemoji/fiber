@@ -41,6 +41,12 @@ void PagesView::SetPages(std::vector<Page> pages,
   LayOut();
 }
 
+void PagesView::SetTop(int top) {
+  if (std::exchange(top_, top) != top) {
+    LayOut();
+  }
+}
+
 gfx::Rect PagesView::BoundsOf(content::WebContents* contents) const {
   auto page = std::ranges::find(pages_, contents, &Page::contents);
   const size_t index = page - pages_.begin();
@@ -60,15 +66,17 @@ gfx::RoundedCornersF PagesView::CornersOf(content::WebContents* contents,
                                           float radius) const {
   auto devtools =
       std::ranges::find(pages_, Page::Place::kDevTools, &Page::place);
+  // Under an address bar, they're not at the window's.
+  const float upper = top_ ? 0 : radius;
   if (contents != inspected_ || devtools == pages_.end()) {
-    return gfx::RoundedCornersF(radius);
+    return gfx::RoundedCornersF(upper, upper, radius, radius);
   }
   const gfx::Rect page = BoundsOf(contents);
   // DevTools go on under the page, so they have all of its place.
   const gfx::Rect place = BoundsOf(devtools->contents);
   const float left = page.x() == place.x() ? radius : 0;
   const float right = page.right() == place.right() ? radius : 0;
-  const bool top = page.y() == place.y();
+  const bool top = page.y() == place.y() && !top_;
   const bool bottom = page.bottom() == place.bottom();
   return gfx::RoundedCornersF(top ? left : 0, top ? right : 0,
                               bottom ? right : 0, bottom ? left : 0);
@@ -114,6 +122,7 @@ PagesView::Page::Place PagesView::Resolve(Page::Place place) const {
 
 gfx::Rect PagesView::BoundsAt(Page::Place place) const {
   gfx::Rect bounds(GetSize());
+  bounds.Inset(gfx::Insets::TLBR(top_, 0, 0, 0));
   switch (Resolve(place)) {
     case Page::Place::kWhole:
     case Page::Place::kFront:

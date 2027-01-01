@@ -137,6 +137,8 @@ class WindowUI : public ui::BaseWindow,
   void SetDevTools(content::WebContents* devtools,
                    const DevToolsContentsResizingStrategy& strategy);
   void SetPageState(const PageState& state);
+  // For a popup, once its address may have changed, or how secure it is.
+  void UpdateAddressBar();
   void SetLoading(bool loading, double progress);
   void SetTabs(const TabStripModel& model);
   void SetSplit(const std::optional<SplitState>& split);
@@ -257,6 +259,9 @@ class WindowUI : public ui::BaseWindow,
   virtual void CloseWindow() = 0;
   virtual PagesView& GetPages() const = 0;
   virtual void UpdateTitle() = 0;
+  // Of a popup's (see address_bar.h), and where in it the address starts.
+  virtual int GetAddressBarHeight() const = 0;
+  virtual int GetAddressBarStart() const = 0;
   virtual void OnControlsVisibleChanged() {}
   // Keeps the window big enough for DevTools beside a page as big as its least
   // size, growing it if it isn't. Empty without any.
@@ -267,6 +272,8 @@ class WindowUI : public ui::BaseWindow,
 
   FiberBrowserWindow* window() const { return window_; }
   bool shows_controls() const { return shows_controls_; }
+  // 0 for a window without one.
+  int address_bar_height() const;
 
  private:
   // Those of FIBER_UI_NEW_TAB_COMMAND on that can run, as bits.

@@ -19,10 +19,19 @@ constexpr NSTimeInterval kReturnDuration = 0.25;
 // A veil's black.
 constexpr CGFloat kVeilOpacity = 0.6;
 
+constexpr NSWindowStyleMask kStyle =
+    NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+    NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable |
+    NSWindowStyleMaskFullSizeContentView;
+
 }  // namespace
 
 @interface NSWindow (Private)
 + (Class)frameViewClassForStyleMask:(NSWindowStyleMask)style;
+@end
+
+@interface FiberWindow ()
++ (BOOL)hidesTrafficLights;
 @end
 
 @implementation FiberWindow {
@@ -37,11 +46,7 @@ constexpr CGFloat kVeilOpacity = 0.6;
 }
 
 + (FiberWindow*)windowWithFrame:(NSRect)frame incognito:(BOOL)incognito {
-  constexpr NSWindowStyleMask kStyle =
-      NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
-      NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable |
-      NSWindowStyleMaskFullSizeContentView;
-  FiberWindow* window = [[FiberWindow alloc]
+  FiberWindow* window = [[self alloc]
       initWithContentRect:NSIsEmptyRect(frame)
                               ? NSRect{NSZeroPoint, kDefaultSize}
                               : [NSWindow contentRectForFrameRect:frame
@@ -71,12 +76,22 @@ constexpr CGFloat kVeilOpacity = 0.6;
   for (NSWindowButton button :
        {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton}) {
     // Until the tabs are open (FiberWindowControls).
-    [window standardWindowButton:button].hidden = YES;
+    [window standardWindowButton:button].hidden = [self hidesTrafficLights];
   }
   if (NSIsEmptyRect(frame)) {
     [window center];
   }
   return window;
+}
+
++ (BOOL)hidesTrafficLights {
+  return YES;
+}
+
++ (CGFloat)titleBarHeight {
+  return NSHeight([NSWindow
+      frameRectForContentRect:NSZeroRect
+                    styleMask:kStyle & ~NSWindowStyleMaskFullSizeContentView]);
 }
 
 - (void)holdPage {
@@ -247,10 +262,10 @@ constexpr CGFloat kVeilOpacity = 0.6;
     menuItem.title = self.owner && self.owner->overlay()->ShowsTabs()
                          ? @"Hide Tabs"
                          : @"Show Tabs";
-    return self.owner != nullptr;
+    return self.owner && !self.owner->HasAddressBar();
   }
   if (action == @selector(toggleCommandPalette:)) {
-    return self.owner != nullptr;
+    return self.owner && !self.owner->HasAddressBar();
   }
   if (action == @selector(toggleKeyPassthrough:)) {
     const bool isOn = self.owner && self.owner->HasKeyPassthrough();
@@ -340,6 +355,18 @@ constexpr CGFloat kVeilOpacity = 0.6;
   if (self.owner) {
     self.owner->OnFullscreenChanged();
   }
+}
+
+@end
+
+@implementation FiberPopupWindow
+
++ (Class)frameViewClassForStyleMask:(NSWindowStyleMask)style {
+  return [NSWindow frameViewClassForStyleMask:style];
+}
+
++ (BOOL)hidesTrafficLights {
+  return NO;
 }
 
 @end

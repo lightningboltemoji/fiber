@@ -15,6 +15,7 @@
 #include "fiber/browser/overlay/ui_surface.h"
 #include "fiber/browser/pins/pinned_tabs.h"
 #include "fiber/browser/profiles/profile_switcher_ui.h"
+#include "fiber/browser/window/address_bar.h"
 #include "fiber/browser/window/tab_state.h"
 #include "fiber/frontend/fiber_ui.h"
 #include "ui/gfx/geometry/rect.h"
@@ -224,6 +225,9 @@ class UiOverlay {
   // Whether a page is in full screen by itself, where there are no tabs to
   // show.
   void SetPageAlone(bool alone);
+  // For a window with one, which none of the omnibar, tabs and palette shows
+  // in.
+  void SetAddressBar(const AddressBar& bar);
   // The tabs, with the list of downloads open.
   void ShowDownloads();
   // See WindowUI::ShowPrompt().
@@ -418,6 +422,7 @@ class UiOverlay {
   gfx::Rect split_other_;
   int split_stand_in_ = 0;
   bool is_page_alone_ = false;
+  AddressBar address_bar_;
   std::optional<Crash> crash_;
   bool loading_ = false;
   double load_progress_ = 1;

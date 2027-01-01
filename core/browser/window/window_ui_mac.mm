@@ -2,6 +2,8 @@
 
 #import <QuartzCore/QuartzCore.h>
 
+#include <cmath>
+
 #include "base/apple/foundation_util.h"
 #include "base/apple/owned_objc.h"
 #include "base/strings/sys_string_conversions.h"
@@ -11,7 +13,6 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window_state.h"
 #include "chrome/browser/ui/window_metadata/window_metadata_controller.h"
-#include "chrome/browser/ui/window_sizer/window_sizer.h"
 #include "components/input/native_web_keyboard_event.h"
 #include "content/public/browser/keyboard_event_processing_result.h"
 #include "content/public/browser/web_contents.h"
@@ -19,6 +20,7 @@
 #include "fiber/browser/hooks/startup_window.h"
 #include "fiber/browser/overlay/ui_overlay.h"
 #include "fiber/browser/overlay/ui_surface_mac.h"
+#include "fiber/browser/window/address_bar.h"
 #include "fiber/browser/window/fiber_browser_window.h"
 #include "fiber/browser/window/fiber_main_menu.h"
 #import "fiber/browser/window/fiber_window_mac.h"
@@ -36,6 +38,13 @@
 #include "ui/gfx/mac/coordinate_conversion.h"
 
 namespace fiber {
+
+namespace {
+
+// From the traffic lights to the address.
+constexpr CGFloat kAddressSpacing = 12;
+
+}  // namespace
 
 // static
 std::unique_ptr<WindowUI> WindowUI::Create(FiberBrowserWindow* window) {
@@ -57,7 +66,7 @@ void WindowUIMac::OpenWindow() {
   // bounds.
   gfx::Rect bounds;
   ui::mojom::WindowShowState show_state;
-  chrome::GetSavedWindowBoundsAndShowState(browser, &bounds, &show_state);
+  GetSavedPlacement(browser, address_bar_height(), &bounds, &show_state);
   const NSRect frame =
       bounds.IsEmpty() ? NSZeroRect : gfx::ScreenRectToNSRect(bounds);
   // The first browser takes over the window that's been showing since the
@@ -67,14 +76,18 @@ void WindowUIMac::OpenWindow() {
     ns_window_ = TakeStartupWindow();
   }
   if (!ns_window_) {
-    ns_window_ = [FiberWindow windowWithFrame:frame incognito:is_incognito];
+    Class window_class =
+        HasAddressBar() ? FiberPopupWindow.class : FiberWindow.class;
+    ns_window_ = [window_class windowWithFrame:frame incognito:is_incognito];
   } else if (!NSIsEmptyRect(frame) && !NSEqualRects(frame, ns_window_.frame)) {
     // Usually where it already is. Setting it anyway waits on the window
     // server, to fit it to the screen.
     [ns_window_ setFrame:frame display:YES];
   }
   pages_ = std::make_unique<PagesViewMac>(this, ns_window_.contentView);
-  controls_ = [[FiberWindowControls alloc] initWithWindow:ns_window_];
+  if (!HasAddressBar()) {
+    controls_ = [[FiberWindowControls alloc] initWithWindow:ns_window_];
+  }
   ns_window_.owner = this;
   restored_bounds_ = GetBounds();
 }
@@ -96,6 +109,16 @@ void WindowUIMac::UpdateTitle() {
   ns_window_.title = base::SysUTF16ToNSString(
       WindowMetadataController::From(window()->browser())
           ->GetWindowTitleForCurrentTab(/*include_app_name=*/false));
+}
+
+int WindowUIMac::GetAddressBarHeight() const {
+  return std::ceil(FiberWindow.titleBarHeight);
+}
+
+int WindowUIMac::GetAddressBarStart() const {
+  NSButton* last = [ns_window_ standardWindowButton:NSWindowZoomButton];
+  return std::ceil(NSMaxX([last convertRect:last.bounds toView:nil]) +
+                   kAddressSpacing);
 }
 
 bool WindowUIMac::HandleEvent(NSEvent* event) {
@@ -212,6 +235,10 @@ bool WindowUIMac::CanStartKeyPassthrough() const {
   return window()->CanStartKeyPassthrough();
 }
 
+bool WindowUIMac::HasAddressBar() const {
+  return fiber::HasAddressBar(window()->browser());
+}
+
 void WindowUIMac::ToggleKeyPassthrough() {
   window()->SetKeyPassthrough(!HasKeyPassthrough());
 }
@@ -231,7 +258,8 @@ void WindowUIMac::OnFrameChanged() {
   BrowserWindowInterface* browser = window()->browser();
   restored_bounds_ = GetBounds();
   if (chrome::ShouldSaveWindowPlacement(browser)) {
-    chrome::SaveWindowPlacement(browser, restored_bounds_, GetRestoredState());
+    SavePlacement(browser, address_bar_height(), restored_bounds_,
+                  GetRestoredState());
   }
   if (browser->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL &&
       !browser->GetProfile()->IsIncognitoProfile()) {
@@ -385,11 +413,13 @@ ui::mojom::WindowShowState WindowUIMac::GetRestoredState() const {
 }
 
 gfx::Size WindowUIMac::GetContentsSize() const {
-  return gfx::Size(NSSizeToCGSize(ns_window_.contentView.bounds.size));
+  return gfx::Size(NSSizeToCGSize(ns_window_.contentView.bounds.size)) -
+         gfx::Size(0, address_bar_height());
 }
 
 void WindowUIMac::SetContentsSize(const gfx::Size& size) {
-  [ns_window_ setContentSize:NSMakeSize(size.width(), size.height())];
+  [ns_window_ setContentSize:NSMakeSize(size.width(),
+                                        size.height() + address_bar_height())];
 }
 
 bool WindowUIMac::IsMaximized() const {

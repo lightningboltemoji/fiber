@@ -6,6 +6,7 @@ use rune::Pixels;
 
 use super::{FiberUi, FiberUiPanel, FiberUiRect, favicon, items, string};
 use crate::{
+    address_bar::AddressBar,
     bubbles::{PAGE_RADIUS, Window},
     column::{self, Placed, Way, back},
     menu::{Choice, Entry},
@@ -32,6 +33,21 @@ pub extern "C" fn fiber_ui_set_page(
     if ui.host.rt.state.page.place() != (place, radius) {
         ui.host.update(|ui| ui.page.set_place(place, radius));
     }
+}
+
+/// # Safety
+/// The strings are UTF-8 C strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fiber_ui_set_address_bar(
+    ui: &mut FiberUi,
+    height: f32,
+    start: f32,
+    host: *const c_char,
+    rest: *const c_char,
+    warning: *const c_char,
+) {
+    let (host, rest, warning) = unsafe { (string(host), string(rest), string(warning)) };
+    ui.host.update(|ui| ui.address_bar = AddressBar { height, start, host, rest, warning });
 }
 
 #[unsafe(no_mangle)]

@@ -304,6 +304,9 @@ void UiOverlay::SetExtensions(OverlayExtensions* extensions) {
 }
 
 void UiOverlay::ToggleExtensionsMenu() {
+  if (address_bar_.height) {
+    return;
+  }
   if (shown_ == Shown::kTabs) {
     Close();
     return;
@@ -335,6 +338,10 @@ void UiOverlay::ShowInUi() {
 
 void UiOverlay::Show(Shown shown) {
   if (shown == Shown::kTabs && is_page_alone_) {
+    return;
+  }
+  if (address_bar_.height && shown != Shown::kNothing &&
+      shown != Shown::kProfiles) {
     return;
   }
   if (popup_ && shown != Shown::kNothing && shown != Shown::kTabs) {
@@ -559,7 +566,7 @@ void UiOverlay::ToggleTabs() {
 }
 
 void UiOverlay::HoldTabs(const std::vector<int32_t>& recent, int by) {
-  if (!ui_ || is_page_alone_) {
+  if (!ui_ || is_page_alone_ || address_bar_.height) {
     return;
   }
   Show(Shown::kTabs);
@@ -662,6 +669,16 @@ void UiOverlay::SetPageAlone(bool alone) {
   is_page_alone_ = alone;
   if (ui_) {
     Lib()->fiber_ui_set_alone(ui_, alone);
+  }
+}
+
+void UiOverlay::SetAddressBar(const AddressBar& bar) {
+  address_bar_ = bar;
+  if (ui_) {
+    Lib()->fiber_ui_set_address_bar(ui_, bar.height, bar.start,
+                                    base::UTF16ToUTF8(bar.host).c_str(),
+                                    base::UTF16ToUTF8(bar.rest).c_str(),
+                                    base::UTF16ToUTF8(bar.warning).c_str());
   }
 }
 
@@ -1041,6 +1058,7 @@ bool UiOverlay::UpdateSize() {
     SetNewTabFrom(new_tab_from_);
     SetSplitSides(split_gap_, split_other_, split_stand_in_);
     SetPageAlone(is_page_alone_);
+    SetAddressBar(AddressBar(address_bar_));
     Lib()->fiber_ui_show_passthrough(ui_, shows_passthrough_);
     if (extensions_) {
       extensions_->Send();

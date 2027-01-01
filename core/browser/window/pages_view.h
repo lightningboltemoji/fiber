@@ -75,6 +75,8 @@ class PagesView {
                         double split_ratio,
                         content::WebContents* inspected,
                         const DevToolsContentsResizingStrategy& strategy);
+  // Keeps that much of the top clear of them, for an address bar.
+  void SetTop(int top);
   gfx::Rect BoundsOf(content::WebContents* contents) const;
   // How round its corners are there.
   float RadiusOf(content::WebContents* contents) const;
@@ -140,6 +142,7 @@ class PagesView {
   std::vector<Page> pages_;
   // Where each of them is.
   std::vector<gfx::Rect> bounds_;
+  int top_ = 0;
   double split_ratio_ = 0.5;
   raw_ptr<content::WebContents> inspected_ = nullptr;
   DevToolsContentsResizingStrategy strategy_;

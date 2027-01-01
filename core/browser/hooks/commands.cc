@@ -4,6 +4,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "fiber/browser/hooks/browser_window_factory.h"
+#include "fiber/browser/window/address_bar.h"
 
 namespace fiber {
 
@@ -17,6 +18,10 @@ bool IsCommandSupported(BrowserWindowInterface* browser, int command) {
     case IDC_FIND_NEXT:
     case IDC_FIND_PREVIOUS:
       return !IsExtensionWindowBubble(browser);
+    // A popup's address is only to read.
+    case IDC_FOCUS_LOCATION:
+    case IDC_FOCUS_SEARCH:
+      return !HasAddressBar(browser);
     // Incognito profiles have no pins.
     case IDC_WINDOW_PIN_TAB:
       return !browser->GetProfile()->IsOffTheRecord();

@@ -1,6 +1,7 @@
 //! Fiber's UI, drawn with Rune. Chromium hosts it through `fiber_ui.h`.
 
 pub mod accessibility;
+pub mod address_bar;
 pub mod bubbles;
 #[cfg(target_os = "linux")]
 mod buffer;

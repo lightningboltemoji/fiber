@@ -36,6 +36,7 @@ class WindowUIMac : public WindowUI {
   void ToggleKeyPassthrough();
   bool HasKeyPassthrough() const;
   bool CanStartKeyPassthrough() const;
+  bool HasAddressBar() const;
   void OnCloseRequested();
   void OnActivationChanged(bool active);
   void OnFrameChanged();
@@ -92,6 +93,8 @@ class WindowUIMac : public WindowUI {
   void CloseWindow() override;
   PagesView& GetPages() const override;
   void UpdateTitle() override;
+  int GetAddressBarHeight() const override;
+  int GetAddressBarStart() const override;
   void OnControlsVisibleChanged() override;
   void SetRoomForDevTools(const gfx::Size& devtools) override;
 
@@ -102,6 +105,7 @@ class WindowUIMac : public WindowUI {
   void UpdateCorners(bool fullscreen);
 
   FiberWindow* __strong ns_window_;
+  // Nil for a popup's, whose title bar always shows.
   FiberWindowControls* __strong controls_;
   std::unique_ptr<PagesViewMac> pages_;
   // Its frame outside fullscreen, which is the one restored.

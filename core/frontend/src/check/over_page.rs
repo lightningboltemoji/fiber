@@ -112,6 +112,56 @@ pub fn check_page(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     checks.check("and what else is over the page stays", bar.is_some() && now == bar, now);
 }
 
+/// As in a popup's window, on the Mac.
+pub fn check_address_bar(host: &mut Host, _: &Offscreen, checks: &mut Checks) {
+    use fiber_ui::{
+        address_bar::{AddressBar, KEY},
+        page::BAR_KEY,
+        prompt::key,
+        rect::Rect,
+    };
+    let bar = |host: &str, rest: &str, warning: &str| AddressBar {
+        height: 32.,
+        start: 78.,
+        host: host.into(),
+        rest: rest.into(),
+        warning: warning.into(),
+    };
+    host.set_size((480., 640.), 2.);
+    let small = Offscreen::with_format(&host.gpu.device, 960, 1280, FORMAT);
+    host.update(|ui| {
+        ui.show(Front::Nothing);
+        ui.prompts.set_active_tab(Some(7));
+        ui.page.set_place(Rect { x: 0., y: 32., w: 480., h: 608. }, 0.);
+        ui.address_bar = bar("portal.example.com", "/login?next=/vpn&and=so_on_and_so_on", "");
+    });
+    host.update_page(|page| page.set_loading(true, 0.4));
+    run(host, &small, 1.);
+    let got = host.rect(KEY);
+    checks.check("it's over the page", got == Some([0., 0., 480., 32.]), got);
+    let got = host.rect(BAR_KEY).map(|rect| rect[1]);
+    checks.check("whose load shows on that", got == Some(32.), got);
+    save(host, "32-address-bar");
+    checks.check("it isn't pressed", !host.pointer_down(200., 16.), ());
+    host.update(|ui| {
+        let long = "login.company.com.account.sessions.portal.signin.evil.example";
+        ui.address_bar = bar(long, "/login", "Not secure");
+        ui.prompts.show(1, Some(7), sample::prompt("leave"));
+    });
+    run(host, &small, 2.);
+    save(host, "32-address-bar-long");
+    let got = host.rect(&key(1)).unwrap();
+    checks.check("a prompt is on the page", got[1] >= 32., got);
+    host.update(|ui| ui.set_alone(true));
+    run(host, &small, 1.);
+    checks.check("a page in full screen has none", host.rect(KEY).is_none(), host.rect(KEY));
+    host.update(|ui| ui.set_alone(false));
+    host.update(|ui| {
+        ui.prompts.close(1);
+        ui.address_bar = AddressBar::default();
+    });
+}
+
 pub fn check_prompts(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     use fiber_ui::{
         prompt::{Ended, button_key, checkbox_key, choice_key, field_key, key},

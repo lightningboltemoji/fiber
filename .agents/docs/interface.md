@@ -8,6 +8,7 @@ The window is the page, edge to edge, with everything else a keystroke away over
 - The pages sit in a column, in the tabs' order, and move along it as the user goes from one to another.
 - `window_controls_mac.mm` places the traffic lights by subclassing AppKit's private frame view, as Chrome does. Check it on each macOS release. They're hidden until the tab overlay is open, not clear: AppKit's Close and Minimize do nothing for a button that's transparent.
 - DevTools docks at the bottom or right; its dock menu offers neither left nor a window of its own (patches in `third_party/devtools-frontend`). What goes over the page lays out as if the page were the window. On the Mac, the window can't be so small that DevTools leave the page less than its least size (`WindowUI::SetRoomForDevTools()`).
+- **A popup's window** (one a page opens with a size, or an app or an extension to sign the user in) has a bar across its top with the page's address, as Chrome's does (`address_bar.h`). It's over where the page is, not on it, so the page can't cover or draw one of its own, and it always shows the end of the host. On the Mac it's the title bar, with the traffic lights where AppKit has them. The address is only to read, so there's no omnibar, tab overlay or palette in one.
 - Incognito windows are dark, like Safari's Private Browsing, with a New Tab page that says what Incognito keeps.
 - A crashed or killed page (Chrome's sad tab) is drawn over the page (`stand_in.rs`), as the New Tab page is.
 

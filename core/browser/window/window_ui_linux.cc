@@ -11,6 +11,7 @@
 #include "content/public/browser/keyboard_event_processing_result.h"
 #include "fiber/browser/extensions/fiber_extension_window.h"
 #include "fiber/browser/overlay/overlay_tooltip.h"
+#include "fiber/browser/window/address_bar.h"
 #include "fiber/browser/window/fiber_browser_window.h"
 #include "fiber/browser/window/pages_view_linux.h"
 #include "fiber/browser/window/window_shortcuts_linux.h"
@@ -30,6 +31,13 @@
 namespace fiber {
 
 namespace {
+
+constexpr int kAddressBarHeight = 36;
+constexpr int kAddressBarStart = 14;
+
+int AddressBarHeightOf(BrowserWindowInterface* browser) {
+  return HasAddressBar(browser) ? kAddressBarHeight : 0;
+}
 
 class BareFrameView : public views::FrameView {
  public:
@@ -68,13 +76,14 @@ class WindowUILinux::WidgetDelegate : public views::WidgetDelegate {
   void SaveWindowPlacement(const gfx::Rect& bounds,
                            ui::mojom::WindowShowState show_state) override {
     views::WidgetDelegate::SaveWindowPlacement(bounds, show_state);
-    chrome::SaveWindowPlacement(browser_, bounds, show_state);
+    SavePlacement(browser_, AddressBarHeightOf(browser_), bounds, show_state);
   }
   bool GetSavedWindowPlacement(
       const views::Widget* widget,
       gfx::Rect* bounds,
       ui::mojom::WindowShowState* show_state) const override {
-    chrome::GetSavedWindowBoundsAndShowState(browser_, bounds, show_state);
+    GetSavedPlacement(browser_, AddressBarHeightOf(browser_), bounds,
+                      show_state);
     return true;
   }
   std::u16string GetWindowTitle() const override {
@@ -109,8 +118,8 @@ void WindowUILinux::OpenWindow() {
   views::Widget::InitParams params(
       views::Widget::InitParams::CLIENT_OWNS_WIDGET);
   params.name = "FiberBrowserWindow";
-  chrome::GetSavedWindowBoundsAndShowState(window()->browser(), &params.bounds,
-                                           &params.show_state);
+  GetSavedPlacement(window()->browser(), address_bar_height(), &params.bounds,
+                    &params.show_state);
   params.delegate = widget_delegate_.get();
   params.remove_standard_frame = true;
   params.wayland_app_id = "fiber";
@@ -144,6 +153,14 @@ PagesView& WindowUILinux::GetPages() const {
 
 void WindowUILinux::UpdateTitle() {
   widget_->UpdateWindowTitle();
+}
+
+int WindowUILinux::GetAddressBarHeight() const {
+  return kAddressBarHeight;
+}
+
+int WindowUILinux::GetAddressBarStart() const {
+  return kAddressBarStart;
 }
 
 void WindowUILinux::OnCloseRequested(views::Widget::ClosedReason reason) {
@@ -214,11 +231,11 @@ bool WindowUILinux::IsOnCurrentWorkspace() const {
 }
 
 gfx::Size WindowUILinux::GetContentsSize() const {
-  return pages_->size();
+  return pages_->size() - gfx::Size(0, address_bar_height());
 }
 
 void WindowUILinux::SetContentsSize(const gfx::Size& size) {
-  widget_->SetSize(size);
+  widget_->SetSize(size + gfx::Size(0, address_bar_height()));
 }
 
 ui::mojom::WindowShowState WindowUILinux::GetRestoredState() const {

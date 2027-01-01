@@ -70,6 +70,8 @@ class WindowUILinux : public WindowUI {
   void CloseWindow() override;
   PagesView& GetPages() const override;
   void UpdateTitle() override;
+  int GetAddressBarHeight() const override;
+  int GetAddressBarStart() const override;
 
   // The window manager, or the widget itself, asks for the window to close.
   void OnCloseRequested(views::Widget::ClosedReason reason);

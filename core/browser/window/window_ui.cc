@@ -41,6 +41,7 @@
 #include "fiber/browser/pins/pinned_tabs.h"
 #include "fiber/browser/swipe/history_swipe_navigation.h"
 #include "fiber/browser/swipe/page_snapshots.h"
+#include "fiber/browser/window/address_bar.h"
 #include "fiber/browser/window/fiber_browser_window.h"
 #include "fiber/browser/window/fiber_location_bar.h"
 #include "fiber/browser/window/tab_state.h"
@@ -131,6 +132,7 @@ void WindowUI::Open() {
       window_->browser(),
       base::BindRepeating(&UiOverlay::SetDownloads,
                           base::Unretained(overlay_.get())));
+  UpdateAddressBar();
 }
 
 void WindowUI::Close() {
@@ -938,6 +940,7 @@ void WindowUI::PlacePages() {
       add(page.get());
     }
   }
+  GetPages().SetTop(shows_controls_ ? address_bar_height() : 0);
   GetPages().SetPages(pages, split_ ? split_->ratio : 0.5,
                       devtools_ ? contents_.get() : nullptr,
                       devtools_strategy_);
@@ -1017,8 +1020,22 @@ void WindowUI::HideStatusText() {
   overlay_->SetStatus(nullptr);
 }
 
+int WindowUI::address_bar_height() const {
+  return HasAddressBar(window_->browser()) ? GetAddressBarHeight() : 0;
+}
+
+void WindowUI::UpdateAddressBar() {
+  if (HasAddressBar(window_->browser())) {
+    AddressBar bar = GetAddressBar(window_->browser());
+    bar.height = GetAddressBarHeight();
+    bar.start = GetAddressBarStart();
+    overlay_->SetAddressBar(bar);
+  }
+}
+
 void WindowUI::SetPageState(const PageState& state) {
   UpdateTitle();
+  UpdateAddressBar();
   const bool incognito = window_->browser()->GetProfile()->IsOffTheRecord();
   overlay_->SetIncognito(incognito);
   has_passthrough_ = state.key_passthrough;

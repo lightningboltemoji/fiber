@@ -194,6 +194,8 @@ source_set("browser") {
     "swipe/history_swipe_navigation.h",
     "swipe/page_snapshots.cc",
     "swipe/page_snapshots.h",
+    "window/address_bar.cc",
+    "window/address_bar.h",
     "window/fiber_browser_window.cc",
     "window/fiber_browser_window.h",
     "window/fiber_location_bar.cc",

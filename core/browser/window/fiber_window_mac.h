@@ -17,6 +17,9 @@ class WindowUIMac;
 // takes it.
 + (FiberWindow*)windowWithFrame:(NSRect)frame incognito:(BOOL)incognito;
 
+// How high its title bar is, if it has one of its own (FiberPopupWindow).
++ (CGFloat)titleBarHeight;
+
 // Nil as it goes.
 @property(nonatomic, assign) fiber::WindowUIMac* owner;
 
@@ -34,6 +37,11 @@ class WindowUIMac;
 // wherever that is now.
 - (void)setVeil:(CGFloat)amount duration:(NSTimeInterval)duration;
 
+@end
+
+// A popup's, whose address bar (see address_bar.h) is its title bar, with the
+// traffic lights where AppKit has them.
+@interface FiberPopupWindow : FiberWindow
 @end
 
 #endif  // FIBER_BROWSER_WINDOW_FIBER_WINDOW_MAC_H_
