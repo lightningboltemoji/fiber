@@ -295,6 +295,14 @@ pub fn prompt(name: &str) -> Content {
             ],
             ..of(Topic::Extension, "Add \u{201c}Tab Counter\u{201d}?", "", "")
         },
+        "certificates" => Content {
+            eyebrow: "portal.example.com:443".into(),
+            choices: ["Ada Lovelace", "ada@example.com", "MacBook of Ada", "VPN", "Old laptop", ""]
+                .map(|name| (name.into(), "Issued by Example Corp Device Authority".into()))
+                .into(),
+            buttons: vec![button(0, "Cancel", Role::Cancel), button(1, "OK", Role::Confirm)],
+            ..of(Topic::SignIn, "Select a certificate", "To identify yourself", "")
+        },
         "long" => of(Topic::General, "example.com says", &"All of it. ".repeat(900), "OK"),
         "downloads" => Content {
             lists_downloads: true,

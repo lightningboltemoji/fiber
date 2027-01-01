@@ -21,6 +21,7 @@ source_set("browser") {
     "dialogs/dialog_model_prompt.cc",
     "dialogs/fiber_app_modal_dialog_view.cc",
     "dialogs/fiber_app_modal_dialog_view.h",
+    "dialogs/fiber_client_certificate_prompt.cc",
     "dialogs/fiber_external_protocol_dialog.cc",
     "dialogs/fiber_file_system_access_restore_prompt.cc",
     "dialogs/fiber_javascript_dialog_view.cc",

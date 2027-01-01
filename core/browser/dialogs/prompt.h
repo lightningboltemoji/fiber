@@ -46,9 +46,11 @@ class Prompt {
   void SetDownloads(const std::vector<DownloadState>& downloads,
                     PromptUI::DownloadCallback callback);
 
-  // The text of `content`'s fields, in order, and whether its checkbox is
-  // checked: as they stand, or as they were when the prompt ended.
+  // The text of `content`'s fields, in order, the index of what's chosen from
+  // its choices, if it has any, and whether its checkbox is checked: as they
+  // stand, or as they were when the prompt ended.
   std::vector<std::u16string> GetFieldValues() const;
+  std::optional<size_t> GetChoice() const;
   bool IsCheckboxChecked() const;
 
  private:

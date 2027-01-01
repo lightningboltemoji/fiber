@@ -377,6 +377,8 @@ typedef struct {
   const char *eyebrow, *title, *message, *list_heading;
   const FiberUiListItem* items;
   size_t item_count;
+  const FiberUiListItem* choices;
+  size_t choice_count;
   const FiberUiField* fields;
   size_t field_count;
   const char* checkbox;
@@ -396,6 +398,8 @@ void fiber_ui_close_prompt(FiberUi*, int32_t id);
 int32_t fiber_ui_shown_prompt(FiberUi*);
 // What's in one of its text fields, until the next call.
 const char* fiber_ui_prompt_field(FiberUi*, int32_t id, size_t field);
+// Which of its choices is chosen, or -1 if it has none.
+int fiber_ui_prompt_choice(FiberUi*, int32_t id);
 bool fiber_ui_prompt_checked(FiberUi*, int32_t id);
 void fiber_ui_set_active_tab(FiberUi*, int32_t tab);
 

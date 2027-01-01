@@ -32,6 +32,7 @@ class PromptUI {
 
   // As they stand, or as they were when it ended.
   virtual std::vector<std::u16string> GetFieldValues() const = 0;
+  virtual std::optional<size_t> GetChoice() const = 0;
   virtual bool IsCheckboxChecked() const = 0;
 };
 

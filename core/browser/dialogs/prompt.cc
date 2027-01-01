@@ -63,6 +63,10 @@ void Prompt::SetDownloads(const std::vector<DownloadState>& downloads,
   }
 }
 
+std::optional<size_t> Prompt::GetChoice() const {
+  return ui_ ? ui_->GetChoice() : std::nullopt;
+}
+
 bool Prompt::IsCheckboxChecked() const {
   return ui_ && ui_->IsCheckboxChecked();
 }

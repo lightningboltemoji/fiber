@@ -65,6 +65,7 @@ struct UiLibrary {
   F(fiber_ui_shown_prompt)          \
   F(fiber_ui_prompt_field)          \
   F(fiber_ui_prompt_checked)        \
+  F(fiber_ui_prompt_choice)         \
   F(fiber_ui_types_password)        \
   F(fiber_ui_set_active_tab)        \
   F(fiber_ui_set_focused)           \

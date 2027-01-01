@@ -28,7 +28,7 @@ struct PromptButton {
 };
 
 // A line in a prompt's list (one of the things an extension asks to do, say),
-// with any detail under it.
+// or one of its choices, with any detail under it.
 struct PromptListItem {
   std::u16string text;
   // May run to several lines.
@@ -79,8 +79,8 @@ enum class PromptTopic {
 };
 
 // What a prompt says: from the top, a title with a line over it and a message
-// under it, a list, a checkbox, text fields, and the buttons, beside an icon.
-// What's empty isn't there.
+// under it, a list, choices, a checkbox, text fields, and the buttons, beside
+// an icon. What's empty isn't there.
 struct PromptContent {
   // What the prompt is about, like an extension's icon. Without one, `topic`'s.
   gfx::Image icon;
@@ -93,6 +93,8 @@ struct PromptContent {
   // Over the list, like "It can:".
   std::u16string list_heading;
   std::vector<PromptListItem> list_items;
+  // To choose one of, starting with the first.
+  std::vector<PromptListItem> choices;
   // The first takes the keyboard focus, and Return in any presses the default
   // button.
   std::vector<PromptField> fields;

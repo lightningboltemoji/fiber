@@ -103,14 +103,19 @@ void OverlayPrompt::ShowIn(FiberUi* ui, float scale) {
   const std::string checkbox = base::UTF16ToUTF8(content_.checkbox_title);
   // What the lists point to.
   std::vector<std::string> strings;
-  strings.reserve(2 * content_.list_items.size() + 2 * content_.fields.size() +
-                  content_.buttons.size());
+  strings.reserve(2 * content_.list_items.size() + 2 * content_.choices.size() +
+                  2 * content_.fields.size() + content_.buttons.size());
   auto keep = [&strings](const std::u16string& text) {
     return strings.emplace_back(base::UTF16ToUTF8(text)).c_str();
   };
   std::vector<FiberUiListItem> items;
   for (const PromptListItem& item : content_.list_items) {
     items.push_back({.text = keep(item.text), .detail = keep(item.detail)});
+  }
+  std::vector<FiberUiListItem> choices;
+  for (const PromptListItem& choice : content_.choices) {
+    choices.push_back(
+        {.text = keep(choice.text), .detail = keep(choice.detail)});
   }
   std::vector<FiberUiField> fields;
   for (const PromptField& field : content_.fields) {
@@ -138,6 +143,8 @@ void OverlayPrompt::ShowIn(FiberUi* ui, float scale) {
       .list_heading = list_heading.c_str(),
       .items = items.data(),
       .item_count = items.size(),
+      .choices = choices.data(),
+      .choice_count = choices.size(),
       .fields = fields.data(),
       .field_count = fields.size(),
       .checkbox = checkbox.c_str(),
@@ -203,6 +210,11 @@ std::vector<std::u16string> OverlayPrompt::GetFieldValues() const {
             : content_.fields[i].text);
   }
   return values;
+}
+
+std::optional<size_t> OverlayPrompt::GetChoice() const {
+  const int choice = ui_ ? Lib()->fiber_ui_prompt_choice(ui_, id_) : -1;
+  return choice < 0 ? std::nullopt : std::optional<size_t>(choice);
 }
 
 bool OverlayPrompt::IsCheckboxChecked() const {

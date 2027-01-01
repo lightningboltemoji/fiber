@@ -114,7 +114,7 @@ pub fn check_page(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
 
 pub fn check_prompts(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     use fiber_ui::{
-        prompt::{Ended, button_key, checkbox_key, field_key, key},
+        prompt::{Ended, button_key, checkbox_key, choice_key, field_key, key},
         tabs::{Event, download_button_key, downloads::Action},
     };
     let ended =
@@ -260,6 +260,35 @@ pub fn check_prompts(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     run(host, target, 0.6);
     save(host, "42-prompt-long-scrolled");
     host.update(|ui| ui.prompts.close(7));
+
+    ended(host);
+    show(host, 9, Some(7), "certificates");
+    run(host, target, 2.);
+    let chosen = |host: &Host| host.rt.state.prompts.choice(9);
+    checks.check("the first is chosen", chosen(host) == Some(0), chosen(host));
+    save(host, "42-prompt-choices");
+    let [_, top, _, height] = host.rect(&key(9)).unwrap();
+    let is_in_sight = |host: &Host, choice| {
+        let row = host.rect(&choice_key(9, choice));
+        row.is_some_and(|[_, y, _, h]| y >= top && y + h <= top + height - 50.)
+    };
+    checks.check("more than fit don't show", !is_in_sight(host, 5), host.rect(&choice_key(9, 5)));
+    click(host, &choice_key(9, 1));
+    checks.check("a click chooses", chosen(host) == Some(1), chosen(host));
+    for _ in 0..9 {
+        host.key(Key::Down, Mods::NONE);
+    }
+    run(host, target, 1.);
+    checks.check("as the keys do, up to the last", chosen(host) == Some(5), chosen(host));
+    checks.check("which scrolls into sight", is_in_sight(host, 5), host.rect(&choice_key(9, 5)));
+    save(host, "42-prompt-choices-scrolled");
+    host.key(Key::Enter, Mods::NONE);
+    let got = ended(host);
+    checks.check("Enter doesn't send it", got.is_empty(), got);
+    click(host, &button_key(9, 1));
+    let got = (ended(host), chosen(host));
+    checks.check("a click does", got == (vec![Ended(9, Some(1))], Some(5)), got);
+    host.update(|ui| ui.prompts.close(9));
     host.set_size((420., 500.), 2.);
     let narrow = Offscreen::with_format(&host.gpu.device, 840, 1000, FORMAT);
     show(host, 8, Some(7), "sign-in");

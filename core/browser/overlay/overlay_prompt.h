@@ -49,6 +49,7 @@ class OverlayPrompt : public PromptUI {
   void SetDownloads(const std::vector<DownloadState>& downloads,
                     DownloadCallback callback) override;
   std::vector<std::u16string> GetFieldValues() const override;
+  std::optional<size_t> GetChoice() const override;
   bool IsCheckboxChecked() const override;
 
  private:

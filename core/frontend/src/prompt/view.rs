@@ -7,11 +7,13 @@ pub use super::layout::{BUTTON_HEIGHT, RADIUS};
 use super::{
     Button, Prompt, Prompts, Role, Stage, Topic,
     layout::{
-        BUTTON, CHECKBOX, CHECKBOX_SPACING, DOWNLOAD_HEIGHT, DOWNLOAD_SPACING, HINT, HINT_SPACING,
-        Layout, Line, SECTION_SPACING, Section, TITLE, hint, sections,
+        BUTTON, CHECKBOX, CHECKBOX_SPACING, CHOICE_HEIGHT, CHOICE_SPACING, DOWNLOAD_HEIGHT,
+        DOWNLOAD_SPACING, HEADING, HINT, HINT_SPACING, Layout, Line, SECTION_SPACING, SMALL,
+        Section, TITLE, hint, sections,
     },
 };
 use crate::{
+    accessibility::{Selected, joined, option},
     icons::{
         BELL, CAMERA, CHECK, CLIPBOARD, CLOCK, CYLINDER, DOWN, FOLDER, GLASSES, KEY, KEYBOARD,
         LEAVE, MICROPHONE, NETWORK, OPEN_APP, PIANO, PIN, POINTER, PUZZLE, QUESTION, WINDOWS,
@@ -40,6 +42,10 @@ pub fn button_key(id: i32, button: i32) -> String {
 
 pub fn field_key(id: i32, field: usize) -> String {
     format!("prompt-{id}-field-{field}")
+}
+
+pub fn choice_key(id: i32, choice: usize) -> String {
+    format!("prompt-{id}-choice-{choice}")
 }
 
 pub fn checkbox_key(id: i32) -> String {
@@ -117,6 +123,7 @@ fn words(prompts: &Prompts, prompt: &Prompt, layout: &Layout) -> El {
         Section::Lines(spacing, lines) => {
             col().w_full().gap(spacing).children(lines.iter().map(line_view))
         }
+        Section::Choices(height) => choices(prompt).size(layout.text.w, height),
         Section::Checkbox(line) => row()
             .key(checkbox_key(id))
             .role("checkbox")
@@ -152,6 +159,57 @@ fn words(prompts: &Prompts, prompt: &Prompt, layout: &Layout) -> El {
     } else {
         words.children(sections)
     }
+}
+
+fn choices(prompt: &Prompt) -> El {
+    let id = prompt.id;
+    let rows = prompt.content.choices.iter().enumerate().map(|(index, (name, detail))| {
+        let is_chosen = prompt.choice == index;
+        let line = |line: &str, style, color| {
+            let is_there = !line.is_empty();
+            is_there.then(|| text(line).font(style).color(color).max_lines(1).truncate())
+        };
+        let words = col()
+            .grow(1.)
+            .min_w(0.)
+            .children(line(name, HEADING, Color::WHITE))
+            .children(line(detail, SMALL, ink(0x99)));
+        let check = is_chosen.then(|| rune::icon(&CHECK, 11.).color(Color::WHITE));
+        let selected = if is_chosen { Selected::WithKeys } else { Selected::No };
+        option(row(), joined(&[name, detail]), selected)
+            .key(choice_key(id, index))
+            .w_full()
+            .h(CHOICE_HEIGHT)
+            .px(12.)
+            .gap(10.)
+            .items_center()
+            .radius(12.)
+            .continuous_corners()
+            .fill(ink(if is_chosen { 0x24 } else { 0x0a }))
+            .hover_fill(ink(if is_chosen { 0x24 } else { 0x14 }))
+            .on_press(move |ui: &mut Ui| {
+                ui.take_keyboard(Keyboard::Prompt);
+                ui.prompts.choose(id, index);
+            })
+            .child(words)
+            .children(check)
+    });
+    // Keyed by the row, so that it mounts, which is what scrolls, for each one the keys go to.
+    let reveal = prompt.reveals_choice.then(|| {
+        let row = choice_key(id, prompt.choice);
+        el().key(format!("{row}-reveal"))
+            .absolute(0., 0.)
+            .size(0., 0.)
+            .on_mount(move |_: &mut Ui, tx: &mut Tx| tx.scroll_into_view(row.clone()))
+    });
+    col()
+        .key(format!("{}-choices", key(id)))
+        .role("listbox")
+        .label(prompt.content.title.as_str())
+        .scroll(ScrollSpec { stick_bottom: false })
+        .gap(CHOICE_SPACING)
+        .children(rows)
+        .children(reveal)
 }
 
 fn checkbox(is_checked: bool) -> El {

@@ -38,7 +38,7 @@ const CENTERED_HEIGHT: f32 = 500.;
 const RAISED_HEIGHT: f32 = 700.;
 const RAISED: f32 = 0.25;
 
-const SMALL: TextStyle = TextStyle { size: 11., line_height: 15., ..BODY };
+pub const SMALL: TextStyle = TextStyle { size: 11., line_height: 15., ..BODY };
 const REGULAR: TextStyle = TextStyle { size: 12., line_height: 16., ..BODY };
 pub const EYEBROW: TextStyle = TextStyle { weight: 500., ..SMALL };
 pub const TITLE: TextStyle = TextStyle { size: 13., line_height: 17., weight: 600., ..BODY };
@@ -52,6 +52,10 @@ pub const CHECKBOX_SPACING: f32 = 7.;
 pub const DOWNLOAD_HEIGHT: f32 = 46.;
 pub const DOWNLOAD_SPACING: f32 = 8.;
 const MAX_DOWNLOADS: usize = 4;
+pub const CHOICE_HEIGHT: f32 = 44.;
+pub const CHOICE_SPACING: f32 = 4.;
+/// Half of one more shows that there are others.
+const MAX_CHOICES: f32 = 4.5;
 
 pub struct Line<'a> {
     pub text: &'a str,
@@ -63,6 +67,8 @@ pub struct Line<'a> {
 pub enum Section<'a> {
     /// With so much between them.
     Lines(f32, Vec<Line<'a>>),
+    /// How tall the list is, which scrolls if they need more.
+    Choices(f32),
     Checkbox(Line<'a>),
     Downloads(f32),
 }
@@ -94,6 +100,11 @@ pub fn sections(content: &Content, downloads: usize) -> Vec<Section<'_>> {
             sections.push(Section::Lines(spacing, lines));
         }
     }
+    if !content.choices.is_empty() {
+        let rows = (content.choices.len() as f32).min(MAX_CHOICES);
+        let gaps = (rows.ceil() - 1.) * CHOICE_SPACING;
+        sections.push(Section::Choices(rows * CHOICE_HEIGHT + gaps));
+    }
     if !content.checkbox.is_empty() {
         sections.push(Section::Checkbox(line(&content.checkbox, REGULAR, 0x99)));
     }
@@ -123,7 +134,7 @@ fn text_size(sections: &[Section], width: f32) -> (f32, f32) {
             let (w, h) = measure(line.text, line.style, Some(width - beside));
             (w + beside, h.max(CHECKBOX))
         }
-        Section::Downloads(height) => (width, *height),
+        Section::Choices(height) | Section::Downloads(height) => (width, *height),
     });
     let (widest, height) =
         sizes.fold((0_f32, 0.), |(widest, sum), (w, h)| (widest.max(w), sum + h));

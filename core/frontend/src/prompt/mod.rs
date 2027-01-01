@@ -10,7 +10,7 @@ use rune::{Key, KeyEvent, Pixels, TextEdit};
 
 use crate::tabs::downloads::Download;
 
-pub use view::{BUTTON_HEIGHT, RADIUS, button_key, checkbox_key, field_key, key, view};
+pub use view::{BUTTON_HEIGHT, RADIUS, button_key, checkbox_key, choice_key, field_key, key, view};
 
 /// How long one is a circle round its icon before it opens, how long after that its confirm
 /// buttons can be pressed, and how soon it fades once it folds back into the circle.
@@ -111,6 +111,8 @@ pub struct Content {
     pub list_heading: String,
     /// Each one's text, and any detail under it.
     pub list: Vec<(String, String)>,
+    /// Each one's text, and any detail under it. One is always chosen, the first to begin with.
+    pub choices: Vec<(String, String)>,
     pub fields: Vec<Field>,
     pub checkbox: String,
     /// Lists downloads (`Prompts::set_downloads`).
@@ -132,6 +134,9 @@ pub struct Prompt {
     tab: Option<i32>,
     content: Content,
     fields: Vec<TextEdit>,
+    choice: usize,
+    /// Whether the keys moved it, for the list to scroll to it.
+    reveals_choice: bool,
     is_checked: bool,
     /// The field that has the keyboard while the prompt does.
     field: usize,
@@ -188,6 +193,8 @@ impl Prompts {
             tab,
             fields: fields.collect(),
             content,
+            choice: 0,
+            reveals_choice: false,
             is_checked: false,
             field: 0,
             stage: Stage::Hidden,
@@ -263,6 +270,11 @@ impl Prompts {
     pub fn field_text(&self, id: i32, field: usize) -> Option<&str> {
         let prompt = self.prompts.iter().find(|prompt| prompt.id == id)?;
         prompt.fields.get(field).map(|edit| edit.text.as_ref())
+    }
+
+    pub fn choice(&self, id: i32) -> Option<usize> {
+        let prompt = self.prompts.iter().find(|prompt| prompt.id == id)?;
+        (!prompt.content.choices.is_empty()).then_some(prompt.choice)
     }
 
     pub fn is_checked(&self, id: i32) -> bool {
@@ -379,6 +391,12 @@ impl Prompts {
         }
     }
 
+    fn choose(&mut self, id: i32, choice: usize) {
+        if let Some(prompt) = self.get_mut(id) {
+            (prompt.choice, prompt.reveals_choice) = (choice, false);
+        }
+    }
+
     fn edit(&mut self, id: i32, field: usize) -> &mut TextEdit {
         let edit = self.prompts.iter_mut().find(|prompt| prompt.id == id);
         let edit = edit.and_then(|prompt| prompt.fields.get_mut(field));
@@ -420,6 +438,14 @@ impl Prompts {
                 let length = prompt.fields[field].text.len();
                 prompt.fields[field].set_selection(0, length);
                 self.focus_field(id, field);
+            }
+            Key::Up | Key::Down if !prompt.content.choices.is_empty() => {
+                let last = prompt.content.choices.len() - 1;
+                prompt.choice = match event.key {
+                    Key::Up => prompt.choice.saturating_sub(1),
+                    _ => (prompt.choice + 1).min(last),
+                };
+                prompt.reveals_choice = true;
             }
             Key::Command(_) => return false,
             _ => return !(event.mods.ctrl || event.mods.alt),

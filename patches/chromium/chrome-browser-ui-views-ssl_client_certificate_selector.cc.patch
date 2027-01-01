@@ -1,0 +1,35 @@
+diff --git a/chrome/browser/ui/views/ssl_client_certificate_selector.cc b/chrome/browser/ui/views/ssl_client_certificate_selector.cc
+index c5ecb59acd..8bcf39204b 100644
+--- a/chrome/browser/ui/views/ssl_client_certificate_selector.cc
++++ b/chrome/browser/ui/views/ssl_client_certificate_selector.cc
+@@ -16,10 +16,13 @@
+ #include "chrome/browser/ssl/ssl_client_auth_observer.h"
+ #include "chrome/browser/ui/dialogs/browser_dialogs.h"
+ #include "chrome/grit/generated_resources.h"
++#include "components/constrained_window/constrained_window_views.h"
+ #include "content/public/browser/browser_thread.h"
+ #include "content/public/browser/client_certificate_delegate.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_contents_observer.h"
++#include "fiber/browser/hooks/browser_window_factory.h"
++#include "fiber/browser/hooks/page_dialogs.h"
+ #include "net/cert/x509_certificate.h"
+ #include "net/ssl/ssl_cert_request_info.h"
+ #include "net/ssl/ssl_private_key.h"
+@@ -183,6 +186,16 @@ base::OnceClosure ShowSSLClientCertificateSelector(
+     return base::OnceClosure();
+   }
+ 
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++  // Fiber: Fiber windows can't host views dialogs; Fiber asks instead.
++  if (content::WebContents* const tab =
++          constrained_window::GetTopLevelWebContents(contents);
++      fiber::IsInFiberWindow(tab)) {
++    return fiber::ShowClientCertificatePrompt(
++        tab, cert_request_info, std::move(client_certs), std::move(delegate));
++  }
++#endif
++
+   // Not all WebContentses can show modal dialogs.
+   //
+   // TODO(davidben): Move this hook to the WebContentsDelegate and only try to

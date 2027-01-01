@@ -113,6 +113,8 @@ pub struct FiberUiPrompt {
     list_heading: *const c_char,
     items: *const FiberUiListItem,
     item_count: usize,
+    choices: *const FiberUiListItem,
+    choice_count: usize,
     fields: *const FiberUiField,
     field_count: usize,
     checkbox: *const c_char,
@@ -138,6 +140,7 @@ pub unsafe extern "C" fn fiber_ui_show_prompt(
     };
     let content = unsafe {
         let list = items(prompt.items, prompt.item_count).iter();
+        let choices = items(prompt.choices, prompt.choice_count).iter();
         let fields = items(prompt.fields, prompt.field_count).iter();
         let buttons = items(prompt.buttons, prompt.button_count).iter();
         Content {
@@ -148,6 +151,7 @@ pub unsafe extern "C" fn fiber_ui_show_prompt(
             message: string(prompt.message),
             list_heading: string(prompt.list_heading),
             list: list.map(|item| (string(item.text), string(item.detail))).collect(),
+            choices: choices.map(|item| (string(item.text), string(item.detail))).collect(),
             fields: fields
                 .map(|field| Field {
                     placeholder: string(field.placeholder),
@@ -184,6 +188,12 @@ pub extern "C" fn fiber_ui_prompt_field(ui: &mut FiberUi, id: i32, field: usize)
     let text = ui.state().prompts.field_text(id, field).unwrap_or_default();
     ui.lent_text = CString::new(text).unwrap_or_default();
     ui.lent_text.as_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fiber_ui_prompt_choice(ui: &mut FiberUi, id: i32) -> c_int {
+    let choice = ui.host.known().prompts.choice(id);
+    choice.and_then(|choice| choice.try_into().ok()).unwrap_or(-1)
 }
 
 #[unsafe(no_mangle)]

@@ -4,7 +4,9 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
+#include "base/functional/callback_forward.h"
 #include "content/public/browser/login_delegate.h"
 #include "content/public/browser/weak_document_ptr.h"
 
@@ -14,12 +16,15 @@ class TabModalConfirmDialog;
 class TabModalConfirmDialogDelegate;
 
 namespace content {
+class ClientCertificateDelegate;
 class WebContents;
-}
+}  // namespace content
 
 namespace net {
 class AuthChallengeInfo;
-}
+class ClientCertIdentity;
+class SSLCertRequestInfo;
+}  // namespace net
 
 namespace url {
 class Origin;
@@ -51,6 +56,14 @@ std::unique_ptr<LoginHandler> CreateLoginHandler(
     const net::AuthChallengeInfo& auth_info,
     content::WebContents* web_contents,
     content::LoginDelegate::LoginAuthRequiredCallback auth_required_callback);
+
+// For ShowSSLClientCertificateSelector(): which of `identities`, if any, to
+// identify the user to a site with. Returns what cancels it.
+base::OnceClosure ShowClientCertificatePrompt(
+    content::WebContents* web_contents,
+    net::SSLCertRequestInfo* request,
+    std::vector<std::unique_ptr<net::ClientCertIdentity>> identities,
+    std::unique_ptr<content::ClientCertificateDelegate> delegate);
 
 }  // namespace fiber
 
