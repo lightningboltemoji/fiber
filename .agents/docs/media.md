@@ -11,7 +11,7 @@ Against a plain `proprietary_codecs` Chromium build, on the Mac:
 | `H264Decoder` and `H265Decoder`, which run each standard's decoded picture buffer before VideoToolbox decodes | `video/`'s passthrough decoders |
 | AudioToolbox for xHE-AAC only | AudioToolbox for all AAC: playback, WebCodecs and Web Audio |
 
-What's left of those in the binary is unreachable: in `make size`'s linker map, `H264Decoder`, `H265Decoder`, their DPB and POC code and the two accelerators are dead-stripped, and ffmpeg compiles no H.264, HEVC or AAC decoding.
+Nothing reaches what's left of those, so none of it is in the binary: `make size`'s linker map (`size/link.map` in the out directory) has nothing of `media::H264Decoder`, `media::H265Decoder`, their DPB and POC code or the two accelerators, and ffmpeg compiles no H.264, HEVC or AAC decoding.
 
 The next three sections are the Mac's.
 

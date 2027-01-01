@@ -2,7 +2,7 @@
 
 The `Makefile` is the entry point and `scripts/` does the work. `scripts/build_chromium.sh` links `core/` into the Chromium tree as `//fiber`, applies what changed in `patches/chromium/`, builds the browser with GN and siso, and then the UI with Cargo (`scripts/build_frontend.sh`), which the browser loads as it starts.
 
-- **`out/Release`** is the build to work in (`make build`, `run`, `size`): one framework, so the app runs anywhere, with DCHECKs off and local symbols stripped. `make app`, `dist` and `install` package it, so a change recompiles what it touches and relinks in seconds.
+- **`out/Release`** is the build to work in (`make build`, `run`, `size`): one framework, so the app runs anywhere, with DCHECKs off and local symbols stripped, and optimized as Chrome's releases are, with ThinLTO and Google's PGO profiles (`core/build/args_release.gni`). `make app`, `dist` and `install` package it, so what's tested is what's installed. That makes a change take about a minute to relink, which is the price of having one build rather than a fast one and a shipped one. Its `args.gn` is rewritten by each build, so change the config in `core/build/` or the script.
 - **`out/Default`** (`OUT=Default`) is for debugging: a component build, whose app runs only from there, with DCHECKs on, which catch Fiber breaking Chrome's assumptions. It's rarely built, so building it usually recompiles most of Chromium.
 - **On Linux**, the same commands build for Linux, `OUT=Release-arm64` for ARM, and `OUT=Release-mac` the Mac's app. `make install` puts it under `~/.local`, with its launcher entry, or under `PREFIX`.
 - **macOS 27** is the least the app and its UI run on, while Chromium's C++ keeps its own deployment target, since raising it would turn up deprecations all over Chromium (`core/build/args.gni`).
@@ -15,7 +15,7 @@ The `Makefile` is the entry point and `scripts/` does the work. `scripts/build_c
 `make build OUT=Release-mac` builds Fiber.app for Apple silicon, as CI does, and `make app OUT=Release-mac` signs it too, into `dist/`. It needs, once:
 
 - `target_os = ["mac"]` in `chromium/.gclient`, which `make sync` writes in a new checkout. Add it to an older one and sync again.
-- The macOS SDK and Xcode's `version.plist`, from a Mac whose SDK is at least the `mac_sdk_official_version` in `chromium/src/build/config/mac/mac_sdk.gni`. They keep their paths within Xcode.app, from `Contents/` down, in `chromium/src/build/mac_files/xcode_binaries`. After a new SDK, delete `out/Release-mac/args.gn`, which names its version.
+- The macOS SDK and Xcode's `version.plist`, from a Mac whose SDK is at least the `mac_sdk_official_version` in `chromium/src/build/config/mac/mac_sdk.gni`. They keep their paths within Xcode.app, from `Contents/` down, in `chromium/src/build/mac_files/xcode_binaries`.
 
 ANGLE's own shaders are then compiled as the browser runs, not ahead as on a Mac: Apple's Metal compiler doesn't run on Linux.
 

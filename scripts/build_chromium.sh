@@ -51,44 +51,63 @@ fi
 
 cd "$ROOT/chromium/src"
 
-# Generated once: to change the config after, edit $OUT/args.gn and re-run.
-if [[ ! -f "$OUT/args.gn" ]]; then
-  if [[ "$OUT" == out/Release* ]]; then
-    # A failed DCHECK crashes the browser. Symbols are over 40% of the binary;
-    # the linker keeps an unstripped copy beside it, <name>.unstripped.
-    config='
-    is_component_build = false
-    dcheck_always_on = false
-    enable_stripping = true'
-  else
-    config='
-    is_component_build = true'
-  fi
-  if [[ "$OUT" == *-arm64 ]]; then
+if [[ "$OUT" == out/Release* ]]; then
+  # A failed DCHECK crashes the browser. Symbols are over 40% of the binary;
+  # the linker keeps an unstripped copy beside it, <name>.unstripped.
+  config='import("//fiber/build/args_release.gni")
+is_component_build = false
+dcheck_always_on = false
+enable_stripping = true'
+  if [[ "$ARGS" == */args_linux.gni ]]; then
+    # Chromium's ThinLTO needs lld, and mold is the default.
     config+='
-    target_cpu = "arm64"'
-  elif [[ "$OUT" == *-mac && "$(uname)" == Linux ]]; then
-    # Chromium only looks for the SDK in build/mac_files on Google's machines,
-    # and only for the version Chrome is built with.
-    read -r sdk_version sdk_build <<< "$(python3 -c 'import plistlib, sys
+use_mold = false'
+    pgo_target=linux
+  else
+    pgo_target=mac-arm
+  fi
+  # The profiles for this Chromium, if they aren't here yet. V8 builds without
+  # its own if it's missing, and doesn't say so.
+  python3 tools/update_pgo_profiles.py --target="$pgo_target" update \
+    --gs-url-base=chromium-optimization-profiles/pgo_profiles
+  python3 v8/tools/builtins-pgo/download_profiles.py download --quiet \
+    --check-v8-revision --depot-tools third_party/depot_tools
+else
+  config='is_component_build = true'
+fi
+if [[ "$OUT" == *-arm64 ]]; then
+  config+='
+target_cpu = "arm64"'
+elif [[ "$OUT" == *-mac && "$(uname)" == Linux ]]; then
+  # Chromium only looks for the SDK in build/mac_files on Google's machines,
+  # and only for the version Chrome is built with.
+  read -r sdk_version sdk_build <<< "$(python3 -c 'import plistlib, sys
 sdk = plistlib.load(open(sys.argv[1], "rb"))
 print(sdk["ProductVersion"], sdk["ProductBuildVersion"])' \
-      "$SDK/System/Library/CoreServices/SystemVersion.plist")"
-    config+="
-    target_os = \"mac\"
-    target_cpu = \"arm64\"
-    use_system_xcode = false
-    mac_sdk_official_version = \"$sdk_version\"
-    mac_sdk_official_build_version = \"$sdk_build\""
-  fi
-  gn gen "$OUT" --args="
-    import(\"$ARGS\")
-    is_debug = false$config
-    symbol_level = 0
-    blink_symbol_level = 0
-    v8_symbol_level = 0
-  "
+    "$SDK/System/Library/CoreServices/SystemVersion.plist")"
+  config+="
+target_os = \"mac\"
+target_cpu = \"arm64\"
+use_system_xcode = false
+mac_sdk_official_version = \"$sdk_version\"
+mac_sdk_official_build_version = \"$sdk_build\""
 fi
+args="import(\"$ARGS\")
+is_debug = false
+$config
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0"
+
+# A release build's are always these, so that every machine's are alike. To
+# change another's after it's first built, edit its args.gn and re-run.
+if [[ ! -f "$OUT/args.gn" ||
+    ("$OUT" == out/Release* && "$(< "$OUT/args.gn")" != "$args") ]]; then
+  mkdir -p "$OUT"
+  echo "$args" > "$OUT/args.gn"
+fi
+# The build runs it again itself when args.gn changes.
+[[ -f "$OUT/build.ninja" ]] || gn gen "$OUT"
 
 # Each Blink generate_bindings action spawns a cpu_count() multiprocessing pool
 # (~230 MB per worker), and all 11 become ready at once: 20+ GB at full -j,

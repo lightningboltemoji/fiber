@@ -1,0 +1,19 @@
+# GN args for the builds that ship, out/Release and its like, which optimize them
+# as Chrome's releases are. is_official_build, which does that for Chrome, also
+# turns on CFI on Linux, where calling what dlsym() finds is a crash unless the
+# caller is exempt: the UI's library and the system's ffmpeg are called so.
+
+use_thin_lto = true
+
+# Otherwise the link generates code but optimizes nothing across files.
+thin_lto_enable_optimizations = true
+
+# With the profiles Google records of each Chrome release, and of V8's builtins,
+# which scripts/build_chromium.sh downloads.
+chrome_pgo_phase = 2
+
+# Cheaper than the default, a pattern meant to make a bug's crash recognizable.
+init_stack_vars_zero = true
+
+# Checks throughout viz for a debugging tool to attach to.
+use_viz_debugger = false
