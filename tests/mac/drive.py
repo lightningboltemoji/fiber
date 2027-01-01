@@ -66,6 +66,12 @@ def hold(name, modifier, seconds):
     subprocess.run(["osascript", "-e", script], capture_output=True)
 
 
+def tap(name, modifier, wait=0.8):
+    """With the modifier pressed and let go of itself, which `drive key` only says is down."""
+    hold(name, modifier, 0)
+    time.sleep(wait)
+
+
 def type_text(text, wait=0.4):
     drive("type", text)
     time.sleep(wait)
@@ -107,6 +113,12 @@ def click(text, *flags, role="AXButton", wait=0.7):
     return True
 
 
+def click_tab(name, *flags):
+    """In the list or the pins, whose names go on after the tab's title. Its page's card has only that,
+    and would be found first."""
+    return click(f"{name}, ", *flags)
+
+
 def click_at(x, y, *flags, wait=0.7):
     drive("click", f"{x},{y}", *flags)
     time.sleep(wait)
@@ -135,7 +147,21 @@ def running():
     return found.returncode == 0
 
 
-def shot(name):
+def shot(name, area=FIBER):
     with open(OUT / f"{name}.png", "wb") as file:
         # It fails if the app has no window on screen.
-        subprocess.run(["drive", "shot", FIBER], stdout=file, stderr=subprocess.DEVNULL, check=True)
+        subprocess.run(["drive", "shot", area], stdout=file, stderr=subprocess.DEVNULL, check=True)
+
+
+def look_same(one, other):
+    """Whether two pictures do, but for how the glass rounds its colors, which differs by a level or two
+    from one time to the next."""
+
+    def colors(name):
+        bitmap = OUT / f"{name}.bmp"
+        convert = ["sips", "-s", "format", "bmp", OUT / f"{name}.png", "--out", bitmap]
+        subprocess.run(convert, capture_output=True, check=True)
+        return bitmap.read_bytes()
+
+    one, other = colors(one), colors(other)
+    return len(one) == len(other) and all(abs(a - b) <= 4 for a, b in zip(one, other))

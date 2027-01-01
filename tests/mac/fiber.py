@@ -10,8 +10,8 @@ import time
 
 from checks import PORT, check, failed, pages, targets, until
 from drive import DOWNLOADS, FIBER, OUT
-from drive import click, click_at, drive, fingers, go_to, has, hold, in_omnibar, key, press, running, shot, shows, start
-from drive import stop, title, type_text, windows
+from drive import click, click_at, click_tab, drive, fingers, go_to, has, hold, in_omnibar, key, look_same, press
+from drive import running, shot, shows, start, stop, tap, title, type_text, windows
 from web_pages import let_go, serve
 
 # By name, in the order they run.
@@ -95,32 +95,35 @@ def go_tabs():
 
     start("first", "second")
     tabs()
-    click("Second page", "--right")
-    check("a tab can be pinned", press("Pin tab", "AXMenuItem") and not has("Second page, 127"))
-    click("Second page", "--right")
-    check("and unpinned", press("Unpin", "AXMenuItem") and not has('desc="Second page"'))
+    click_tab("Second page", "--right")
+    check("a tab can be pinned", press("Pin tab", "AXMenuItem") and has("Second page, Pinned"))
+    click_tab("Second page", "--right")
+    check("and unpinned", press("Unpin", "AXMenuItem") and has("Second page, 127"))
     start("first", "second")
     tabs()
-    click("Second page", "--right")
-    press("Show on right", "AXMenuItem")
+    click_tab("Second page", "--right")
+    shown = press("Show on right", "AXMenuItem") and has("Second page, On the right")
+    check("or shown beside another", shown)
     key("escape", 0.6)
     shot("split")
-    check("or shown beside another", has("First page", "Second page"))
 
 
 @part
 def go_idle():
     start("first", "second")
+    # Only the list, as a seam in the page on its card may be drawn a little differently.
+    (left, top, _, height) = windows()[0][1]
+    area = f"{left},{top},370,{height}"
     tabs()
-    shot("idle-before")
+    shot("idle-before", area)
     key("escape")
     # Past UiSurfaceMac's kIdleTime.
     time.sleep(12)
     tabs()
-    shot("idle-after")
+    shot("idle-after", area)
     # Accessibility has it all even while none of it's drawn.
-    before, after = ((OUT / f"idle-{when}.png").read_bytes() for when in ("before", "after"))
-    check("the tabs look the same once their memory has gone and come back", before == after)
+    same = look_same("idle-before", "idle-after")
+    check("the tabs look the same once their memory has gone and come back", same)
 
 
 @part
@@ -222,9 +225,9 @@ def go_column():
     start("first", "second", "words")
     key("cmd+3", 0.8)
     key("cmd+1", 0.8)
-    key("control+tab", 0.8)
+    tap("\t", "control")
     check("Control+Tab goes to the tab used last", is_title("Words page"), title())
-    key("control+tab", 0.8)
+    tap("\t", "control")
     check("and back", is_title("First page"), title())
     hold("\t", "control", 1)
     time.sleep(0.8)
@@ -253,7 +256,7 @@ def go_shortcuts():
     key("cmd+2", 0.8)
     check("Cmd+2 leaves the omnibar for the tab", title() == "Second page" and not in_omnibar(), title())
     key("cmd+l", 0.6)
-    key("control+tab", 0.8)
+    tap("\t", "control")
     check("so does Control+Tab", title() == "First page" and not in_omnibar(), title())
     tabs()
     key("cmd+option+right", 0.8)
@@ -270,7 +273,7 @@ def go_shortcuts():
     key("cmd+1", 0.8)
 
     tabs()
-    click("Second page", "--control")
+    click_tab("Second page", "--control")
     shot("tab-menu")
     check("Control and a click open a tab's menu", has("Show on right") and title() == "First page", title())
     key("escape", 0.4)
@@ -294,7 +297,7 @@ def go_shortcuts():
 def go_full_screen():
     start("full", "second")
     tabs()
-    click("Second page", "--right")
+    click_tab("Second page", "--right")
     press("Show on right", "AXMenuItem")
     key("escape", 0.6)
     (left, top, width, height) = windows()[0][1]
@@ -393,7 +396,7 @@ def go_extensions():
     check("an extension's popup opens", opened("popup.html"))
     key("escape", 0.6)
     check("and Escape closes it", until(lambda: opened("popup.html"), False) is False)
-    key("escape")
+    key("escape", 0.8)
 
     def extension_window():
         popup()
@@ -446,8 +449,9 @@ def go_profiles():
     start("first")
     key("cmd+shift+m", 1)
     shot("profiles")
-    key("left")
-    key("left")
+    # The other way there may be one to import from Chrome.
+    key("right")
+    key("right")
     key("return", 0.9)
     type_text("plax")
     # Within it, to have it be "play".
