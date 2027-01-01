@@ -59,6 +59,8 @@ constexpr base::TimeDelta kLookDelay = base::Milliseconds(300);
 // After others were last in sight, as with an arrow held down, or were last
 // another size.
 constexpr base::TimeDelta kFreshenDelay = base::Milliseconds(60);
+// Longer than the window takes to step back from a page.
+constexpr base::TimeDelta kStepTime = base::Milliseconds(750);
 
 // The palette's, but for the one that isn't Chrome's.
 constexpr auto kPaletteCommands = base::MakeFixedFlatMap<int, int>({
@@ -588,6 +590,7 @@ void WindowUI::PlaceBack(const FiberUiPanel* active,
     }
   }
   if (!active) {
+    backdrop_tab_ = 0;
     GetPages().SetBackdrop(SkBitmap());
     LeaveCardPage();
   }
@@ -692,6 +695,18 @@ void WindowUI::DidTakePicture(base::WeakPtr<content::WebContents> page,
   pictures_->Refresh(peek ? peek->lower->GetHandle().raw_value() : tab_id);
   // There's room for another.
   FreshenPictures();
+  if (backdrop_tab_ != tab_id) {
+    RenewBackdrop(tab_id);
+    return;
+  }
+  // The one it has is hardly different, and all the glass is drawn again for as
+  // long as it fades to another.
+  renews_backdrop_.Start(
+      FROM_HERE, kStepTime,
+      base::BindOnce(&WindowUI::RenewBackdrop, base::Unretained(this), tab_id));
+}
+
+void WindowUI::RenewBackdrop(int32_t tab_id) {
   if (overlay_->StepsBack() && overlay_->BackdropTab() == tab_id) {
     SetBackdropOf(tab_id);
   }
@@ -794,10 +809,12 @@ void WindowUI::SetBackdropOf(int32_t tab_id) {
       drawing_pages_,
       [contents](const auto& page) { return contents == page.get(); });
   if (!backdrop.drawsNothing()) {
+    backdrop_tab_ = tab_id;
     GetPages().SetBackdrop(backdrop);
   } else if (!contents || !is_drawing) {
     // Or it would be the color of another page. One that's drawing has its own
     // soon.
+    backdrop_tab_ = 0;
     GetPages().SetBackdrop(GetPlainBackdrop());
   }
 }

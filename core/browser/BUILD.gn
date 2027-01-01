@@ -328,6 +328,8 @@ source_set("browser") {
       "hooks/startup_prefetch.h",
       "hooks/startup_window.h",
       "hooks/startup_window.mm",
+      "overlay/glass_mac.h",
+      "overlay/glass_mac.mm",
       "overlay/ui_surface_mac.h",
       "overlay/ui_surface_mac.mm",
       "overlay/ui_view_mac.h",

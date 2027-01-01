@@ -307,6 +307,8 @@ class WindowUI : public ui::BaseWindow,
   // Takes new ones of the pages whose cards are in sight, if they were another
   // size as theirs were taken, and so are to be laid out differently.
   void FreshenPictures();
+  // Once the page behind the cards has another picture.
+  void RenewBackdrop(int32_t tab_id);
   void PutOutOfSight(content::WebContents* contents);
   // Puts the page where it is in `from` as all of that goes to `to`.
   void PlaceAsPartOf(const gfx::Rect& from,
@@ -387,6 +389,9 @@ class WindowUI : public ui::BaseWindow,
   std::set<int32_t> freshened_;
   gfx::Size freshened_at_;
   base::OneShotTimer freshens_;
+  // The tab whose picture is behind the cards, or 0.
+  int32_t backdrop_tab_ = 0;
+  base::OneShotTimer renews_backdrop_;
   base::WeakPtrFactory<WindowUI> weak_factory_{this};
 };
 

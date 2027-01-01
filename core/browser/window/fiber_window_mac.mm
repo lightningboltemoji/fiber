@@ -94,6 +94,19 @@ constexpr NSWindowStyleMask kStyle =
                     styleMask:kStyle & ~NSWindowStyleMaskFullSizeContentView]);
 }
 
+// AppKit has a layer all across the title bar that samples what's behind it,
+// for nothing to be seen by. It does so again whenever a page moves there,
+// which costs as much as a panel's glass.
+- (void)quietTitleBar {
+  NSView* titleBar = [self standardWindowButton:NSWindowCloseButton].superview;
+  Class backdrop = NSClassFromString(@"CABackdropLayer");
+  for (CALayer* layer in titleBar.layer.sublayers) {
+    if ([layer isKindOfClass:backdrop] && layer.filters.count == 0) {
+      layer.hidden = YES;
+    }
+  }
+}
+
 - (void)holdPage {
   _cover = [[NSBox alloc] initWithFrame:self.contentView.bounds];
   _cover.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -304,6 +317,7 @@ constexpr NSWindowStyleMask kStyle =
 }
 
 - (void)windowDidBecomeKey:(NSNotification*)notification {
+  [self quietTitleBar];
   if (self.owner) {
     self.owner->OnFocusChanged();
   }

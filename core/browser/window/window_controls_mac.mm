@@ -2,9 +2,11 @@
 
 #import <objc/runtime.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 
-#import "fiber/browser/overlay/ui_view_mac.h"
+#import "fiber/browser/overlay/glass_mac.h"
 
 namespace {
 
@@ -66,8 +68,9 @@ Class FiberFrameViewClass(Class base) {
 @implementation FiberWindowControls {
   __weak NSWindow* _window;
   NSView* _bar;
-  FiberGlassPanel* _capsule;
-  FiberGlassPanel* _handle;
+  // In the bar, as far from its top as from its bottom.
+  NSRect _capsule;
+  NSRect _handle;
   // The traffic lights', in the window.
   NSRect _buttonsFrame;
   BOOL _isShown;
@@ -95,17 +98,24 @@ Class FiberFrameViewClass(Class base) {
     _bar.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     _bar.hidden = YES;
     _bar.wantsLayer = YES;
-    const CGFloat radius = NSHeight(capsule) / 2;
     const NSRect inBar = NSOffsetRect(capsule, 0, -NSMinY(_bar.frame));
-    _capsule = [[FiberGlassPanel alloc] init];
-    [_capsule placeAt:inBar radius:radius];
-    [_bar addSubview:_capsule];
-    _handle = [[FiberGlassPanel alloc] init];
-    [_handle placeAt:NSMakeRect(NSMaxX(inBar) + kSpacing, NSMinY(inBar),
-                                std::round(NSWidth(inBar) * kHandleShare),
-                                NSHeight(inBar))
-              radius:radius];
-    [_bar addSubview:_handle];
+    _capsule = inBar;
+    _handle =
+        NSMakeRect(NSMaxX(inBar) + kSpacing, NSMinY(inBar),
+                   std::round(NSWidth(inBar) * kHandleShare), NSHeight(inBar));
+    FiberGlass* glass = [[FiberGlass alloc] initWithFrame:_bar.bounds];
+    std::array<FiberUiPanel, 2> panels;
+    std::ranges::transform(
+        std::array{_capsule, _handle}, panels.begin(), [](NSRect rect) {
+          return FiberUiPanel{.x = static_cast<float>(NSMinX(rect)),
+                              .y = static_cast<float>(NSMinY(rect)),
+                              .width = static_cast<float>(NSWidth(rect)),
+                              .height = static_cast<float>(NSHeight(rect)),
+                              .radius = static_cast<float>(NSHeight(rect) / 2),
+                              .opacity = 1};
+        });
+    [glass setPanels:panels];
+    [_bar addSubview:glass];
     NSImageView* hand = [NSImageView
         imageViewWithImage:
             [NSImage imageWithSystemSymbolName:@"hand.raised.fingers.spread"
@@ -114,7 +124,7 @@ Class FiberFrameViewClass(Class base) {
         configurationWithPointSize:13
                             weight:NSFontWeightMedium];
     hand.contentTintColor = NSColor.tertiaryLabelColor;
-    hand.frame = _handle.frame;
+    hand.frame = _handle;
     [_bar addSubview:hand];
     [window.contentView addSubview:_bar];
     [self setShown:NO animated:NO];
@@ -187,8 +197,7 @@ Class FiberFrameViewClass(Class base) {
     return NO;
   }
   const NSPoint inBar = [_bar convertPoint:at fromView:nil];
-  if (NSPointInRect(inBar, _capsule.frame) ||
-      NSPointInRect(inBar, _handle.frame)) {
+  if (NSPointInRect(inBar, _capsule) || NSPointInRect(inBar, _handle)) {
     [_window performWindowDragWithEvent:event];
     return YES;
   }

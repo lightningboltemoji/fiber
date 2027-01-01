@@ -1,21 +1,13 @@
 #import "fiber/browser/overlay/ui_view_mac.h"
 
 #include <algorithm>
-#include <cmath>
 #include <map>
 #include <utility>
 #include <vector>
 
+#import "fiber/browser/overlay/glass_mac.h"
+
 namespace {
-
-// Out of any window's sight.
-constexpr CGFloat kAway = 100000;
-
-// The band of glass around a panel's own, like the one around Safari's address
-// field: from the corner radius down, how wide it is.
-CGFloat RimFor(CGFloat radius) {
-  return radius >= 24 ? 6 : radius >= 16 ? 5 : 0;
-}
 
 NSAccessibilityRole RoleFor(FiberUiRole role) {
   switch (role) {
@@ -42,6 +34,17 @@ NSAccessibilityRole RoleFor(FiberUiRole role) {
     case FIBER_UI_ROLE_STATUS:
       return NSAccessibilityStaticTextRole;
   }
+}
+
+NSRect PlaceOf(const FiberUiPanel& panel) {
+  return NSMakeRect(panel.x, panel.y, panel.width, panel.height);
+}
+
+bool Overlaps(const FiberUiPanel& panel,
+              const std::vector<FiberUiPanel>& others) {
+  return std::ranges::any_of(others, [&panel](const FiberUiPanel& other) {
+    return NSIntersectsRect(PlaceOf(panel), PlaceOf(other));
+  });
 }
 
 NSString* ToString(const char* text) {
@@ -73,74 +76,6 @@ bool IsKeyBinding(NSEvent* event) {
 }
 
 }  // namespace
-
-@implementation FiberGlassPanel {
-  NSGlassEffectView* _outer;
-  NSGlassEffectView* _inner;
-  NSView* _holder;
-  // Where it shows, though its frame may be where it was.
-  NSRect _place;
-}
-
-- (instancetype)init {
-  if ((self = [super initWithFrame:NSZeroRect])) {
-    self.wantsLayer = YES;
-    _outer = [[NSGlassEffectView alloc] initWithFrame:NSZeroRect];
-    _inner = [[NSGlassEffectView alloc] initWithFrame:NSZeroRect];
-    _holder = [[NSView alloc] initWithFrame:NSZeroRect];
-    [_holder addSubview:_inner];
-    _outer.contentView = _holder;
-    [self addSubview:_outer];
-  }
-  return self;
-}
-
-- (BOOL)isFlipped {
-  return YES;
-}
-
-// Whether it can be put there without being laid out again, which is slow for
-// glass.
-- (BOOL)fits:(NSRect)frame radius:(CGFloat)radius {
-  return NSEqualSizes(frame.size, self.frame.size) &&
-         _outer.cornerRadius == radius;
-}
-
-- (CGFloat)distanceTo:(NSRect)frame {
-  return std::hypot(NSMinX(frame) - NSMinX(_place),
-                    NSMinY(frame) - NSMinY(_place));
-}
-
-- (void)placeAt:(NSRect)frame radius:(CGFloat)radius {
-  _place = frame;
-  if (![self fits:frame radius:radius]) {
-    const CGFloat rim = RimFor(radius);
-    // In the window, though the tab overlay's comes from beyond its edge:
-    // AppKit may leave out what's in no sight.
-    self.frame = NSMakeRect(std::max(NSMinX(frame), 0.0), NSMinY(frame),
-                            NSWidth(frame), NSHeight(frame));
-    _outer.frame = self.bounds;
-    _holder.frame = _outer.bounds;
-    // Null for less than the rim.
-    const NSRect inside = NSInsetRect(_holder.bounds, rim, rim);
-    _inner.frame = NSIsEmptyRect(inside) ? NSZeroRect : inside;
-    _outer.cornerRadius = radius;
-    _inner.cornerRadius = std::max(radius - rim, 0.0);
-    _inner.hidden = rim == 0;
-  }
-  // It moves what's in its layer, which AppKit has nothing to do for, and leaves
-  // as it is.
-  self.layer.sublayerTransform =
-      CATransform3DMakeTranslation(NSMinX(frame) - NSMinX(self.frame),
-                                   NSMinY(frame) - NSMinY(self.frame), 0);
-}
-
-// Hidden, it would be laid out again as it's next shown.
-- (void)putAway {
-  self.layer.sublayerTransform = CATransform3DMakeTranslation(-kAway, 0, 0);
-}
-
-@end
 
 // Keeps what's in it where it is from the top as the window's height changes, as
 // the picture stays until the UI next draws.
@@ -224,7 +159,8 @@ bool IsKeyBinding(NSEvent* event) {
   NSView* _shadesView;
   NSMutableArray<CALayer*>* _shades;
   NSView* _glass;
-  NSMutableArray<FiberGlassPanel*>* _panels;
+  // Each over the one before.
+  NSMutableArray<FiberGlass*>* _layers;
   CADisplayLink* _displayLink;
   // Composing, in the UI's text field.
   NSString* _marked;
@@ -246,7 +182,7 @@ bool IsKeyBinding(NSEvent* event) {
 - (instancetype)initWithDelegate:(id<FiberUiViewDelegate>)delegate {
   if ((self = [super initWithFrame:NSZeroRect])) {
     _delegate = delegate;
-    _panels = [NSMutableArray array];
+    _layers = [NSMutableArray array];
     _shades = [NSMutableArray array];
     _roots = @[];
     self.wantsLayer = YES;
@@ -328,35 +264,28 @@ bool IsKeyBinding(NSEvent* event) {
 
 - (void)setPanels:(std::span<const FiberUiPanel>)panels
            shades:(std::span<const FiberUiShade>)shades {
-  while (_panels.count < panels.size()) {
-    FiberGlassPanel* panel = [[FiberGlassPanel alloc] init];
-    [_glass addSubview:panel];
-    [_panels addObject:panel];
-  }
-  // Each goes to the one that was there, or else to one that fits, as the others
-  // have to be laid out again: one more, or less, among them moves them all on.
-  NSMutableArray<FiberGlassPanel*>* free = [_panels mutableCopy];
-  CGFloat order = 0;
+  // All in one layer, as each costs about the same however much glass is in it,
+  // but for what's over other glass, which would merge with that.
+  std::vector<std::vector<FiberUiPanel>> layers;
   for (const FiberUiPanel& panel : panels) {
-    const NSRect place =
-        NSMakeRect(panel.x, panel.y, panel.width, panel.height);
-    FiberGlassPanel* best = nil;
-    for (FiberGlassPanel* glass in free) {
-      const BOOL fits = [glass fits:place radius:panel.radius];
-      const BOOL best_fits = [best fits:place radius:panel.radius];
-      if (!best || (fits && !best_fits) ||
-          (fits == best_fits &&
-           [glass distanceTo:place] < [best distanceTo:place])) {
-        best = glass;
-      }
+    size_t at = layers.size();
+    while (at > 0 && !Overlaps(panel, layers[at - 1])) {
+      --at;
     }
-    [free removeObject:best];
-    [best placeAt:place radius:panel.radius];
-    best.alphaValue = panel.opacity;
-    best.layer.zPosition = order++;
+    if (at == layers.size()) {
+      layers.emplace_back();
+    }
+    layers[at].push_back(panel);
   }
-  for (FiberGlassPanel* glass in free) {
-    [glass putAway];
+  while (_layers.count < layers.size()) {
+    FiberGlass* layer = [[FiberGlass alloc] initWithFrame:_glass.bounds];
+    [_glass addSubview:layer];
+    [_layers addObject:layer];
+  }
+  for (NSUInteger i = 0; i < _layers.count; ++i) {
+    [_layers[i] setPanels:i < layers.size()
+                              ? std::span(std::as_const(layers[i]))
+                              : std::span<const FiberUiPanel>()];
   }
   while (_shades.count < shades.size()) {
     CALayer* shade = [CALayer layer];

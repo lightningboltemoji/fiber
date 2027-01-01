@@ -46,12 +46,6 @@ typedef NS_ENUM(NSInteger, FiberUiEdit) {
 - (void)uiViewWantsAccessibility;
 @end
 
-// Liquid Glass with a pronounced rim: a second layer of it inset in the first,
-// so that each draws its edge and the band between them is a thick border.
-@interface FiberGlassPanel : NSView
-- (void)placeAt:(NSRect)frame radius:(CGFloat)radius;
-@end
-
 // Shows what a FiberUi draws, over a window's pages: its shades, then Liquid
 // Glass the shape of each of its panels, and its picture over that. It has the
 // keyboard while the UI does, and tells the input method and VoiceOver of the
