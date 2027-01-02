@@ -12,7 +12,7 @@ namespace {
 
 // How far the capsule is from the window's edges.
 constexpr CGFloat kEdgeInset = 16;
-// How far it goes past the traffic lights, its rim included.
+// How far it goes past the traffic lights.
 constexpr NSSize kPadding = {14, 13};
 constexpr CGFloat kButtonHeight = 14;
 constexpr CGFloat kSpacing = 8;
