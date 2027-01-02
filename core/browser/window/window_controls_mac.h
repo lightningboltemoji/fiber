@@ -15,7 +15,7 @@ Class FiberFrameViewClass(Class base);
 
 - (instancetype)initWithWindow:(NSWindow*)window;
 
-- (void)setShown:(BOOL)shown animated:(BOOL)animated;
+- (void)setShown:(BOOL)shown;
 // Whether that's a press or a move of the pointer which is for the title bar.
 // One on its glass drags the window at once. Off that, a click is for what's
 // under it, so it only does once the pointer moves: `click` gets the press if

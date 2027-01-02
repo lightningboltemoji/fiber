@@ -269,11 +269,11 @@ void WindowUIMac::OnFrameChanged() {
 
 void WindowUIMac::OnFullscreenChanging(bool fullscreen) {
   UpdateCorners(fullscreen);
-  [controls_ setShown:overlay() && overlay()->ShowsTabs() animated:NO];
+  [controls_ setShown:overlay() && overlay()->ShowsTabs()];
 }
 
 void WindowUIMac::OnFullscreenChanged() {
-  [controls_ setShown:overlay() && overlay()->ShowsTabs() animated:YES];
+  [controls_ setShown:overlay() && overlay()->ShowsTabs()];
   UpdateCorners(IsFullscreen());
   window()->OnWindowFullscreenChanged();
 }
@@ -296,12 +296,12 @@ void WindowUIMac::SetVeilBlur(CGFloat amount, NSTimeInterval duration) {
 
 void WindowUIMac::DidShowTabs() {
   WindowUI::DidShowTabs();
-  [controls_ setShown:YES animated:YES];
+  [controls_ setShown:YES];
 }
 
 void WindowUIMac::DidHideTabs() {
   WindowUI::DidHideTabs();
-  [controls_ setShown:NO animated:YES];
+  [controls_ setShown:NO];
 }
 
 void WindowUIMac::ShowEmojiPanel() {

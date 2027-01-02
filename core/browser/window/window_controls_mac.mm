@@ -74,8 +74,6 @@ Class FiberFrameViewClass(Class base) {
   // The traffic lights', in the window.
   NSRect _buttonsFrame;
   BOOL _isShown;
-  // Which fade is the last, for the others to leave it alone as they end.
-  NSInteger _fade;
 }
 
 - (instancetype)initWithWindow:(NSWindow*)window {
@@ -127,7 +125,7 @@ Class FiberFrameViewClass(Class base) {
     hand.frame = _handle;
     [_bar addSubview:hand];
     [window.contentView addSubview:_bar];
-    [self setShown:NO animated:NO];
+    [self setShown:NO];
   }
   return self;
 }
@@ -143,44 +141,16 @@ Class FiberFrameViewClass(Class base) {
   return buttons;
 }
 
-- (void)setShown:(BOOL)shown animated:(BOOL)animated {
+// At once, as the window server is late with what AppKit fades while the pages
+// move.
+- (void)setShown:(BOOL)shown {
   const BOOL isFullScreen = _window.styleMask & NSWindowStyleMaskFullScreen;
-  // AppKit shows the buttons with the menu bar then, without the bar.
-  const BOOL showsButtons = shown || isFullScreen;
   _isShown = shown && !isFullScreen;
-  NSArray<NSButton*>* buttons = [self buttons];
-  NSArray<NSView*>* views = [buttons arrayByAddingObject:(NSButton*)_bar];
-  // Faded out, they'd still take clicks meant for the page; they're hidden once
-  // the fade ends, and no longer clear, or AppKit wouldn't close or minimize
-  // the window.
-  for (NSView* view in views) {
-    if (view.hidden) {
-      view.alphaValue = 0;
-      view.hidden = NO;
-    }
+  _bar.hidden = !_isShown;
+  for (NSButton* button in [self buttons]) {
+    // AppKit shows them with the menu bar in fullscreen, without the bar.
+    button.hidden = !shown && !isFullScreen;
   }
-  const NSInteger fade = ++_fade;
-  __weak FiberWindowControls* weakSelf = self;
-  [NSAnimationContext
-      runAnimationGroup:^(NSAnimationContext* context) {
-        context.duration = !animated ? 0 : showsButtons ? 0.15 : 0.3;
-        for (NSButton* button in buttons) {
-          button.animator.alphaValue = showsButtons ? 1 : 0;
-        }
-        self->_bar.animator.alphaValue = self->_isShown ? 1 : 0;
-      }
-      completionHandler:^{
-        FiberWindowControls* strongSelf = weakSelf;
-        if (!strongSelf || strongSelf->_fade != fade) {
-          return;
-        }
-        for (NSView* view in views) {
-          if (view.alphaValue == 0) {
-            view.hidden = YES;
-            view.alphaValue = 1;
-          }
-        }
-      }];
 }
 
 - (BOOL)handleEvent:(NSEvent*)event click:(void (^)(NSEvent* event))click {
