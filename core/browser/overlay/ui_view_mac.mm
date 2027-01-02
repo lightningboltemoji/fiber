@@ -265,17 +265,27 @@ bool IsKeyBinding(NSEvent* event) {
 - (void)setPanels:(std::span<const FiberUiPanel>)panels
            shades:(std::span<const FiberUiShade>)shades {
   // All in one layer, as each costs about the same however much glass is in it,
-  // but for what's over other glass, which would merge with that.
-  std::vector<std::vector<FiberUiPanel>> layers;
+  // but for what's over other glass, which would merge with that, and what's
+  // fading, which only a whole layer can. What isn't is in the first, for it to
+  // stay there as others come and go.
+  struct Layer {
+    float opacity;
+    std::vector<FiberUiPanel> panels;
+  };
+  std::vector<Layer> layers = {{.opacity = 1}};
   for (const FiberUiPanel& panel : panels) {
-    size_t at = layers.size();
-    while (at > 0 && !Overlaps(panel, layers[at - 1])) {
+    if (panel.opacity <= 0) {
+      continue;
+    }
+    auto at = layers.end();
+    while (at != layers.begin() && !Overlaps(panel, std::prev(at)->panels)) {
       --at;
     }
-    if (at == layers.size()) {
-      layers.emplace_back();
+    at = std::ranges::find(at, layers.end(), panel.opacity, &Layer::opacity);
+    if (at == layers.end()) {
+      at = layers.insert(at, {.opacity = panel.opacity});
     }
-    layers[at].push_back(panel);
+    at->panels.push_back(panel);
   }
   while (_layers.count < layers.size()) {
     FiberGlass* layer = [[FiberGlass alloc] initWithFrame:_glass.bounds];
@@ -283,9 +293,10 @@ bool IsKeyBinding(NSEvent* event) {
     [_layers addObject:layer];
   }
   for (NSUInteger i = 0; i < _layers.count; ++i) {
-    [_layers[i] setPanels:i < layers.size()
-                              ? std::span(std::as_const(layers[i]))
-                              : std::span<const FiberUiPanel>()];
+    const BOOL shows = i < layers.size();
+    _layers[i].alphaValue = shows ? layers[i].opacity : 1;
+    [_layers[i] setPanels:shows ? std::span(std::as_const(layers[i].panels))
+                                : std::span<const FiberUiPanel>()];
   }
   while (_shades.count < shades.size()) {
     CALayer* shade = [CALayer layer];

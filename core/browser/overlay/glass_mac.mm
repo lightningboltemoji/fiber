@@ -150,8 +150,6 @@ bool IsSame(CGVector a, CGVector b) {
                 at:NSOffsetRect(PlaceOf(panels[i]), -move.dx, -move.dy)
             radius:panels[i].radius];
     }
-    pane.glass.alphaValue = panels[i].opacity;
-    pane.rim.opacity = panels[i].opacity;
     pane.glass.hidden = NO;
     pane.rim.hidden = RimFor(panels[i].radius) == 0;
   }
