@@ -522,10 +522,12 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
     let over_page = place(el(), page)
         .key("over-page")
         .children(find::view(&ui.find, size))
-        .children(notice::view(&ui.notices, size.0, ui.find.open))
         .children(passthrough::view(&ui.passthrough, size.0))
         .children(bubbles::view(&ui.bubbles))
         .children(prompt::view(&ui.prompts, size));
+    // Apart from what's near, as ⌘W closes the window with the page stepped back from too.
+    let notice = notice::view(&ui.notices, size.0, ui.find.open);
+    let notices = place(el(), page).key("notices").children(notice);
     el().w_full()
         .h_full()
         .children(swipe::view(&ui.swipe, ui.page.place()))
@@ -534,6 +536,7 @@ pub fn view(ui: &Ui, _: &mut Cx<Ui>) -> El {
         .child(on_page)
         .children(under)
         .child(grip(ui))
+        .child(notices)
         .child(
             el().key("near")
                 .absolute(0., 0.)

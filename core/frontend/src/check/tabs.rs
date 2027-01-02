@@ -1307,7 +1307,10 @@ pub fn check_extensions(host: &mut Host, target: &Offscreen, checks: &mut Checks
 
 /// Stepping back from the page, and the cards that shows.
 pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
-    use fiber_ui::tabs::{Event, Item};
+    use fiber_ui::{
+        notice::{AGAIN_KEY, Again},
+        tabs::{Event, Item},
+    };
     let places = |host: &Host| host.rt.state.back.places();
     let active = |host: &Host| places(host).and_then(|[active, _]| active).map(|it| it.rect);
     let asked = |host: &mut Host| host.rt.state.back.events.drain(..).collect::<Vec<_>>();
@@ -1339,6 +1342,14 @@ pub fn check_back(host: &mut Host, target: &Offscreen, checks: &mut Checks) {
     let is_whole = (card.w / card.h - 1.6).abs() < 0.01;
     checks.check("as wide as it was high", is_whole && card.w > 800., card);
     save(host, "63-back");
+
+    host.update(|ui| ui.notices.say_again(Again::CloseWindow));
+    run(host, target, 1.);
+    let notice = host.rt.presented(AGAIN_KEY).map(|(_, opacity)| opacity);
+    checks.check("and what's said shows there too", notice == Some(1.), notice);
+    save(host, "63-back-press-again");
+    host.update(|ui| ui.notices.dismiss());
+    run(host, target, 1.);
 
     host.key(Key::Down, Mods::NONE);
     // The row's highlight goes to the next, and then it's only the pages that move.
