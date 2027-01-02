@@ -26,6 +26,10 @@
 #include "ui/gfx/mac/coordinate_conversion.h"
 #include "ui/gfx/range/range.h"
 
+@interface CATransaction (FiberPrivate)
++ (void)setLowLatency:(BOOL)lowLatency;
+@end
+
 @interface FiberUiSurfaceBridge : NSObject <FiberUiViewDelegate>
 // Null until it's ready to hear of the view, and as it goes.
 @property(nonatomic, assign) fiber::UiSurfaceMac* owner;
@@ -41,6 +45,12 @@
     // display a frame apart.
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    // The window server otherwise has to be done with a frame some 4 ms before
+    // the refresh it's for, which is about as long as the glass takes it. With
+    // this, under 1 ms before will do. There's no public way to ask.
+    if ([CATransaction respondsToSelector:@selector(setLowLatency:)]) {
+      [CATransaction setLowLatency:YES];
+    }
     _owner->overlay().OnFrame();
     [CATransaction commit];
     // The frame may have closed the window.
